@@ -44,8 +44,13 @@ def _is_text(value: Any) -> bool:
 
 def _is_region(value: Any) -> bool:
     """Часть окна игры в долях его размера."""
-    return (isinstance(value, dict) and value.keys() == {"x", "y", "w", "h"}
-            and all(type(side) in (int, float) and 0 <= side <= 1 for side in value.values()) and value["w"] > 0 and value["h"] > 0)
+    return (
+        isinstance(value, dict)
+        and value.keys() == {"x", "y", "w", "h"}
+        and all(type(side) in (int, float) and 0 <= side <= 1 for side in value.values())
+        and value["w"] > 0
+        and value["h"] > 0
+    )
 
 
 # Настройка: обычное значение и проверка. Значение из чужой копии, которое её не прошло, заменяется обычным.
@@ -80,7 +85,15 @@ class Jobs:
         with self._lock:
             if self.state.get(key, {}).get("running"):
                 return self.state[key]
-            self.state[key] = {"key": key, "title": title, "text": "", "part": 0.0, "running": True, "error": None, "result": None}
+            self.state[key] = {
+                "key": key,
+                "title": title,
+                "text": "",
+                "part": 0.0,
+                "running": True,
+                "error": None,
+                "result": None,
+            }
         threading.Thread(target=self._run, args=(key, work), name=f"job-{key}", daemon=True).start()
         return self.state[key]
 
@@ -131,6 +144,7 @@ class App:
     def enter_demo(self) -> None:
         """Пример живёт в памяти и никогда не смешивается с данными игрока."""
         from .demo import fill
+
         store = Store(":memory:")
         store.version = self.store.version + 1
         with self.changing:
@@ -152,7 +166,9 @@ class App:
         self.events.publish("version", version=self.store.version)
 
     def settings(self) -> dict:
-        own = {key: value for key, value in self.own_store.data("settings", "app").items() if key in RULES and RULES[key][1](value)}
+        own = {
+            key: value for key, value in self.own_store.data("settings", "app").items() if key in RULES and RULES[key][1](value)
+        }
         if not self.is_demo:
             return {**SETTINGS, **own}
         return {**SETTINGS, **self.store.data("settings", "app"), **{key: own[key] for key in DEVICE & own.keys()}}
@@ -161,7 +177,7 @@ class App:
         wrong = [key for key, value in fields.items() if key not in RULES or not RULES[key][1](value)]
         if wrong:
             raise UserError("Не получилось сохранить настройку: " + ", ".join(sorted(wrong)))
-        store = self.own_store if DEVICE >= fields.keys() else self.store
+        store = self.own_store if fields.keys() <= DEVICE else self.store
         with store.change("Настройки", quiet=True) as change:
             change.merge("settings", "app", **fields)
         return self.settings()
@@ -218,9 +234,20 @@ class App:
             if card.blocked:
                 raise UserError(f"Пока не получится. {card.blocked}")
             with self.store.change(card.title, "action") as change:
-                change.put("done", f"{day.ctx.clock.game_day.isoformat()}|{card.id}",
-                           {"module": card.module, "kind": card.kind, "title": card.title, "person": card.person,
-                            "spend": card.spend, "gain": card.gain, "at": utc_now(), "change": change.id})
+                change.put(
+                    "done",
+                    f"{day.ctx.clock.game_day.isoformat()}|{card.id}",
+                    {
+                        "module": card.module,
+                        "kind": card.kind,
+                        "title": card.title,
+                        "person": card.person,
+                        "spend": card.spend,
+                        "gain": card.gain,
+                        "at": utc_now(),
+                        "change": change.id,
+                    },
+                )
                 adjust(self, change, card.spend, card.gain)
                 if hook := getattr(self.modules.get(card.module), "complete", None):
                     hook(self, change, card, extra or {})
@@ -236,6 +263,7 @@ class App:
     def update_catalog(self, progress: Callable[[str, float], None]) -> dict:
         """Скачивает свежий справочник. Прогресс игрока хранится отдельно и не меняется."""
         import httpx
+
         try:
             snapshot = catalog_build.build(progress)
         except (catalog_build.CatalogError, httpx.HTTPError) as error:

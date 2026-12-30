@@ -35,8 +35,9 @@ class IconCache:
     def _http(self) -> httpx.Client:
         with self._lock:
             if self._client is None:
-                self._client = httpx.Client(headers={"User-Agent": AGENT}, timeout=10, follow_redirects=True,
-                                            limits=httpx.Limits(max_connections=12))
+                self._client = httpx.Client(
+                    headers={"User-Agent": AGENT}, timeout=10, follow_redirects=True, limits=httpx.Limits(max_connections=12)
+                )
             return self._client
 
     def get(self, name: str) -> Path | None:

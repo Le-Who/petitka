@@ -107,8 +107,10 @@ def _guess(cells: dict[tuple[int, int], Slot], row: int, col: int, pitch: float)
     """Где должна быть ячейка, если судить по уже найденным соседям."""
     near = [(cells[row + dr, col + dc], dr, dc) for dr, dc in AROUND if (row + dr, col + dc) in cells]
     lean = 0.024 * pitch
-    return (float(np.mean([c.x - dc * pitch for c, _, dc in near])),
-            float(np.mean([c.y - dr * pitch - dc * lean for c, dr, dc in near])))
+    return (
+        float(np.mean([c.x - dc * pitch for c, _, dc in near])),
+        float(np.mean([c.y - dr * pitch - dc * lean for c, dr, dc in near])),
+    )
 
 
 def _toned(area: np.ndarray) -> np.ndarray:
@@ -127,7 +129,7 @@ def find_slots(rgb: np.ndarray) -> tuple[list[Slot], np.ndarray | None]:
     """Занятые ячейки рюкзака на холсте 1080 и цвет бумаги. Пустой список: рюкзака на снимке нет."""
     left = max(0, rgb.shape[1] - 960)
     area = rgb[:, left:].astype(np.float32)
-    paper = paper_colour(area[:, area.shape[1] // 3:])
+    paper = paper_colour(area[:, area.shape[1] // 3 :])
     if paper is None:
         return [], None
     toned = _toned(area)
@@ -159,7 +161,7 @@ def _settle(response: np.ndarray, x: float, y: float, reach: int) -> tuple[float
     if not (0 <= x < width and 0 <= y < height):
         return x, y, 0.0
     x0, y0 = max(0, round(x) - reach), max(0, round(y) - reach)
-    window = response[y0:min(height, round(y) + reach + 1), x0:min(width, round(x) + reach + 1)]
+    window = response[y0 : min(height, round(y) + reach + 1), x0 : min(width, round(x) + reach + 1)]
     dy, dx = np.unravel_index(int(window.argmax()), window.shape)
     return float(x0 + dx), float(y0 + dy), float(window[dy, dx])
 
@@ -211,7 +213,9 @@ def _slot(area: np.ndarray, paper: np.ndarray, x: float, y: float, radius: float
     if hit < 0.3:
         return None
     if fade < 0.8:
-        inner = area[round(y - radius * 0.55):round(y + radius * 0.55), max(0, round(x - radius * 0.55)):round(x + radius * 0.55)]
+        inner = area[
+            round(y - radius * 0.55) : round(y + radius * 0.55), max(0, round(x - radius * 0.55)) : round(x + radius * 0.55)
+        ]
         if (np.abs(inner - np.median(ring, 0)).max(2) > 7).mean() < 0.2:
             return None
     return Slot(x, y, radius, GRADES[grade], 1.0 if fade > 0.8 else round(fade, 2), y > height - FOOTER * radius)

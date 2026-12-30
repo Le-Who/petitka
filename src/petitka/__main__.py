@@ -37,6 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     windowed = not (args.browser or args.no_window) and sys.platform == "win32"
     if windowed:
         from .desktop.instance import on_second_launch, single_instance
+
         if not single_instance():
             return 0
 
@@ -44,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     from .modules.settings import daily_copy
     from .store import StoreBusy
     from .web import Server
+
     try:
         app = App(folder)
     except StoreBusy:
@@ -57,10 +59,15 @@ def main(argv: list[str] | None = None) -> int:
         if windowed:
             from .desktop import Desktop, DesktopUnavailable
             from .desktop.capture import Capture
+
             try:
                 app.desktop = Desktop(app, server.url)
-                app.capture = Capture(app.receive_capture, app.settings, lambda fields: app.save_settings(**fields),
-                                      lambda text: app.desktop.notify("Снимок не получился", text))
+                app.capture = Capture(
+                    app.receive_capture,
+                    app.settings,
+                    lambda fields: app.save_settings(**fields),
+                    lambda text: app.desktop.notify("Снимок не получился", text),
+                )
                 app.capture.start()
                 app.desktop.run()
                 return 0

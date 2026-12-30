@@ -59,9 +59,16 @@ def codes(app: App) -> list[dict]:
         until = _moment(row["until"], clock) if row.get("until") else None
         if until and until <= clock.now or "expired" in (row.get("status") or "").casefold():
             continue
-        rows.append({"code": row["code"], "reward": _reward(row.get("reward"), app.catalog), "until": until and until.isoformat(),
-                     "checked": row.get("verified") or row.get("checked"), "sure": bool(row.get("verified")),
-                     "used": bool(app.store.data("code", row["code"]).get("used"))})
+        rows.append(
+            {
+                "code": row["code"],
+                "reward": _reward(row.get("reward"), app.catalog),
+                "until": until and until.isoformat(),
+                "checked": row.get("verified") or row.get("checked"),
+                "sure": bool(row.get("verified")),
+                "used": bool(app.store.data("code", row["code"]).get("used")),
+            }
+        )
     return sorted(rows, key=lambda row: (row["used"], not row["sure"], row["until"] or "9"))
 
 
@@ -72,13 +79,26 @@ def events(app: App) -> list[dict]:
         end = _moment(row["end"], clock) if row.get("end") else None
         if (end and end <= clock.now) or start > clock.now + timedelta(days=14):
             continue
-        rows.append({"id": row["id"], "name": EVENT_NAMES.get(row["id"], row["name"]), "started": start <= clock.now,
-                     "start": start.astimezone(UTC).isoformat(), "until": end and end.astimezone(UTC).isoformat(), "url": row.get("href")})
+        rows.append(
+            {
+                "id": row["id"],
+                "name": EVENT_NAMES.get(row["id"], row["name"]),
+                "started": start <= clock.now,
+                "start": start.astimezone(UTC).isoformat(),
+                "until": end and end.astimezone(UTC).isoformat(),
+                "url": row.get("href"),
+            }
+        )
     return sorted(rows, key=lambda row: (not row["started"], row["until"] or "9"))
 
 
 def timers(clock: GameClock) -> list[dict]:
     switch = clock.day_start + timedelta(hours=12) if clock.is_day else clock.next_reset
-    return [{"icon": "moon" if clock.is_day else "sun", "at": switch.isoformat(),
-             "title": "Выйдут ночные обитатели" if clock.is_day else "Выйдут дневные обитатели"},
-            {"icon": "storefront", "at": clock.next_market.isoformat(), "title": "Сменятся цены рынка"}]
+    return [
+        {
+            "icon": "moon" if clock.is_day else "sun",
+            "at": switch.isoformat(),
+            "title": "Выйдут ночные обитатели" if clock.is_day else "Выйдут дневные обитатели",
+        },
+        {"icon": "storefront", "at": clock.next_market.isoformat(), "title": "Сменятся цены рынка"},
+    ]

@@ -37,8 +37,10 @@ class Planet:
         """Ставит фигуру на поверхность: в points x идёт вдоль земли, y вверх от неё."""
         sin, cos = math.sin(math.radians(angle)), math.cos(math.radians(angle))
         placed = tuple(
-            (self.x + px * scale * cos + (self.radius + py * scale) * sin,
-             self.y + px * scale * sin - (self.radius + py * scale) * cos)
+            (
+                self.x + px * scale * cos + (self.radius + py * scale) * sin,
+                self.y + px * scale * sin - (self.radius + py * scale) * cos,
+            )
             for px, py in points
         )
         return Shape(placed, radius * scale, fill)
@@ -48,7 +50,7 @@ def leaf(length: float, width: float, turn: float, base: Point) -> list[Point]:
     """Листок от base под углом turn к вертикали."""
     sin, cos = math.sin(math.radians(turn)), math.cos(math.radians(turn))
     steps = [i / 14 for i in range(15)]
-    edge = [(width * math.sin(math.pi * t ** 0.8), length * t) for t in steps]
+    edge = [(width * math.sin(math.pi * t**0.8), length * t) for t in steps]
     outline = edge + [(-x, y) for x, y in reversed(edge)]
     return [(base[0] + x * cos + y * sin, base[1] - x * sin + y * cos) for x, y in outline]
 
@@ -73,8 +75,12 @@ def scene(small: bool) -> list[Shape]:
     ]
     if small:
         return [*shapes, planet.stand(*house, [(0, 2), (0, 16)], 9, SKY_TOP)]
-    patches = [((186, 312), (212, 306), 21), ((282, 378), (322, 362), 24), ((222, 424), (236, 428), 12),
-               ((316, 288), (322, 290), 11)]
+    patches = [
+        ((186, 312), (212, 306), 21),
+        ((282, 378), (322, 362), 24),
+        ((222, 424), (236, 428), 12),
+        ((316, 288), (322, 290), 11),
+    ]
     shapes += [Shape((a, b), r, LEAF_LIGHT) for a, b, r in patches]
     # Дверь и окно рисуются последними, порог чуть заходит на траву.
     return [
@@ -121,13 +127,17 @@ def svg() -> str:
             parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{shape.radius:.1f}" fill="{shape.fill}"/>')
         else:
             path = " ".join(f"{x:.1f},{y:.1f}" for x, y in shape.points)
-            parts.append(f'<polygon points="{path}" fill="{shape.fill}" stroke="{shape.fill}" '
-                         f'stroke-width="{2 * shape.radius:.1f}" stroke-linejoin="round"/>')
+            parts.append(
+                f'<polygon points="{path}" fill="{shape.fill}" stroke="{shape.fill}" '
+                f'stroke-width="{2 * shape.radius:.1f}" stroke-linejoin="round"/>'
+            )
     body = "\n".join(parts)
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SIDE} {SIDE}" role="img" aria-label="Петитка">\n'
-            f'<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="{SKY_TOP}"/>'
-            f'<stop offset="1" stop-color="{SKY_BOTTOM}"/></linearGradient></defs>\n'
-            f'<rect width="{SIDE}" height="{SIDE}" rx="{CORNER}" fill="url(#sky)"/>\n{body}\n</svg>\n')
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SIDE} {SIDE}" role="img" aria-label="Петитка">\n'
+        f'<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="{SKY_TOP}"/>'
+        f'<stop offset="1" stop-color="{SKY_BOTTOM}"/></linearGradient></defs>\n'
+        f'<rect width="{SIDE}" height="{SIDE}" rx="{CORNER}" fill="url(#sky)"/>\n{body}\n</svg>\n'
+    )
 
 
 def main() -> None:

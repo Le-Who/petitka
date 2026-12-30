@@ -121,7 +121,8 @@ def read_counts(rgb: np.ndarray, slots: list[Slot], paper: np.ndarray, ocr: Ocr)
     # Каждое число читается дважды в разном виде: на мелком снимке 58 и 59 модель иногда путает, но не дважды одинаково.
     readings = ocr.texts(clean + again)
     for (index, digits, placed, left), (text, score), (other, second) in zip(
-            owners, readings[:len(clean)], readings[len(clean):], strict=True):
+        owners, readings[: len(clean)], readings[len(clean) :], strict=True
+    ):
         qty = parse(text)
         good = qty is not None and qty > 0 and len(re.sub(r"\D", "", text)) == digits and parse(other) == qty
         score = min(score, second)

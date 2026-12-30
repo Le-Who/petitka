@@ -61,8 +61,10 @@ def render(base: dict) -> str:
         lines.append(f"| {MODULES[module]} | {len(facts)} | {counts} |")
     for module, facts in by_module.items():
         lines += ["", f"## {MODULES[module]}", "", "| Статус | Факт | Источники |", "|---|---|---|"]
-        lines += [f"| {STATUSES[fact['status']]} | **{_cell(fact['title'])}**<br>{_cell(fact['text'])} | {_links(fact)} |"
-                  for fact in facts]
+        lines += [
+            f"| {STATUSES[fact['status']]} | **{_cell(fact['title'])}**<br>{_cell(fact['text'])} | {_links(fact)} |"
+            for fact in facts
+        ]
     disputed = [fact for fact in base["facts"] if fact["status"] == "disputed"]
     noted = [fact for fact in base["facts"] if fact["status"] != "disputed" and fact["note"]]
     lines += ["", "## Где источники расходятся", "", *_notes(disputed)]

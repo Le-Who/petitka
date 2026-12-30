@@ -96,8 +96,9 @@ def _method(pointer: ctypes.c_void_p, number: int) -> int:
 
 
 def _call(pointer: ctypes.c_void_p, number: int, *args: object) -> None:
-    ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *[type(arg) if isinstance(arg, ctypes._SimpleCData) else ctypes.c_void_p
-                                                       for arg in args])(_method(pointer, number))(pointer, *args)
+    ctypes.WINFUNCTYPE(
+        ctypes.HRESULT, ctypes.c_void_p, *[type(arg) if isinstance(arg, ctypes._SimpleCData) else ctypes.c_void_p for arg in args]
+    )(_method(pointer, number))(pointer, *args)
 
 
 def _release(pointer: ctypes.c_void_p) -> None:

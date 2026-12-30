@@ -11,8 +11,16 @@ from .today import where
 
 router = Router("bag")
 STALE_HOURS = 72
-GROUPS = {"food": "Блюда", "crop": "Урожай", "forage": "Находки", "critter": "Существа", "seed": "Семена",
-          "furniture": "Мебель", "item": "Прочее", "gone": "Нет в новом справочнике"}
+GROUPS = {
+    "food": "Блюда",
+    "crop": "Урожай",
+    "forage": "Находки",
+    "critter": "Существа",
+    "seed": "Семена",
+    "furniture": "Мебель",
+    "item": "Прочее",
+    "gone": "Нет в новом справочнике",
+}
 
 
 def group_of(item: dict | None) -> str:
@@ -35,12 +43,22 @@ def row_view(app: App, key: str) -> dict:
     """Запас предмета с пометками: сколько свободно, кому обещано, насколько свежо."""
     day = app.day()
     record, keep = app.store.get("stock", key), app.store.get("keep", key)
-    out = {**app.catalog.brief(key), "qty": record.data["qty"] if record else None, "free": day.stock.free(key) if record else None,
-           "keep": keep.data.get("qty") if keep else 0, "locked": bool(keep), "all_locked": bool(keep) and keep.data.get("qty") is None,
-           "promised": day.stock.reserved([key]).get(key, [])}
+    out = {
+        **app.catalog.brief(key),
+        "qty": record.data["qty"] if record else None,
+        "free": day.stock.free(key) if record else None,
+        "keep": keep.data.get("qty") if keep else 0,
+        "locked": bool(keep),
+        "all_locked": bool(keep) and keep.data.get("qty") is None,
+        "promised": day.stock.reserved([key]).get(key, []),
+    }
     if record:
-        out |= {"observed_at": record.observed_at, "source": SOURCES.get(record.source, record.source),
-                "sure": record.confidence >= 0.8, "stale": record.age_hours > STALE_HOURS}
+        out |= {
+            "observed_at": record.observed_at,
+            "source": SOURCES.get(record.source, record.source),
+            "sure": record.confidence >= 0.8,
+            "stale": record.age_hours > STALE_HOURS,
+        }
     return out
 
 
@@ -62,7 +80,9 @@ def search(app: App, query: dict) -> dict:
         found = app.catalog.search(text, kinds, limit, allow)
     else:
         keys = allow or [key for key, row in app.store.all("stock").items() if row.data["qty"] > 0]
-        found = [app.catalog.brief(key) for key in keys if (item := app.catalog.item(key)) and (not kinds or item["kind"] in kinds)][:limit]
+        found = [
+            app.catalog.brief(key) for key in keys if (item := app.catalog.item(key)) and (not kinds or item["kind"] in kinds)
+        ][:limit]
     counts = app.day().ctx.counts
     return {"items": [{**item, "qty": counts.get(item["id"])} for item in found]}
 
@@ -80,12 +100,25 @@ def item_card(app: App, query: dict) -> dict:
             likes[mood].append(catalog.neighbor_brief(person["id"]))
     uses = [catalog.brief(use) | {"dish": "dish" in catalog.items[use]} for use in catalog.used_in.get(key, ())]
     collect = app.store.get("collect", key)
-    return {"item": row_view(app, key), "kind": KIND_NAMES.get(item["kind"]), "desc": item.get("desc"), "sell": item.get("sell"),
-            "where": where(app, key), "link": catalog.link(key), "likes": likes,
-            "dishes": [use for use in uses if use["dish"]], "crafts": [use for use in uses if not use["dish"]],
-            "made_by": catalog.brief(catalog.made_by[key]) if key in catalog.made_by else None,
-            "dish": item.get("dish"), "collect": collect.data if collect else None,
-            "facts": {name: item[name] for name in ("habitat_name", "zone", "shadow", "stars", "seasons", "spawn", "exhibit", "grows_on", "how") if item.get(name)}}
+    return {
+        "item": row_view(app, key),
+        "kind": KIND_NAMES.get(item["kind"]),
+        "desc": item.get("desc"),
+        "sell": item.get("sell"),
+        "where": where(app, key),
+        "link": catalog.link(key),
+        "likes": likes,
+        "dishes": [use for use in uses if use["dish"]],
+        "crafts": [use for use in uses if not use["dish"]],
+        "made_by": catalog.brief(catalog.made_by[key]) if key in catalog.made_by else None,
+        "dish": item.get("dish"),
+        "collect": collect.data if collect else None,
+        "facts": {
+            name: item[name]
+            for name in ("habitat_name", "zone", "shadow", "stars", "seasons", "spawn", "exhibit", "grows_on", "how")
+            if item.get(name)
+        },
+    }
 
 
 @router.post("/set")

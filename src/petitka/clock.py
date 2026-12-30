@@ -45,8 +45,9 @@ class GameClock:
     def next_market(self) -> datetime:
         """Ближайшее обновление цен Дневного рынка (12:00 и 20:00 сервера)."""
         today = self.local.date()
-        moments = [datetime.combine(today + timedelta(days=shift), time(hour), self.zone)
-                   for shift in (0, 1) for hour in MARKET_HOURS]
+        moments = [
+            datetime.combine(today + timedelta(days=shift), time(hour), self.zone) for shift in (0, 1) for hour in MARKET_HOURS
+        ]
         return next(m for m in moments if m > self.local).astimezone(UTC)
 
     @property
@@ -67,8 +68,10 @@ class GameClock:
     @property
     def _season(self) -> dict:
         wall = self.local.replace(tzinfo=None, microsecond=0)  # календарь записан с точностью до секунды
-        return next((row for row in self.seasons
-                     if datetime.fromisoformat(row["start"]) <= wall <= datetime.fromisoformat(row["end"])), {})
+        return next(
+            (row for row in self.seasons if datetime.fromisoformat(row["start"]) <= wall <= datetime.fromisoformat(row["end"])),
+            {},
+        )
 
     @property
     def season(self) -> str | None:
@@ -80,7 +83,16 @@ class GameClock:
         return self._season.get("end")
 
     def view(self) -> dict:
-        return {"server": self.server, "server_name": SERVERS[self.server][0], "local": self.local.isoformat(timespec="minutes"),
-                "game_day": self.game_day.isoformat(), "next_reset": self.next_reset.isoformat(),
-                "next_market": self.next_market.isoformat(), "hour": self.hour, "is_day": self.is_day,
-                "season": self.season, "season_name": SEASONS.get(self.season or ""), "season_ends": self.season_ends}
+        return {
+            "server": self.server,
+            "server_name": SERVERS[self.server][0],
+            "local": self.local.isoformat(timespec="minutes"),
+            "game_day": self.game_day.isoformat(),
+            "next_reset": self.next_reset.isoformat(),
+            "next_market": self.next_market.isoformat(),
+            "hour": self.hour,
+            "is_day": self.is_day,
+            "season": self.season,
+            "season_name": SEASONS.get(self.season or ""),
+            "season_ends": self.season_ends,
+        }

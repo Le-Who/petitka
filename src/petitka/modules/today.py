@@ -43,10 +43,25 @@ def shopping_view(app: App) -> list[dict]:
     for row in day.shopping():
         key = row["id"] or row["group"]
         fits = [app.catalog.brief(fit) for fit in row["fits"]]
-        item = app.catalog.brief(row["id"]) if row["id"] else {"id": fits[0]["id"], "ru": row["group"], "kind": fits[0]["kind"],
-                                                             "icon": fits[0].get("icon")} if fits else {"id": key, "ru": key, "kind": "item"}
-        rows.append({"key": key, "item": item, "group": row["group"], "fits": fits, "qty": row["qty"], "why": row["why"],
-                     "where": where(app, row["id"]) if row["id"] else None, "got": key in bought})
+        item = (
+            app.catalog.brief(row["id"])
+            if row["id"]
+            else {"id": fits[0]["id"], "ru": row["group"], "kind": fits[0]["kind"], "icon": fits[0].get("icon")}
+            if fits
+            else {"id": key, "ru": key, "kind": "item"}
+        )
+        rows.append(
+            {
+                "key": key,
+                "item": item,
+                "group": row["group"],
+                "fits": fits,
+                "qty": row["qty"],
+                "why": row["why"],
+                "where": where(app, row["id"]) if row["id"] else None,
+                "got": key in bought,
+            }
+        )
     return sorted(rows, key=lambda row: (row["got"], row["item"]["ru"]))
 
 
@@ -79,8 +94,13 @@ def state(app: App, query: dict) -> dict:
             if not card.done and not card.blocked and card.daily:
                 badges[card.module] = badges.get(card.module, 0) + 1
         badges["import"] = app.modules["imports"].pending(app)
-    return {"demo": app.is_demo, "onboarded": settings["onboarded"], "theme": settings["theme"], "badges": badges,
-            "desktop": app.desktop is not None}
+    return {
+        "demo": app.is_demo,
+        "onboarded": settings["onboarded"],
+        "theme": settings["theme"],
+        "badges": badges,
+        "desktop": app.desktop is not None,
+    }
 
 
 @router.get("/plan")
@@ -90,29 +110,50 @@ def plan(app: App, query: dict) -> dict:
     now, later = pick(day.cards, minutes or None)
     cards = day.cards
     return {
-        "clock": day.ctx.clock.view(), "minutes": minutes, "demo": app.is_demo,
-        "now": [card_view(app, card) for card in now], "later": [card_view(app, card) for card in later],
+        "clock": day.ctx.clock.view(),
+        "minutes": minutes,
+        "demo": app.is_demo,
+        "now": [card_view(app, card) for card in now],
+        "later": [card_view(app, card) for card in later],
         "blocked": [card_view(app, card) for card in cards if card.blocked and not card.done],
-        "done": done_view(app), "shopping": shopping_view(app),
-        "residents": [{**app.catalog.neighbor_brief(key), "bond": row.data.get("bond")}
-                      for key, row in app.store.all("neighbor").items() if row.data.get("home") and key in app.catalog.neighbors],
-        "freshness": freshness(app), "goals": goals(app, {})["goals"], "broken": day.broken,
+        "done": done_view(app),
+        "shopping": shopping_view(app),
+        "residents": [
+            {**app.catalog.neighbor_brief(key), "bond": row.data.get("bond")}
+            for key, row in app.store.all("neighbor").items()
+            if row.data.get("home") and key in app.catalog.neighbors
+        ],
+        "freshness": freshness(app),
+        "goals": goals(app, {})["goals"],
+        "broken": day.broken,
     }
 
 
 def done_view(app: App) -> list[dict]:
     rows = sorted(app.day().ctx.done.items(), key=lambda row: row[1].observed_at)
-    return [{"id": key, "title": row.data["title"], "kind": row.data["kind"], "module": row.data["module"],
-             "person": app.catalog.neighbor_brief(row.data["person"]) if row.data.get("person") in app.catalog.neighbors else None}
-            for key, row in rows]
+    return [
+        {
+            "id": key,
+            "title": row.data["title"],
+            "kind": row.data["kind"],
+            "module": row.data["module"],
+            "person": app.catalog.neighbor_brief(row.data["person"]) if row.data.get("person") in app.catalog.neighbors else None,
+        }
+        for key, row in rows
+    ]
 
 
 def freshness(app: App) -> dict:
     """Насколько свежи данные, на которых построен план."""
     stock = app.store.all("stock")
     newest = max((row.observed_at for row in stock.values() if row.source != "action"), default=None)
-    return {"stock": len(stock), "observed_at": newest, "doubtful": sum(row.confidence < 0.8 for row in stock.values()),
-            "neighbors": len(app.store.all("neighbor")), "collect": len(app.store.all("collect"))}
+    return {
+        "stock": len(stock),
+        "observed_at": newest,
+        "doubtful": sum(row.confidence < 0.8 for row in stock.values()),
+        "neighbors": len(app.store.all("neighbor")),
+        "collect": len(app.store.all("collect")),
+    }
 
 
 @router.post("/done")
@@ -142,6 +183,7 @@ def _undo(app: App, change_id: str) -> dict:
 
 def _undo_restored(app: App, key: str, mark: dict) -> None:
     """Отметка пришла из копии, а журнала изменений в копии нет. Запас, который после неё пересчитали, уже верен."""
+
     def untouched(moved: dict[str, int]) -> dict[str, int]:
         rows = {item: app.store.get("stock", item) for item in moved}
         return {item: qty for item, qty in moved.items() if not rows[item] or rows[item].observed_at <= mark["at"]}
@@ -177,11 +219,20 @@ def undo(app: App, body: dict) -> dict:
 def welcome(app: App, query: dict) -> dict:
     """Данные первого запуска."""
     from .settings import icon_names
+
     homes = app.store.all("neighbor")
-    people = [{**app.catalog.neighbor_brief(key), "home": bool(homes[key].data.get("home")) if key in homes else False}
-              for key, person in app.catalog.neighbors.items() if person["role"] == "neighbor"]
-    return {"settings": app.settings(), "clock": app.clock().view(), "people": people,
-            "servers": [[key, name] for key, (name, _) in SERVERS.items()], "missing": len(app.icons.missing(icon_names(app)))}
+    people = [
+        {**app.catalog.neighbor_brief(key), "home": bool(homes[key].data.get("home")) if key in homes else False}
+        for key, person in app.catalog.neighbors.items()
+        if person["role"] == "neighbor"
+    ]
+    return {
+        "settings": app.settings(),
+        "clock": app.clock().view(),
+        "people": people,
+        "servers": [[key, name] for key, (name, _) in SERVERS.items()],
+        "missing": len(app.icons.missing(icon_names(app))),
+    }
 
 
 @router.post("/resident")
@@ -199,8 +250,12 @@ def resident(app: App, body: dict) -> dict:
 def game_now(app: App, query: dict) -> dict:
     planners = app.day().sections.values()
     ripening = [timer for section in planners for timer in section.data.get("timers", ())]
-    return {"timers": sorted(news.timers(app.clock()) + ripening, key=lambda timer: timer["at"])[:5],
-            "codes": news.codes(app), "events": news.events(app), "updated": app.catalog.version}
+    return {
+        "timers": sorted(news.timers(app.clock()) + ripening, key=lambda timer: timer["at"])[:5],
+        "codes": news.codes(app),
+        "events": news.events(app),
+        "updated": app.catalog.version,
+    }
 
 
 @router.post("/code")

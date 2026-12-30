@@ -76,8 +76,11 @@ def _window(title: str, kind: str = "UnityWndClass", process: int = 1) -> Window
 
 
 def test_game_is_not_confused_with_a_browser_tab_about_it():
-    tab, launcher, game = _window("Petit Planet guide - Browser", "Chrome_WidgetWin_1"), _window("Petit Planet Launcher"), \
-        _window("Petit Planet")
+    tab, launcher, game = (
+        _window("Petit Planet guide - Browser", "Chrome_WidgetWin_1"),
+        _window("Petit Planet Launcher"),
+        _window("Petit Planet"),
+    )
     assert capture.find_game([tab, launcher, game]) is game
     assert capture.find_game([tab]) is None
 
@@ -98,8 +101,10 @@ def test_black_picture_is_recognised_despite_light_window_corners():
 # Горячая клавиша ------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("typed", "saved"), [("Ctrl+Shift+S", "ctrl+shift+s"), ("shift + ctrl + ы", "ctrl+shift+s"),
-                                              ("F9", "f9"), ("alt+control+1", "ctrl+alt+1")])
+@pytest.mark.parametrize(
+    ("typed", "saved"),
+    [("Ctrl+Shift+S", "ctrl+shift+s"), ("shift + ctrl + ы", "ctrl+shift+s"), ("F9", "f9"), ("alt+control+1", "ctrl+alt+1")],
+)
 def test_hotkey_is_understood(typed: str, saved: str):
     assert hotkey.parse(typed).text == saved
 
@@ -133,12 +138,14 @@ def test_taken_hotkey_is_reported_and_the_old_one_stays():
 
 def test_second_launch_wakes_the_first_copy():
     import threading
+
     called, name = threading.Event(), "PetitkaTests"
     assert instance.single_instance(name)
     instance.on_second_launch(called.set)
     second = f"from petitka.desktop.instance import single_instance as one; print(one({name!r}))"
-    result = subprocess.run([sys.executable, "-c", second], capture_output=True, text=True, timeout=30,
-                            cwd=Path(instance.__file__).parents[2])
+    result = subprocess.run(
+        [sys.executable, "-c", second], capture_output=True, text=True, timeout=30, cwd=Path(instance.__file__).parents[2]
+    )
     assert result.stdout.strip() == "False", result.stderr
     assert called.wait(3)
 

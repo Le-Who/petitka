@@ -37,6 +37,7 @@ static class StandIn {
 @pytest.fixture(scope="module")
 def compiled(tmp_path_factory: pytest.TempPathFactory) -> tuple[bytes, bytes]:
     import build
+
     stage = tmp_path_factory.mktemp("compiled")
     build.add_launcher(stage / "launcher.exe", "1.2.3", stage)
     source = stage / "StandIn.cs"
@@ -69,6 +70,7 @@ def seen(package: Path) -> tuple[str, list[str]]:
 def read_message(process: subprocess.Popen) -> str:
     """Текст окна с ошибкой. Окно закрывается, как после нажатия «ОК»."""
     import smoke
+
     try:
         window = smoke.wait_for(lambda: smoke.windows({process.pid}), "окно с ошибкой", 15)[0]
         text = smoke.dialog_text(window)
@@ -118,6 +120,7 @@ def test_incomplete_unpacking_is_explained(package: Path):
 
 def test_trim_keeps_licenses_and_working_files(tmp_path: Path):
     import build
+
     kept = ["lib/core.py", "lib/tests/LICENSE", "lib-1.dist-info/METADATA"]
     removed = ["lib/tests/test_core.py", "lib/core.pyi", "lib/__pycache__/core.pyc", "Scripts/lib.exe"]
     for name in kept + removed:
@@ -131,6 +134,7 @@ def test_trim_keeps_licenses_and_working_files(tmp_path: Path):
 def test_missing_visual_cpp_is_noticed(tmp_path: Path):
     import native
     import onnxruntime
+
     library = Path(onnxruntime.__file__).parent / "capi" / "onnxruntime.dll"
     (tmp_path / library.name).write_bytes(library.read_bytes())
     assert "msvcp140.dll" in native.missing_runtime(tmp_path)

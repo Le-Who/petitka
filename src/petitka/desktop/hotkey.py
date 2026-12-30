@@ -16,11 +16,22 @@ kernel32 = ctypes.WinDLL("kernel32")
 
 MODIFIERS = {"ctrl": 0x2, "alt": 0x1, "shift": 0x4}
 NO_REPEAT = 0x4000
-KEYS = ({chr(code): code for code in (*range(ord("0"), ord("9") + 1),)}
-        | {chr(code).lower(): code for code in range(ord("A"), ord("Z") + 1)}
-        | {f"f{number}": 0x6F + number for number in range(1, 25)}
-        | {"printscreen": 0x2C, "insert": 0x2D, "delete": 0x2E, "home": 0x24, "end": 0x23, "pageup": 0x21,
-           "pagedown": 0x22, "pause": 0x13, "space": 0x20})
+KEYS = (
+    {chr(code): code for code in (*range(ord("0"), ord("9") + 1),)}
+    | {chr(code).lower(): code for code in range(ord("A"), ord("Z") + 1)}
+    | {f"f{number}": 0x6F + number for number in range(1, 25)}
+    | {
+        "printscreen": 0x2C,
+        "insert": 0x2D,
+        "delete": 0x2E,
+        "home": 0x24,
+        "end": 0x23,
+        "pageup": 0x21,
+        "pagedown": 0x22,
+        "pause": 0x13,
+        "space": 0x20,
+    }
+)
 RUSSIAN = dict(zip("йцукенгшщзфывапролдячсмить", "qwertyuiopasdfghjklzxcvbnm", strict=True))
 WM_QUIT, WM_HOTKEY, WM_WAKE = 0x12, 0x312, 0x8001
 

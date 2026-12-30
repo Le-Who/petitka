@@ -21,8 +21,9 @@ def imported_libraries(path: Path) -> list[str]:
     table = [struct.unpack_from("<4I", data, optional + optional_size + 40 * i + 8) for i in range(sections)]
 
     def offset(address: int) -> int:
-        return next(address - start + raw for size, start, raw_size, raw in table
-                    if start <= address < start + max(size, raw_size))
+        return next(
+            address - start + raw for size, start, raw_size, raw in table if start <= address < start + max(size, raw_size)
+        )
 
     names = []
     # Обычный импорт и отложенный: номер таблицы, размер записи, место имени в ней.
@@ -33,7 +34,7 @@ def imported_libraries(path: Path) -> list[str]:
         entry = offset(address)
         while name := struct.unpack_from("<I", data, entry + name_at)[0]:
             start = offset(name)
-            names.append(data[start:data.index(b"\0", start)].decode("ascii").lower())
+            names.append(data[start : data.index(b"\0", start)].decode("ascii").lower())
             entry += step
     return names
 

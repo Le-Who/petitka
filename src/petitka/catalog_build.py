@@ -25,11 +25,37 @@ AGENT = "game-companion/1.0"
 
 # Таблицы, которые приложение показывает или использует в расчётах.
 TABLES = (
-    "achievements", "bond-levels", "calendar", "catching", "cooking", "crop-grades", "daily-tasks", "drops", "events",
-    "farming", "flower-breeding", "friendship", "galaxy-comparison", "greenmarket-crops", "growth-stages",
-    "home-rating", "islets", "item-sources", "luca-arbor", "neighbor-planner", "neighbor-requests",
-    "neighbor-routines", "neighbor-services", "omni-gallery", "omnidex", "redeem-codes", "season-of-snowfall",
-    "shops", "upgrades", "voyage-companions", "weather",
+    "achievements",
+    "bond-levels",
+    "calendar",
+    "catching",
+    "cooking",
+    "crop-grades",
+    "daily-tasks",
+    "drops",
+    "events",
+    "farming",
+    "flower-breeding",
+    "friendship",
+    "galaxy-comparison",
+    "greenmarket-crops",
+    "growth-stages",
+    "home-rating",
+    "islets",
+    "item-sources",
+    "luca-arbor",
+    "neighbor-planner",
+    "neighbor-requests",
+    "neighbor-routines",
+    "neighbor-services",
+    "omni-gallery",
+    "omnidex",
+    "redeem-codes",
+    "season-of-snowfall",
+    "shops",
+    "upgrades",
+    "voyage-companions",
+    "weather",
 )
 BIOMES = {"planetoid.hexia": "hexia", "planetoid.tafa": "tafa", "planetoid.starsea": "starsea"}
 GRADES = {"common": 1, "uncommon": 2, "rare": 3, "stellar": 4, "wondrous": 5}
@@ -166,13 +192,23 @@ def critter(row: dict, item: dict) -> None:
     item["habitat"] = row.get("habitat")
     rules = []
     for rule in row.get("spawn") or []:
-        rules.append({"biomes": [BIOMES.get(b["id"], b["id"]) for b in rule.get("biomes") or []],
-                      **{key: rule[key] for key in ("hours", "seasons", "weather") if rule.get(key)}})
+        rules.append(
+            {
+                "biomes": [BIOMES.get(b["id"], b["id"]) for b in rule.get("biomes") or []],
+                **{key: rule[key] for key in ("hours", "seasons", "weather") if rule.get(key)},
+            }
+        )
     item["spawn"] = rules
     if stars := fact.get("Sell price by stars"):
         item["stars"] = [int(n.replace(",", "")) for n in re.findall(r"★\s*([\d,]+)", stars["en"])]
-    for source, key in (("Shadow size", "shadow"), ("Exhibit", "exhibit"), ("Zone", "zone"), ("Habitat", "habitat_name"),
-                        ("Catch difficulty", "difficulty"), ("Distribution", "distribution")):
+    for source, key in (
+        ("Shadow size", "shadow"),
+        ("Exhibit", "exhibit"),
+        ("Zone", "zone"),
+        ("Habitat", "habitat_name"),
+        ("Catch difficulty", "difficulty"),
+        ("Distribution", "distribution"),
+    ):
         if source in fact:
             item[key] = fact[source]["ru"]
 
@@ -186,9 +222,18 @@ def growable(row: dict, item: dict) -> None:
     where = [BIOMES.get(place["id"], place["id"]) for place in row.get("locations") or [] if isinstance(place, dict)]
     if where:
         item["where"] = where
-    for source, key in (("How to get", "how"), ("Grows on", "grows_on"), ("Picked from", "picked_from"),
-                        ("Obtained from", "how"), ("Dropped by", "dropped_by"), ("Grown from", "grown_from"),
-                        ("Type", "type"), ("Galaxy", "galaxy"), ("Found as", "found_as"), ("How to grow", "how_to_grow")):
+    for source, key in (
+        ("How to get", "how"),
+        ("Grows on", "grows_on"),
+        ("Picked from", "picked_from"),
+        ("Obtained from", "how"),
+        ("Dropped by", "dropped_by"),
+        ("Grown from", "grown_from"),
+        ("Type", "type"),
+        ("Galaxy", "galaxy"),
+        ("Found as", "found_as"),
+        ("How to grow", "how_to_grow"),
+    ):
         if source in fact and key not in item:
             item[key] = fact[source]["ru"]
 
@@ -226,8 +271,14 @@ def recipe(row: dict, item: dict) -> None:
         item["rarity"] = QUALITY.get(quality["en"])
 
 
-READERS = {"critter": critter, "crop": growable, "forage": growable, "furniture": furniture,
-           "clothing": clothing, "recipe": recipe}
+READERS = {
+    "critter": critter,
+    "crop": growable,
+    "forage": growable,
+    "furniture": furniture,
+    "clothing": clothing,
+    "recipe": recipe,
+}
 
 
 def ref(cell: Any) -> str | None:
@@ -257,22 +308,34 @@ def dishes(cooking: dict, details: dict[str, dict], items: dict[str, dict]) -> N
     for row in rows_of(cooking, "dish-effects"):
         key = ref(row.get("dish"))
         if key:
-            effects.setdefault(key, []).append({
-                "eat": pick(row.get("effect")), "eat_chance": row.get("chance"),
-                "gift": pick(row.get("gift")), "gift_chance": row.get("gift_chance")})
+            effects.setdefault(key, []).append(
+                {
+                    "eat": pick(row.get("effect")),
+                    "eat_chance": row.get("chance"),
+                    "gift": pick(row.get("gift")),
+                    "gift_chance": row.get("gift_chance"),
+                }
+            )
     teachers = {ref(row.get("dish")): ref(row.get("neighbor")) for row in rows_of(cooking, "secret-recipes")}
     for row in rows_of(cooking, "dishes"):
         key = ref(row.get("dish"))
         if key not in items:
             continue
         type_name, group = two(row.get("type")), two(row.get("category"))
-        dish = {"type": type_name["ru"] if type_name else None,
-                "type_key": slug(type_name["en"]) if type_name else None,
-                "group": group["ru"] if group else None, "group_key": slug(group["en"]) if group else None,
-                "cookware": pick(row.get("cookware")), "cookware_key": slug(pick(row.get("cookware"), "eng") or ""),
-                "chef": row.get("chef"), "strength": row.get("strength"),
-                "low": row.get("priceLow"), "high": row.get("priceHigh"),
-                "effects": effects.get(key, []), "slots": []}
+        dish = {
+            "type": type_name["ru"] if type_name else None,
+            "type_key": slug(type_name["en"]) if type_name else None,
+            "group": group["ru"] if group else None,
+            "group_key": slug(group["en"]) if group else None,
+            "cookware": pick(row.get("cookware")),
+            "cookware_key": slug(pick(row.get("cookware"), "eng") or ""),
+            "chef": row.get("chef"),
+            "strength": row.get("strength"),
+            "low": row.get("priceLow"),
+            "high": row.get("priceHigh"),
+            "effects": effects.get(key, []),
+            "slots": [],
+        }
         if teachers.get(key):
             dish["teacher"] = teachers[key]
         for slot in ((details.get(key) or {}).get("dish") or {}).get("slots") or []:
@@ -290,16 +353,26 @@ def dishes(cooking: dict, details: dict[str, dict], items: dict[str, dict]) -> N
                 else:
                     fits += listed
                     exact &= not option.get("partial") and len(listed) == (option.get("count") or len(listed))
-            dish["slots"].append({"label": pick(slot.get("label")), "label_en": pick(slot.get("label"), "eng"),
-                                  "qty": slot.get("qty"), "grade": GRADES.get(slot.get("grade")),
-                                  "classes": [o["classKey"] for o in slot.get("options") or [] if o.get("classKey")],
-                                  "fits": list(dict.fromkeys(fits)), "count": expected, "exact": exact})
+            dish["slots"].append(
+                {
+                    "label": pick(slot.get("label")),
+                    "label_en": pick(slot.get("label"), "eng"),
+                    "qty": slot.get("qty"),
+                    "grade": GRADES.get(slot.get("grade")),
+                    "classes": [o["classKey"] for o in slot.get("options") or [] if o.get("classKey")],
+                    "fits": list(dict.fromkeys(fits)),
+                    "count": expected,
+                    "exact": exact,
+                }
+            )
         items[key]["dish"] = dish
 
 
 # «Рыба» и «Морепродукты» в карточке блюда объединяют несколько классов существ.
-FAMILIES = {"Fish": ("freshwater-fish", "saltwater-fish", "freshwater-and-saltwater-fish"),
-            "Seafood": ("seafood", "shellfish", "crab", "lobster", "sea-urchin", "shrimp")}
+FAMILIES = {
+    "Fish": ("freshwater-fish", "saltwater-fish", "freshwater-and-saltwater-fish"),
+    "Seafood": ("seafood", "shellfish", "crab", "lobster", "sea-urchin", "shrimp"),
+}
 
 
 def members(option: dict, grade: str | None, by_class: dict[str, list[str]], items: dict[str, dict]) -> list[str]:
@@ -308,8 +381,11 @@ def members(option: dict, grade: str | None, by_class: dict[str, list[str]], ite
     if not grade:
         return found
     want = SLOT_GRADES.get(grade)
-    return [key for key in found
-            if want == (items[key].get("rarity") if items[key]["kind"] == "critter" else items[key].get("cook_grade"))]
+    return [
+        key
+        for key in found
+        if want == (items[key].get("rarity") if items[key]["kind"] == "critter" else items[key].get("cook_grade"))
+    ]
 
 
 def slug(text: str) -> str:
@@ -327,18 +403,34 @@ def farm_table(grades: dict, items: dict[str, dict]) -> list[dict]:
         label = names(row.get("crop")) or two(row.get("crop"))
         key = slug(label["en"])
         seed = names(row.get("seed"))
-        crop = {"key": key, "ru": label["ru"], "en": label["en"],
-                "seed": {**seed, "id": names_by_en.get(seed["en"].casefold())} if seed else None,
-                "seed_price": row.get("seed_price"), "seed_limit": row.get("limit"), "stages": row.get("stages"),
-                "harvests": row.get("harvests"), "days": row.get("days_to_harvest"), "grades": []}
+        crop = {
+            "key": key,
+            "ru": label["ru"],
+            "en": label["en"],
+            "seed": {**seed, "id": names_by_en.get(seed["en"].casefold())} if seed else None,
+            "seed_price": row.get("seed_price"),
+            "seed_limit": row.get("limit"),
+            "stages": row.get("stages"),
+            "harvests": row.get("harvests"),
+            "days": row.get("days_to_harvest"),
+            "grades": [],
+        }
         for grade in (sections.get(key) or {}).get("rows") or []:
             english = pick(grade.get("grade"), "eng") or ""
             item_id = ref(grade.get("item"))
             kind = slug(english)
             base = kind if kind in CROP_GRADES else "radiant"
-            crop["grades"].append({"grade": base, "name": pick(grade.get("grade")), "item": item_id,
-                                   "sell": grade.get("sell"), "market": [grade.get("market_low"), grade.get("market_high")]
-                                   if grade.get("market_low") is not None else None})
+            crop["grades"].append(
+                {
+                    "grade": base,
+                    "name": pick(grade.get("grade")),
+                    "item": item_id,
+                    "sell": grade.get("sell"),
+                    "market": [grade.get("market_low"), grade.get("market_high")]
+                    if grade.get("market_low") is not None
+                    else None,
+                }
+            )
             if item_id in items:
                 items[item_id]["crop"] = {"key": key, "grade": base}
         out.append(crop)
@@ -354,39 +446,73 @@ def flower_table(breeding: dict, items: dict[str, dict]) -> dict:
         key = ref(row.get("colour"))
         species, tier = two(row.get("species")), two(row.get("tier"))
         seed = names(row.get("seed"))
-        colours.append({"id": key, "species": slug(species["en"]), "species_ru": species["ru"], "species_en": species["en"],
-                        "tier": GRADES.get((tier or {}).get("en", "").casefold()), "tier_ru": (tier or {}).get("ru"),
-                        "seed": {**seed, "id": names_by_en.get(seed["en"].casefold())} if seed else None,
-                        "obtained": pick(row.get("obtained")), "obtained_en": pick(row.get("obtained"), "eng")})
+        colours.append(
+            {
+                "id": key,
+                "species": slug(species["en"]),
+                "species_ru": species["ru"],
+                "species_en": species["en"],
+                "tier": GRADES.get((tier or {}).get("en", "").casefold()),
+                "tier_ru": (tier or {}).get("ru"),
+                "seed": {**seed, "id": names_by_en.get(seed["en"].casefold())} if seed else None,
+                "obtained": pick(row.get("obtained")),
+                "obtained_en": pick(row.get("obtained"), "eng"),
+            }
+        )
         if key in items:
             items[key]["flower"] = {"species": slug(species["en"]), "tier": colours[-1]["tier"]}
     for row in rows_of(breeding, "pairs"):
-        pairs.append({"result": ref(row.get("result")), "a": ref(row.get("parentA")), "b": ref(row.get("parentB")),
-                      "species": slug(pick(row.get("species"), "eng"))})
+        pairs.append(
+            {
+                "result": ref(row.get("result")),
+                "a": ref(row.get("parentA")),
+                "b": ref(row.get("parentB")),
+                "species": slug(pick(row.get("species"), "eng")),
+            }
+        )
     return {"colours": colours, "pairs": pairs}
 
 
 def neighbor(row: dict) -> dict:
     fact = facts(row)
     name = two(row["name"])
-    out = {"id": row["id"], "slug": row["slug"], "ru": name["ru"], "en": name["en"], "role": row.get("role"),
-           "icon": icon_name(row), "galaxy": plain(row, "galaxy") if isinstance(plain(row, "galaxy"), str) else None,
-           "birthday": plain(row, "birthday"), "pronouns": plain(row, "pronouns"),
-           "loved": [g["id"] for g in plain(row, "lovedGifts") or []],
-           "liked": [g["id"] for g in plain(row, "likedGifts") or []],
-           "disliked": [g["id"] for g in plain(row, "dislikedGifts") or []],
-           "liked_tags": plain(row, "likedTags") or [], "disliked_tags": plain(row, "dislikedTags") or [],
-           "unlock": pick(plain(row, "unlock")), "about": pick(row.get("description"))}
+    out = {
+        "id": row["id"],
+        "slug": row["slug"],
+        "ru": name["ru"],
+        "en": name["en"],
+        "role": row.get("role"),
+        "icon": icon_name(row),
+        "galaxy": plain(row, "galaxy") if isinstance(plain(row, "galaxy"), str) else None,
+        "birthday": plain(row, "birthday"),
+        "pronouns": plain(row, "pronouns"),
+        "loved": [g["id"] for g in plain(row, "lovedGifts") or []],
+        "liked": [g["id"] for g in plain(row, "likedGifts") or []],
+        "disliked": [g["id"] for g in plain(row, "dislikedGifts") or []],
+        "liked_tags": plain(row, "likedTags") or [],
+        "disliked_tags": plain(row, "dislikedTags") or [],
+        "unlock": pick(plain(row, "unlock")),
+        "about": pick(row.get("description")),
+    }
     out["facts"] = {label: value["ru"] for label, value in fact.items()}
     return out
 
 
 def islet(row: dict) -> dict:
     name = two(row["name"])
-    return {"id": row["id"], "slug": row["slug"], "ru": name["ru"], "en": name["en"], "galaxy": row.get("galaxy"),
-            "zone": (row.get("zone") or {}).get("section"), "type": row.get("type"), "unlock": pick(plain(row, "unlock")),
-            "tiers": pick(row.get("tiers")), "creatures": [c["id"] for c in row.get("creatures") or []],
-            "specialties": [c["id"] for c in row.get("specialties") or []]}
+    return {
+        "id": row["id"],
+        "slug": row["slug"],
+        "ru": name["ru"],
+        "en": name["en"],
+        "galaxy": row.get("galaxy"),
+        "zone": (row.get("zone") or {}).get("section"),
+        "type": row.get("type"),
+        "unlock": pick(plain(row, "unlock")),
+        "tiers": pick(row.get("tiers")),
+        "creatures": [c["id"] for c in row.get("creatures") or []],
+        "specialties": [c["id"] for c in row.get("specialties") or []],
+    }
 
 
 def build(progress: Callable[[str, float], None] = lambda _text, _part: None) -> dict:
@@ -400,15 +526,18 @@ def build(progress: Callable[[str, float], None] = lambda _text, _part: None) ->
             raise CatalogError("Каталог изменил формат выгрузки.")
         progress("Скачиваю таблицы", 0.35)
         with futures.ThreadPoolExecutor(6) as pool:
-            tables = dict(zip(TABLES, pool.map(lambda key: _get(client, f"/datasets/{key}", langs="rus,eng"), TABLES)))
+            tables = dict(
+                zip(TABLES, pool.map(lambda key: _get(client, f"/datasets/{key}", langs="rus,eng"), TABLES), strict=True)
+            )
             tag_rows = _get(client, "/tags")
             index = _get(client, "/datasets")
             progress("Скачиваю рецепты блюд", 0.55)
             wanted = [(ref(row["dish"]), row) for row in rows_of(tables["cooking"], "dishes")]
             slugs = {row["id"]: row["slug"] for row in export["recipe"]}
             known = [key for key, _ in wanted if key in slugs]
-            details = dict(zip(known, pool.map(
-                lambda key: _get(client, f"/recipe/{slugs[key]}", langs="rus,eng"), known)))
+            details = dict(
+                zip(known, pool.map(lambda key: _get(client, f"/recipe/{slugs[key]}", langs="rus,eng"), known), strict=True)
+            )
     progress("Собираю снимок", 0.9)
     items: dict[str, dict] = {}
     for kind in ("critter", "crop", "forage", "furniture", "clothing", "recipe", "item", "currency"):
@@ -435,25 +564,46 @@ def build(progress: Callable[[str, float], None] = lambda _text, _part: None) ->
             if creature in items:
                 items[creature].setdefault("islets", []).append(place["id"])
     snapshot = {
-        "meta": {"schema": SCHEMA, "built_at": datetime.now(UTC).isoformat(timespec="seconds"), "source": SITE,
-                 "credit": "Miracle Parade (miracleparade.com)", "cdn": CDN,
-                 "tables": {row["key"]: row["updatedAt"][:10] for row in index if row["key"] in TABLES},
-                 "counts": {}},
-        "items": items, "classes": classes,
+        "meta": {
+            "schema": SCHEMA,
+            "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "source": SITE,
+            "credit": "Miracle Parade (miracleparade.com)",
+            "cdn": CDN,
+            "tables": {row["key"]: row["updatedAt"][:10] for row in index if row["key"] in TABLES},
+            "counts": {},
+        },
+        "items": items,
+        "classes": classes,
         "tags": {row["id"]: two(row["name"]) for row in tag_rows if two(row.get("name"))},
         "neighbors": [neighbor(row) for row in export["neighbor"]],
-        "islets": islets, "farm": farm_table(tables["crop-grades"], items),
+        "islets": islets,
+        "farm": farm_table(tables["crop-grades"], items),
         "flowers": flower_table(tables["flower-breeding"], items),
-        "tables": {key: {"title": squeeze(value.get("title")), "intro": squeeze(value.get("intro")),
-                         "sections": [{"id": s.get("id"), "title": squeeze(s.get("title")), "rows": squeeze(s.get("rows"))}
-                                      for s in value.get("sections") or []]}
-                   if value.get("sections") else squeeze(value) for key, value in tables.items()},
-        "guides": [{"slug": row["slug"], "ru": pick(row["name"]), "about": pick(row.get("description"))}
-                   for row in export["guide"]],
+        "tables": {
+            key: {
+                "title": squeeze(value.get("title")),
+                "intro": squeeze(value.get("intro")),
+                "sections": [
+                    {"id": s.get("id"), "title": squeeze(s.get("title")), "rows": squeeze(s.get("rows"))}
+                    for s in value.get("sections") or []
+                ],
+            }
+            if value.get("sections")
+            else squeeze(value)
+            for key, value in tables.items()
+        },
+        "guides": [
+            {"slug": row["slug"], "ru": pick(row["name"]), "about": pick(row.get("description"))} for row in export["guide"]
+        ],
     }
-    snapshot["meta"]["counts"] = {"items": len(items), "dishes": sum("dish" in i for i in items.values()),
-                                  "neighbors": sum(n["role"] == "neighbor" for n in snapshot["neighbors"]),
-                                  "flowers": len(snapshot["flowers"]["colours"]), "islets": len(islets)}
+    snapshot["meta"]["counts"] = {
+        "items": len(items),
+        "dishes": sum("dish" in i for i in items.values()),
+        "neighbors": sum(n["role"] == "neighbor" for n in snapshot["neighbors"]),
+        "flowers": len(snapshot["flowers"]["colours"]),
+        "islets": len(islets),
+    }
     check(snapshot)
     progress("Готово", 1.0)
     return snapshot

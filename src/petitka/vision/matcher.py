@@ -47,7 +47,7 @@ class Match:
     def stray(self, left: float, right: float) -> float:
         """Среднее отличие в полосе, где игра печатает количество. Границы в радиусах от центра ячейки."""
         y0, y1, x0, x1 = (round((edge + 1) * FINE / 2) for edge in (0.435, 0.735, left, right))
-        return float(self.residue[y0:y1, x0:max(x1, x0 + 1)].mean())
+        return float(self.residue[y0:y1, x0 : max(x1, x0 + 1)].mean())
 
 
 def _load(ref: Reference) -> np.ndarray | None:
@@ -145,14 +145,18 @@ class Matcher:
         for row, (scale, dx, dy) in enumerate(places):
             radius = slot.r * scale
             step = 2 * radius / FINE
-            move = np.array([[step, 0, slot.x + dx * slot.r - radius + step / 2],
-                             [0, step, slot.y + dy * slot.r - radius + step / 2]], np.float32)
-            out[row] = cv2.warpAffine(rgb, move, (FINE, FINE), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
-                                      borderMode=cv2.BORDER_REPLICATE)
+            move = np.array(
+                [[step, 0, slot.x + dx * slot.r - radius + step / 2], [0, step, slot.y + dy * slot.r - radius + step / 2]],
+                np.float32,
+            )
+            out[row] = cv2.warpAffine(
+                rgb, move, (FINE, FINE), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE
+            )
         return np.clip((out - paper) / slot.fade + paper, 0, 255) if slot.fade < 1 else out
 
-    def match(self, rgb: np.ndarray, slot: Slot, paper: np.ndarray,
-              allow: Callable[[Reference], bool] | None = None) -> Match | None:
+    def match(
+        self, rgb: np.ndarray, slot: Slot, paper: np.ndarray, allow: Callable[[Reference], bool] | None = None
+    ) -> Match | None:
         if not self.refs:
             return None
         places = [(1.0, dx, dy) for dx in (-0.06, 0.0, 0.06) for dy in (-0.06, 0.0, 0.06)]
@@ -177,8 +181,7 @@ class Matcher:
         patch = np.concatenate([patches, closer])[best[first][1]]
         rival = next((i for i in ranked[1:] if self._look(chosen[i]) != self._look(chosen[first])), None)
         margin = self._margin(patch, views[first], views[rival]) if rival is not None else 1.0
-        return Match([(chosen[i], best[i][0]) for i in ranked], best[first][0], margin,
-                     np.abs(patch - views[first]).max(2))
+        return Match([(chosen[i], best[i][0]) for i in ranked], best[first][0], margin, np.abs(patch - views[first]).max(2))
 
     def _look(self, index: int) -> tuple[Path, bool]:
         return self.refs[index].path, self.refs[index].card
@@ -186,8 +189,9 @@ class Matcher:
     def _shortlist(self, patches: np.ndarray, tone: Tone, allow: Callable[[Reference], bool] | None) -> list[int]:
         flat, squares = self._plane(tone)
         probes = np.stack([cv2.resize(patch, (COARSE, COARSE), interpolation=cv2.INTER_AREA).ravel() for patch in patches])
-        score = (squares[:, None] - 2 * (flat @ (probes * self._coarse_weight).T)
-                 + ((probes * probes) @ self._coarse_weight)[None]).min(1)
+        score = (
+            squares[:, None] - 2 * (flat @ (probes * self._coarse_weight).T) + ((probes * probes) @ self._coarse_weight)[None]
+        ).min(1)
         if allow is not None:
             score[[not allow(ref) for ref in self.refs]] = np.inf
         return [int(i) for i in np.argsort(score)[:SHORTLIST] if np.isfinite(score[i])]
@@ -212,6 +216,6 @@ class Matcher:
         near = np.abs(patch - first).mean(2)[differ]
         far = np.abs(patch - second).mean(2)[differ]
         pull = gap[differ]
-        vote = float(np.clip(((far - near) * pull).sum() / (pull ** 2).sum(), 0, 1))
-        alien = differ.sum() < EMBLEM and (near * pull).sum() > EMBLEM_FIT * (pull ** 2).sum()
+        vote = float(np.clip(((far - near) * pull).sum() / (pull**2).sum(), 0, 1))
+        alien = differ.sum() < EMBLEM and (near * pull).sum() > EMBLEM_FIT * (pull**2).sum()
         return min(vote, EMBLEM_MARGIN) if alien else vote

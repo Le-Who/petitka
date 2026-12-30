@@ -31,8 +31,9 @@ def test_unknown_count_is_not_zero():
 
 
 def test_flexible_slot_leaves_the_only_fitting_item_to_the_strict_one():
-    cover = stock({"apple": 1, "plum": 1}).cover([
-        {"label": "Фрукт", "qty": 1, "fits": ["plum", "apple"]}, {"label": "Слива", "qty": 1, "fits": ["plum"]}])
+    cover = stock({"apple": 1, "plum": 1}).cover(
+        [{"label": "Фрукт", "qty": 1, "fits": ["plum", "apple"]}, {"label": "Слива", "qty": 1, "fits": ["plum"]}]
+    )
     assert cover.ok
     assert cover.slots[1]["use"] == {"plum": 1}
 
@@ -48,7 +49,9 @@ def test_allocation_matches_exhaustive_search():
         names = ["a", "b", "c", "d"][: rng.randint(2, 4)]
         counts = {name: rng.randint(0, 3) for name in names}
         price = {name: rng.randint(1, 9) for name in names}
-        slots = [{"label": str(i), "qty": 1, "fits": rng.sample(names, rng.randint(1, len(names)))} for i in range(rng.randint(1, 4))]
+        slots = [
+            {"label": str(i), "qty": 1, "fits": rng.sample(names, rng.randint(1, len(names)))} for i in range(rng.randint(1, 4))
+        ]
         best = None
         for choice in product(*[[*slot["fits"], None] for slot in slots]):
             used = [item for item in choice if item]

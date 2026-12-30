@@ -19,8 +19,10 @@ from petitka.web import UserError
 
 Seen = namedtuple("Seen", "kind key qty fields confidence box frame candidates text doubts")
 Frame = namedtuple("Frame", "image")
-FACTS = {fact["id"] for fact in json.loads(
-    (Path(imports.__file__).parents[1] / "data" / "mechanics.json").read_text(encoding="utf-8"))["facts"]}
+FACTS = {
+    fact["id"]
+    for fact in json.loads((Path(imports.__file__).parents[1] / "data" / "mechanics.json").read_text(encoding="utf-8"))["facts"]
+}
 
 
 class Player:
@@ -55,8 +57,10 @@ class Player:
 
     def shoot(self, **seen: int) -> Image.Image:
         colour = (len(self.screens) + 1, 40, 40)
-        self.screens[colour] = [Seen("stock", self.key(name.replace("_", " ")), qty, {}, 0.97, (0, 0, 20, 20), 0, [], "", [])
-                                for name, qty in seen.items()]
+        self.screens[colour] = [
+            Seen("stock", self.key(name.replace("_", " ")), qty, {}, 0.97, (0, 0, 20, 20), 0, [], "", [])
+            for name, qty in seen.items()
+        ]
         return Image.new("RGB", (40, 40), colour)
 
     def bring(self, *images: Image.Image) -> None:
@@ -97,7 +101,9 @@ def test_first_useful_scenario(player):
     player.post("today/goal", type="dish", id=dish, qty=3)
     assert any(dish in card["gain"] or card["data"].get("dish") == dish or dish in card["id"] for card in player.cards().values())
     shopping = player.get("today/plan", minutes="0")["shopping"]
-    assert any("Томатный суп с рыбой" in reason["text"] for row in shopping for reason in row["why"]), "в списке покупок нет продуктов для цели"
+    assert any("Томатный суп с рыбой" in reason["text"] for row in shopping for reason in row["why"]), (
+        "в списке покупок нет продуктов для цели"
+    )
 
     card_id, gift = next((key, card) for key, card in gifts.items() if key in player.cards() and card["spend"])
     spent, before = next(iter(gift["spend"].items())), player.app.store.data("stock", next(iter(gift["spend"])))["qty"]
@@ -138,13 +144,21 @@ def random_planet(app: App, seed: int) -> None:
         for key in dice.sample(things, dice.choice((15, 120, 900))):
             change.put("stock", key, {"qty": dice.choice((0, 1, 1, 2, 3, 5, 12, 60))})
         for key in dice.sample(sorted(catalog.neighbors), dice.randint(1, len(catalog.neighbors))):
-            change.put("neighbor", key, {"home": dice.random() < 0.8, "bond": dice.choice((None, *range(1, 9))), "memo": dice.random() < 0.15})
+            change.put(
+                "neighbor",
+                key,
+                {"home": dice.random() < 0.8, "bond": dice.choice((None, *range(1, 9))), "memo": dice.random() < 0.15},
+            )
         for zone in dice.sample(("season-of-snowfall-h84", "hexia-h83"), dice.randint(0, 2)):
             change.put("zone", zone, {"open": True})
         for key in dice.sample(sorted(catalog.dishes), 60):
             change.put("recipe", key, {"known": True})
         for number, key in enumerate(dice.sample(sorted(catalog.dishes), 4) + dice.sample(sorted(app.store.all("stock")), 3)):
-            change.put("goal", f"goal{number}", {"type": "dish" if key in catalog.dishes else "item", "id": key, "qty": dice.randint(1, 4)})
+            change.put(
+                "goal",
+                f"goal{number}",
+                {"type": "dish" if key in catalog.dishes else "item", "id": key, "qty": dice.randint(1, 4)},
+            )
         for key in dice.sample(sorted(app.store.all("stock")), 8):
             change.put("keep", key, {"qty": dice.choice((None, 1, 2))})
 

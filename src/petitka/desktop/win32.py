@@ -70,8 +70,9 @@ class Rect(NamedTuple):
         return max(width, 0) * max(height, 0)
 
     def union(self, other: Rect) -> Rect:
-        return Rect(min(self.left, other.left), min(self.top, other.top),
-                    max(self.right, other.right), max(self.bottom, other.bottom))
+        return Rect(
+            min(self.left, other.left), min(self.top, other.top), max(self.right, other.right), max(self.bottom, other.bottom)
+        )
 
     def shifted(self, x: int, y: int) -> Rect:
         return Rect(self.left + x, self.top + y, self.right + x, self.bottom + y)

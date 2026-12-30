@@ -160,8 +160,16 @@ class Day:
                 continue
             for need in card.needs:
                 key = need.get("id") or (need["group"], tuple(sorted(need.get("fits", ()))))
-                row = rows.setdefault(key, {"id": need.get("id"), "group": need.get("group"),
-                                            "fits": list(need.get("fits", ()))[:12], "qty": 0, "why": []})
+                row = rows.setdefault(
+                    key,
+                    {
+                        "id": need.get("id"),
+                        "group": need.get("group"),
+                        "fits": list(need.get("fits", ()))[:12],
+                        "qty": 0,
+                        "why": [],
+                    },
+                )
                 row["qty"] += need["qty"]
                 reason = {"text": need.get("why") or card.title, "route": card.route, "module": card.module}
                 if reason not in row["why"]:
@@ -213,8 +221,14 @@ def adjust(app: App, change: Any, spend: dict[str, int], gain: dict[str, int]) -
     for item, delta in moves.items():
         record = app.store.get("stock", item)
         if record:
-            change.put("stock", item, {"qty": max(0, record.data["qty"] + delta)}, observed_at=record.observed_at,
-                       source=record.source, confidence=record.confidence)
+            change.put(
+                "stock",
+                item,
+                {"qty": max(0, record.data["qty"] + delta)},
+                observed_at=record.observed_at,
+                source=record.source,
+                confidence=record.confidence,
+            )
         elif delta > 0:
             # Сколько было раньше, неизвестно: сейчас точно не меньше добавленного.
             change.put("stock", item, {"qty": delta}, confidence=0.5)

@@ -21,8 +21,7 @@ GAME_TITLES = ("petit planet", "маленькая планета")
 # Браузеры, мессенджеры и проводник: у вкладки или папки про игру похожий заголовок, но это не игра.
 OTHER_PROGRAMS = {"Chrome_WidgetWin_1", "MozillaWindowClass", "CabinetWClass", "Notepad"}
 BLACK, LIGHT_SHARE = 8, 0.001
-BLACK_HINT = ("Снимок получился чёрным. Переключите игру в настройках графики на оконный режим без рамки "
-              "и попробуйте ещё раз.")
+BLACK_HINT = "Снимок получился чёрным. Переключите игру в настройках графики на оконный режим без рамки и попробуйте ещё раз."
 log = logging.getLogger("petitka")
 
 
@@ -41,8 +40,11 @@ def find_game(windows: list[win32.Window], chosen: str | None = None) -> win32.W
         wanted = chosen.casefold()
         if found := next((window for window in others if wanted in window.title.casefold()), None):
             return found
-    games = [window for window in others if window.kind not in OTHER_PROGRAMS
-             and any(title in window.title.casefold() for title in GAME_TITLES)]
+    games = [
+        window
+        for window in others
+        if window.kind not in OTHER_PROGRAMS and any(title in window.title.casefold() for title in GAME_TITLES)
+    ]
     return min(games, key=lambda window: window.title.strip().casefold() not in GAME_TITLES, default=None)
 
 
@@ -51,27 +53,40 @@ def crop_box(region: dict | None, width: int, height: int) -> Rect:
     if not region:
         return Rect(0, 0, width, height)
     left, top = min(round(region["x"] * width), width - 1), min(round(region["y"] * height), height - 1)
-    return Rect(left, top, min(max(round((region["x"] + region["w"]) * width), left + 1), width),
-                min(max(round((region["y"] + region["h"]) * height), top + 1), height))
+    return Rect(
+        left,
+        top,
+        min(max(round((region["x"] + region["w"]) * width), left + 1), width),
+        min(max(round((region["y"] + region["h"]) * height), top + 1), height),
+    )
 
 
 def normalized(chosen: Rect, limit: Rect) -> dict | None:
     """Пиксели экрана → доли окна. None означает окно целиком."""
     if chosen == limit:
         return None
-    return {"x": round((chosen.left - limit.left) / limit.width, 5), "y": round((chosen.top - limit.top) / limit.height, 5),
-            "w": round(chosen.width / limit.width, 5), "h": round(chosen.height / limit.height, 5)}
+    return {
+        "x": round((chosen.left - limit.left) / limit.width, 5),
+        "y": round((chosen.top - limit.top) / limit.height, 5),
+        "w": round(chosen.width / limit.width, 5),
+        "h": round(chosen.height / limit.height, 5),
+    }
 
 
 def is_black(picture: Image.Image) -> bool:
     """Чёрный целиком. Скруглённые углы окна в Windows 11 дают несколько светлых точек, их не считаем."""
-    light = sum(picture.convert("L").histogram()[BLACK + 1:])
+    light = sum(picture.convert("L").histogram()[BLACK + 1 :])
     return light < picture.width * picture.height * LIGHT_SHARE
 
 
 class Capture:
-    def __init__(self, deliver: Callable[[Image.Image, dict], None], settings: Callable[[], dict],
-                 save: Callable[[dict], None], fail: Callable[[str], None] = lambda _text: None):
+    def __init__(
+        self,
+        deliver: Callable[[Image.Image, dict], None],
+        settings: Callable[[], dict],
+        save: Callable[[dict], None],
+        fail: Callable[[str], None] = lambda _text: None,
+    ):
         """`deliver` получает снимок и сведения о нём, `fail` получает причину, если снимок по клавише не вышел."""
         win32.per_monitor_dpi()
         self._deliver, self._settings, self._save, self._fail = deliver, settings, save, fail
@@ -137,8 +152,14 @@ class Capture:
         region = self._settings().get("region")
         picture = picture.crop(crop_box(region, *picture.size))
         winsound.PlaySound("SystemNotification", winsound.SND_ALIAS | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-        info = {"source": "window" if target.window else "monitor", "title": target.window.title if target.window else None,
-                "region": region, "width": picture.width, "height": picture.height, "at": utc_now()}
+        info = {
+            "source": "window" if target.window else "monitor",
+            "title": target.window.title if target.window else None,
+            "region": region,
+            "width": picture.width,
+            "height": picture.height,
+            "at": utc_now(),
+        }
         self._deliver(picture, info)
         return info
 
@@ -207,7 +228,12 @@ class Capture:
         settings = self._settings()
         game = find_game(win32.windows(), settings.get("window_title"))
         current = self._listener.current if self._listener else None
-        return {"hotkey": current.text if current else settings["hotkey"], "registered": current is not None,
-                "error": self._error, "region": settings.get("region"),
-                "window": {"title": game.title, "minimized": game.minimized, "width": game.client.width,
-                           "height": game.client.height} if game else None}
+        return {
+            "hotkey": current.text if current else settings["hotkey"],
+            "registered": current is not None,
+            "error": self._error,
+            "region": settings.get("region"),
+            "window": {"title": game.title, "minimized": game.minimized, "width": game.client.width, "height": game.client.height}
+            if game
+            else None,
+        }

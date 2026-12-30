@@ -81,7 +81,12 @@ def test_backup_moves_everything_to_another_computer(tmp_path, store):
     put(other, "crop.9", 1)
     result = other.restore(copy)
     record = other.get("stock", "crop.1")
-    assert (record.data["qty"], record.observed_at, record.source, record.confidence) == (5, "2026-12-29T10:00:00+00:00", "screenshot", 0.7)
+    assert (record.data["qty"], record.observed_at, record.source, record.confidence) == (
+        5,
+        "2026-12-29T10:00:00+00:00",
+        "screenshot",
+        0.7,
+    )
     assert other.get("stock", "crop.9") is None
     other.undo(result["change"])
     assert other.get("stock", "crop.9").data["qty"] == 1
@@ -96,12 +101,28 @@ def test_broken_backup_is_refused_and_changes_nothing(store, content):
     assert store.get("stock", "crop.1").data["qty"] == 5
 
 
-@pytest.mark.parametrize("records", [
-    {}, [{"kind": "stock"}], [["stock", "crop.1", {"qty": 1}]],
-    *([{"kind": "stock", "key": "crop.1", "data": data, "observed_at": "2026-12-30T10:00:00+00:00", "source": "manual",
-        "confidence": 1.0, "updated_at": "2026-12-30T10:00:00+00:00"}]
-      for data in ({}, {"qty": -1}, {"qty": "5"}, {"qty": None}, {"qty": True}, [])),
-])
+@pytest.mark.parametrize(
+    "records",
+    [
+        {},
+        [{"kind": "stock"}],
+        [["stock", "crop.1", {"qty": 1}]],
+        *(
+            [
+                {
+                    "kind": "stock",
+                    "key": "crop.1",
+                    "data": data,
+                    "observed_at": "2026-12-30T10:00:00+00:00",
+                    "source": "manual",
+                    "confidence": 1.0,
+                    "updated_at": "2026-12-30T10:00:00+00:00",
+                }
+            ]
+            for data in ({}, {"qty": -1}, {"qty": "5"}, {"qty": None}, {"qty": True}, [])
+        ),
+    ],
+)
 def test_damaged_backup_is_refused_and_nothing_changes(tmp_path, records):
     store = Store(tmp_path / "a.sqlite3")
     with store.change("Запас") as change:

@@ -65,8 +65,9 @@ class Frame:
 
 def names_needed(catalog: Catalog) -> list[str]:
     """Файлы иконок, без которых предметы на снимках не узнать."""
-    icons = [item["icon"] for item in catalog.items.values()
-             if item.get("icon") and (item["kind"] in STOCK_KINDS or "dish" in item)]
+    icons = [
+        item["icon"] for item in catalog.items.values() if item.get("icon") and (item["kind"] in STOCK_KINDS or "dish" in item)
+    ]
     return list(dict.fromkeys(icons))
 
 
@@ -90,8 +91,12 @@ class Reader:
         """Готовность к чтению: модель текста и доля скачанных иконок."""
         needed = names_needed(self.catalog)
         missing = len(self.icons.missing(needed))
-        return {"ocr": self.ocr.available, "icons": len(needed) - missing, "icons_total": len(needed),
-                "ready": self.ocr.available and missing < 0.02 * max(1, len(needed))}
+        return {
+            "ocr": self.ocr.available,
+            "icons": len(needed) - missing,
+            "icons_total": len(needed),
+            "ready": self.ocr.available and missing < 0.02 * max(1, len(needed)),
+        }
 
     def close(self) -> None:
         with self._lock:
@@ -99,17 +104,21 @@ class Reader:
             self._matcher = self._things = self._people = None
             self._loaded = frozenset()
 
-    def read(self, images: list[Image.Image], hint: str | None = None,
-             progress: Progress = _silent) -> tuple[list[Frame], list[Sighting]]:
+    def read(
+        self, images: list[Image.Image], hint: str | None = None, progress: Progress = _silent
+    ) -> tuple[list[Frame], list[Sighting]]:
         """Читает пачку снимков. Один предмет на нескольких снимках даёт одну запись."""
+
         def frames() -> Iterable[tuple[np.ndarray, float]]:
             for index, image in enumerate(images):
                 upright = ImageOps.exif_transpose(image) or image
                 yield np.asarray(upright.convert("RGB")), index / max(1, len(images))
+
         return self._run(frames(), hint, progress)
 
-    def read_video(self, path: Path | str, hint: str | None = None,
-                   progress: Progress = _silent) -> tuple[list[Frame], list[Sighting]]:
+    def read_video(
+        self, path: Path | str, hint: str | None = None, progress: Progress = _silent
+    ) -> tuple[list[Frame], list[Sighting]]:
         """Читает запись экрана: берёт кадры, на которых картинка остановилась или заметно сменилась."""
         return self._run(video_frames(Path(path)), hint, progress)
 
@@ -135,8 +144,12 @@ class Reader:
             items = self.catalog.items.values()
             # Одинаковые имена бывают у одежды и её упаковки: в коллекцию идёт сама вещь.
             clothes = {item["ru"] for item in items if item["kind"] == "clothing"}
-            listed = [item for item in items if (item["kind"] not in ("recipe", "currency", "item") or "dish" in item)
-                      and not (item["kind"] == "forage" and item["ru"] in clothes)]
+            listed = [
+                item
+                for item in items
+                if (item["kind"] not in ("recipe", "currency", "item") or "dish" in item)
+                and not (item["kind"] == "forage" and item["ru"] in clothes)
+            ]
             self._things = Names((item["id"], item[lang]) for item in listed for lang in ("ru", "en"))
             people = self.catalog.neighbors.values()
             self._people = Names((person["id"], person[lang]) for person in people for lang in ("ru", "en"))
@@ -195,7 +208,7 @@ class Reader:
 
     def _clothes_tab(self, rgb: np.ndarray, unit: float) -> bool:
         width = rgb.shape[1]
-        title = rgb[:round(66 * unit), max(0, round(width - 620 * unit)):round(width - 300 * unit)]
+        title = rgb[: round(66 * unit), max(0, round(width - 620 * unit)) : round(width - 300 * unit)]
         lines = self.ocr.lines(title, title.max(2) < 120, (round(13 * unit), round(40 * unit)))
         return any(word in line.text.casefold() for line in lines for word in ("одежд", "clothing"))
 
@@ -250,8 +263,11 @@ class Reader:
             # Имя целиком совпало со справочником: это надёжнее оценки самого распознавания.
             level = max(0.9, tile.score) if score == 1.0 else score * max(tile.score, 0.5)
             doubts = [] if key and score == 1.0 else ["name"]
-            out.append(Sighting("collect", key, None, fields, round(level, 3), _back(tile.box, scale), frame.index,
-                                options, tile.text, doubts))
+            out.append(
+                Sighting(
+                    "collect", key, None, fields, round(level, 3), _back(tile.box, scale), frame.index, options, tile.text, doubts
+                )
+            )
         if not out:
             frame.note = "Подписей собранных предметов не видно. Подходит русский или английский язык игры."
         return out
@@ -271,8 +287,20 @@ class Reader:
                 continue
             key, sure, doubts = self._judge(match, False)
             box = (slot.x - slot.r, slot.y - slot.r, 2 * slot.r, 2 * slot.r)
-            out.append(Sighting("recipe", key, None, {"known": True}, round(sure, 3), _back(box, scale), frame.index,
-                                self._candidates(match), "", doubts))
+            out.append(
+                Sighting(
+                    "recipe",
+                    key,
+                    None,
+                    {"known": True},
+                    round(sure, 3),
+                    _back(box, scale),
+                    frame.index,
+                    self._candidates(match),
+                    "",
+                    doubts,
+                )
+            )
         return out
 
     def _read_neighbors(self, frame: Frame, rgb: np.ndarray, scale: float) -> list[Sighting] | None:
@@ -285,8 +313,11 @@ class Reader:
         doubts = [code for code, on in (("name", person.name_score < 1), ("qty", person.bond is None)) if on]
         level = round(person.score * (person.bond_score if fields else 0.5), 3)
         options = [{"key": person.key, "score": round(person.score, 3)}]
-        return [Sighting("neighbor", person.key, None, fields, level, _back(person.box, scale), frame.index, options,
-                         person.text, doubts)]
+        return [
+            Sighting(
+                "neighbor", person.key, None, fields, level, _back(person.box, scale), frame.index, options, person.text, doubts
+            )
+        ]
 
 
 def _back(box: tuple[float, float, float, float], scale: float) -> tuple[int, int, int, int]:

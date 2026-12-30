@@ -51,6 +51,7 @@ class Ocr:
     def _recognizer(self):
         if self._session is None:
             import onnxruntime as ort
+
             if not self.available:
                 raise RuntimeError("Не найдена модель для чтения текста. Переустановите приложение.")
             options = ort.SessionOptions()
@@ -71,16 +72,16 @@ class Ocr:
         widths = [max(16, round(c.shape[1] * HEIGHT / c.shape[0])) for c in crops]
         order = sorted(range(len(crops)), key=widths.__getitem__)
         for start in range(0, len(order), 8):
-            group = order[start:start + 8]
+            group = order[start : start + 8]
             wide = max(64, -(-max(widths[i] for i in group) // 32) * 32)
             batch = np.zeros((len(group), 3, HEIGHT, wide), np.float32)
             for row, i in enumerate(group):
                 scaled = cv2.resize(crops[i], (widths[i], HEIGHT), interpolation=cv2.INTER_CUBIC)
-                batch[row, :, :, :widths[i]] = (scaled[..., ::-1].astype(np.float32) / 127.5 - 1).transpose(2, 0, 1)
+                batch[row, :, :, : widths[i]] = (scaled[..., ::-1].astype(np.float32) / 127.5 - 1).transpose(2, 0, 1)
             result = session.run(None, {name: batch})[0]
             for row, i in enumerate(group):
                 steps = max(1, round(result.shape[1] * widths[i] / wide))
-                out[i] = result[row, :min(result.shape[1], steps + 1)]
+                out[i] = result[row, : min(result.shape[1], steps + 1)]
         return out  # type: ignore[return-value]
 
     @staticmethod
@@ -101,9 +102,12 @@ class Ocr:
         """Строки текста там, где маска отмечает цвет букв. `height`: допустимая высота строки в точках."""
         boxes = _rows(mask, height)
         edge = max(2, height[0] // 4)
-        crops = [rgb[max(0, y - edge):y + h + edge, max(0, x - edge):x + w + edge] for x, y, w, h in boxes]
-        return [Line(text.strip(), score, *map(float, box))
-                for (text, score), box in zip(self.texts(crops), boxes, strict=True) if text.strip()]
+        crops = [rgb[max(0, y - edge) : y + h + edge, max(0, x - edge) : x + w + edge] for x, y, w, h in boxes]
+        return [
+            Line(text.strip(), score, *map(float, box))
+            for (text, score), box in zip(self.texts(crops), boxes, strict=True)
+            if text.strip()
+        ]
 
     def close(self) -> None:
         self._session = None
@@ -116,7 +120,7 @@ def _rows(mask: np.ndarray, height: tuple[int, int]) -> list[tuple[int, int, int
     letters = np.zeros(mask.shape, np.uint8)
     for x, y, w, h, size in stats[1:count]:
         if h <= high and w <= high * 2.5 and size >= 4:
-            letters[y:y + h, x:x + w] = 1
+            letters[y : y + h, x : x + w] = 1
     joined = cv2.morphologyEx(letters, cv2.MORPH_CLOSE, np.ones((1, int(low * 1.1)), np.uint8))
     count, _, stats, _ = cv2.connectedComponentsWithStats(joined, connectivity=4)
     return [(int(x), int(y), int(w), int(h)) for x, y, w, h, _ in stats[1:count] if low <= h <= high and w >= low * 0.5]

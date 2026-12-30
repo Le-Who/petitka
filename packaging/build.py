@@ -55,22 +55,39 @@ class Download:
         return path
 
 
-PYTHON = Download("https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
-                  "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38")
+PYTHON = Download(
+    "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
+    "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38",
+)
 # onnxruntime требует msvcp140*.dll, которых нет ни в Python, ни в чистой Windows.
-VISUAL_CPP = Download("https://files.pythonhosted.org/packages/c2/6e/7ba5696e9d8c1bcb01352f06e441497c308e84f75aba598400646ab31ca7/"
-                      "msvc_runtime-14.51.36231-cp313-cp313-win_amd64.whl",
-                      "f3c3ac4f733a774f6ae209567e533bfde6f72dc1c10977733bfe09ce01e5b624")
+VISUAL_CPP = Download(
+    "https://files.pythonhosted.org/packages/c2/6e/7ba5696e9d8c1bcb01352f06e441497c308e84f75aba598400646ab31ca7/"
+    "msvc_runtime-14.51.36231-cp313-cp313-win_amd64.whl",
+    "f3c3ac4f733a774f6ae209567e533bfde6f72dc1c10977733bfe09ce01e5b624",
+)
 VISUAL_CPP_FILES = ("msvcp140.dll", "msvcp140_1.dll")
 
 # Нужны только серверу MCP, экспорту моделей и HTTPS в pywebview. Петитка их не вызывает.
 UNUSED_PACKAGES = ("mcp", "pywin32", "pyjwt", "cryptography", "flatbuffers", "protobuf")
 UNUSED_FILES = (
-    "*/tests/*", "*/test/*", "*/__pycache__/*", "*.pyi", "*.h", "*.lib", "*.pdb", "*.pxd", "*.pyx",
-    "bin/*", "Scripts/*",
-    "PIL/_avif.*.pyd", "numpy/f2py/*",
-    "onnxruntime/transformers/*", "onnxruntime/tools/*", "onnxruntime/quantization/*",
-    "webview/lib/pywebview-android.jar", "clr_loader/ffi/dlls/x86/*",
+    "*/tests/*",
+    "*/test/*",
+    "*/__pycache__/*",
+    "*.pyi",
+    "*.h",
+    "*.lib",
+    "*.pdb",
+    "*.pxd",
+    "*.pyx",
+    "bin/*",
+    "Scripts/*",
+    "PIL/_avif.*.pyd",
+    "numpy/f2py/*",
+    "onnxruntime/transformers/*",
+    "onnxruntime/tools/*",
+    "onnxruntime/quantization/*",
+    "webview/lib/pywebview-android.jar",
+    "clr_loader/ffi/dlls/x86/*",
 )
 
 
@@ -137,18 +154,34 @@ def add_launcher(target: Path, version: str, stage: Path) -> None:
         '[assembly: AssemblyTitle("Петитка")]\n[assembly: AssemblyProduct("Петитка")]\n'
         '[assembly: AssemblyDescription("Личный помощник для Petit Planet")]\n'
         '[assembly: AssemblyCopyright("GNU AGPL 3.0 или новее")]\n'
-        f'[assembly: AssemblyVersion("{version}.0")]\n[assembly: AssemblyInformationalVersion("{version}")]\n', encoding="utf-8")
-    run(compiler, "/nologo", "/utf8output", "/codepage:65001", "/target:winexe", "/platform:x64", "/optimize+", "/warnaserror+",
-        f"/win32icon:{ROOT / 'src/petitka/web/img/app.ico'}", f"/win32manifest:{WINDOWS / 'launcher.manifest'}",
-        f"/out:{target}", WINDOWS / "Launcher.cs", info)
+        f'[assembly: AssemblyVersion("{version}.0")]\n[assembly: AssemblyInformationalVersion("{version}")]\n',
+        encoding="utf-8",
+    )
+    run(
+        compiler,
+        "/nologo",
+        "/utf8output",
+        "/codepage:65001",
+        "/target:winexe",
+        "/platform:x64",
+        "/optimize+",
+        "/warnaserror+",
+        f"/win32icon:{ROOT / 'src/petitka/web/img/app.ico'}",
+        f"/win32manifest:{WINDOWS / 'launcher.manifest'}",
+        f"/out:{target}",
+        WINDOWS / "Launcher.cs",
+        info,
+    )
 
 
 def source_note(version: str) -> str:
     commit = run("git", "rev-parse", "HEAD").strip()
     changed = run("git", "status", "--porcelain", "--", "src", "packaging", "pyproject.toml", "uv.lock", "LICENSE").strip()
     note = "\nСборка сделана с изменениями, которых ещё нет в этой версии кода.\n" if changed else ""
-    return (f"Петитка {version}\nИсходный код: {REPOSITORY}/tree/{commit}\nКоммит: {commit}\n{note}\n"
-            f"Python: {PYTHON.url}\nАдреса остальных библиотек: файл «Лицензии библиотек.txt».\n")
+    return (
+        f"Петитка {version}\nИсходный код: {REPOSITORY}/tree/{commit}\nКоммит: {commit}\n{note}\n"
+        f"Python: {PYTHON.url}\nАдреса остальных библиотек: файл «Лицензии библиотек.txt».\n"
+    )
 
 
 def write_zip(bundle: Path, target: Path) -> None:
@@ -186,8 +219,11 @@ def build() -> Path:
         add_launcher(bundle / f"{FOLDER}.exe", version, stage)
         extra = {
             "CPython 3.13": ("Адрес: https://www.python.org", [app / "LICENSE.txt"]),
-            "Microsoft Visual C++ Runtime": (f"Файлы {', '.join(VISUAL_CPP_FILES)}. Условия распространения: "
-                                             "https://visualstudio.microsoft.com/license-terms/", []),
+            "Microsoft Visual C++ Runtime": (
+                f"Файлы {', '.join(VISUAL_CPP_FILES)}. Условия распространения: "
+                "https://visualstudio.microsoft.com/license-terms/",
+                [],
+            ),
         }
         (bundle / "Лицензии библиотек.txt").write_text(build_notices(app, site, extra), encoding="utf-8")
         shutil.copyfile(ROOT / "LICENSE", bundle / "LICENSE")
@@ -195,8 +231,9 @@ def build() -> Path:
         readme = (WINDOWS / "Прочти меня.txt").read_text(encoding="utf-8").replace("{version}", version)
         (bundle / "Прочти меня.txt").write_text(readme, encoding="utf-8-sig")
         # Дата файла после распаковки меняется, поэтому байт-код не должен с ней сверяться.
-        if not compileall.compile_dir(site, quiet=1, stripdir=str(app), workers=0,
-                                      invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH):
+        if not compileall.compile_dir(
+            site, quiet=1, stripdir=str(app), workers=0, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH
+        ):
             raise SystemExit("Не удалось скомпилировать часть модулей.")
         print("Архив...", flush=True)
         size = sum(p.stat().st_size for p in bundle.rglob("*") if p.is_file())

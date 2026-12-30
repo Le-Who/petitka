@@ -22,8 +22,15 @@ from pathlib import Path
 from typing import Any
 
 FORMAT = 1
-SOURCES = {"manual": "вручную", "screenshot": "со снимка", "video": "с записи экрана", "action": "отметка действия",
-           "demo": "пример", "restore": "из копии", "import": "импорт файла"}
+SOURCES = {
+    "manual": "вручную",
+    "screenshot": "со снимка",
+    "video": "с записи экрана",
+    "action": "отметка действия",
+    "demo": "пример",
+    "restore": "из копии",
+    "import": "импорт файла",
+}
 
 
 def utc_now() -> str:
@@ -90,11 +97,29 @@ class Change:
         step[1] = after
         self.store._write(kind, key, after)
 
-    def put(self, kind: str, key: str, data: dict, *, observed_at: str | None = None, source: str | None = None,
-            confidence: float = 1.0) -> None:
-        self._step(kind, key, {"kind": kind, "key": key, "data": data, "observed_at": observed_at or self.observed_at,
-                               "source": source or self.source, "confidence": round(float(confidence), 3),
-                               "updated_at": utc_now()})
+    def put(
+        self,
+        kind: str,
+        key: str,
+        data: dict,
+        *,
+        observed_at: str | None = None,
+        source: str | None = None,
+        confidence: float = 1.0,
+    ) -> None:
+        self._step(
+            kind,
+            key,
+            {
+                "kind": kind,
+                "key": key,
+                "data": data,
+                "observed_at": observed_at or self.observed_at,
+                "source": source or self.source,
+                "confidence": round(float(confidence), 3),
+                "updated_at": utc_now(),
+            },
+        )
 
     def merge(self, kind: str, key: str, **fields: Any) -> dict:
         """Меняет отдельные поля записи, остальные оставляет."""
@@ -148,9 +173,18 @@ class Store:
             self._db.execute("DELETE FROM records WHERE kind=? AND key=?", (kind, key))
             self._cache.get(kind, {}).pop(key, None)
             return
-        self._db.execute("INSERT OR REPLACE INTO records VALUES(?,?,?,?,?,?,?)",
-                         (kind, key, json.dumps(row["data"], ensure_ascii=False), row["observed_at"], row["source"],
-                          row["confidence"], row["updated_at"]))
+        self._db.execute(
+            "INSERT OR REPLACE INTO records VALUES(?,?,?,?,?,?,?)",
+            (
+                kind,
+                key,
+                json.dumps(row["data"], ensure_ascii=False),
+                row["observed_at"],
+                row["source"],
+                row["confidence"],
+                row["updated_at"],
+            ),
+        )
         self._cache.setdefault(kind, {})[key] = Record(**row)
 
     # Чтение ---------------------------------------------------------------
@@ -175,7 +209,9 @@ class Store:
     # Изменения --------------------------------------------------------------
 
     @contextmanager
-    def change(self, label: str, source: str = "manual", observed_at: str | None = None, *, quiet: bool = False) -> Iterator[Change]:
+    def change(
+        self, label: str, source: str = "manual", observed_at: str | None = None, *, quiet: bool = False
+    ) -> Iterator[Change]:
         """Одна отменяемая операция. При ошибке внутри блока не сохраняется ничего.
 
         quiet: мелочь вроде выбранной темы, в историю изменений не попадает.
@@ -185,11 +221,16 @@ class Store:
             self._db.execute("BEGIN IMMEDIATE")
             try:
                 yield change
-                steps = [{"kind": kind, "key": key, "before": before, "after": after}
-                         for (kind, key), (before, after) in change.steps.items() if before != after]
+                steps = [
+                    {"kind": kind, "key": key, "before": before, "after": after}
+                    for (kind, key), (before, after) in change.steps.items()
+                    if before != after
+                ]
                 if steps and not quiet:
-                    self._db.execute("INSERT INTO changes VALUES(?,?,?,?,?,NULL)",
-                                     (change.id, utc_now(), label, source, json.dumps(steps, ensure_ascii=False)))
+                    self._db.execute(
+                        "INSERT INTO changes VALUES(?,?,?,?,?,NULL)",
+                        (change.id, utc_now(), label, source, json.dumps(steps, ensure_ascii=False)),
+                    )
                 self._db.execute("COMMIT")
             except BaseException:
                 self._abandon()
@@ -245,17 +286,24 @@ class Store:
 
     def history(self, limit: int = 50) -> list[dict]:
         with self._lock:
-            rows = self._db.execute("SELECT id, at, label, source, steps, undone_at FROM changes ORDER BY rowid DESC LIMIT ?",
-                                    (limit,)).fetchall()
-        return [{"id": i, "at": at, "label": label, "source": source, "count": len(json.loads(steps)), "undone_at": undone}
-                for i, at, label, source, steps, undone in rows]
+            rows = self._db.execute(
+                "SELECT id, at, label, source, steps, undone_at FROM changes ORDER BY rowid DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [
+            {"id": i, "at": at, "label": label, "source": source, "count": len(json.loads(steps)), "undone_at": undone}
+            for i, at, label, source, steps, undone in rows
+        ]
 
     # Копии --------------------------------------------------------------------
 
     def export(self) -> dict:
         with self._lock:
-            return {"app": "petitka", "format": FORMAT, "saved_at": utc_now(),
-                    "records": [asdict(record) for rows in self._cache.values() for record in rows.values()]}
+            return {
+                "app": "petitka",
+                "format": FORMAT,
+                "saved_at": utc_now(),
+                "records": [asdict(record) for rows in self._cache.values() for record in rows.values()],
+            }
 
     def backup(self, destination: Path) -> Path:
         """Один файл .petitka, который открывается на любом компьютере."""
@@ -269,6 +317,7 @@ class Store:
     def restore(self, content: bytes) -> dict:
         """Заменяет данные содержимым копии. Проверяет файл целиком до первой записи, результат можно отменить."""
         import io
+
         try:
             with zipfile.ZipFile(io.BytesIO(content)) as archive:
                 info = archive.getinfo("petitka.json")

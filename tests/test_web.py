@@ -1,6 +1,7 @@
 """Сервер отвечает только своему окну и говорит с игроком по-русски."""
 
 import json
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -18,20 +19,27 @@ def call(app):
     def send(path, body=None, **headers):
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(f"http://127.0.0.1:{server.port}{path}", data, {"X-Petitka": server.token, **headers})
-        for attempt in range(50):
+        for _ in range(50):
             try:
                 with urllib.request.urlopen(request, timeout=10) as answer:
                     return answer.status, answer.read()
             except urllib.error.HTTPError as error:
                 return error.code, error.read()
             except urllib.error.URLError:
-                if attempt == 49:
-                    raise
+                time.sleep(0.02)
+        raise AssertionError("сервер не ответил")
+
     yield send
     server.stop()
 
 
-@pytest.mark.parametrize("headers", [{"X-Petitka": "чужой".encode().hex()}, {"Host": "evil.example"}, ])
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"X-Petitka": "чужой".encode().hex()},
+        {"Host": "evil.example"},
+    ],
+)
 def test_foreign_requests_are_refused(call, headers):
     assert call("/api/today/state", **headers)[0] == 403
 

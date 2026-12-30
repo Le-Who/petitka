@@ -26,9 +26,24 @@ TITLE = "Петитка"
 DIALOG_CLASS = "#32770"
 WM_CLOSE = 0x0010
 START_LIMIT = 90
-SECTIONS = ("/today/state", "/today/plan", "/today/news", "/neighbors/list", "/kitchen/dishes", "/kitchen/market", "/bag/list",
-            "/travel/board", "/travel/collection", "/flowers/list", "/flowers/plots", "/farm/state", "/farm/rare",
-            "/imports/draft", "/settings/all", "/desktop/status")
+SECTIONS = (
+    "/today/state",
+    "/today/plan",
+    "/today/news",
+    "/neighbors/list",
+    "/kitchen/dishes",
+    "/kitchen/market",
+    "/bag/list",
+    "/travel/board",
+    "/travel/collection",
+    "/flowers/list",
+    "/flowers/plots",
+    "/farm/state",
+    "/farm/rare",
+    "/imports/draft",
+    "/settings/all",
+    "/desktop/status",
+)
 IMPORTS = """
 import importlib, pkgutil, petitka
 names = [m.name for m in pkgutil.walk_packages(petitka.__path__, "petitka.") if m.name != "petitka.__main__"]
@@ -83,7 +98,7 @@ def class_of(window: int) -> str:
 
 def tree(root: int) -> set[int]:
     """Процесс и все его потомки."""
-    command = "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId)\" }"
+    command = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'
     listing = subprocess.run(["powershell", "-NoProfile", "-Command", command], capture_output=True, text=True, check=True).stdout
     parents = [tuple(map(int, line.split())) for line in listing.splitlines() if line.strip()]
     found = {root}
@@ -176,8 +191,14 @@ def check_contents(package: Package) -> None:
 
 
 def check_imports(package: Package) -> None:
-    result = subprocess.run([package.folder / "app" / "python.exe", "-X", "utf8", "-c", IMPORTS], env=package.env,
-                            capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+    result = subprocess.run(
+        [package.folder / "app" / "python.exe", "-X", "utf8", "-c", IMPORTS],
+        env=package.env,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
     check(result.returncode == 0, f"Не загрузились модули:\n{result.stderr[-3000:]}")
 
 
@@ -195,8 +216,17 @@ def check_server(package: Package) -> float:
 def check_sections(package: Package) -> None:
     """Каждый раздел отвечает данными примера планеты. Режим разработчика выключен, как у игрока."""
     env = {key: value for key, value in package.env.items() if key != "PETITKA_DEV"}
-    command = [package.folder / "app" / "python.exe", "-X", "utf8", "-m", "petitka", "--no-window", "--demo", "--data",
-               package.local / "Проверка разделов"]
+    command = [
+        package.folder / "app" / "python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "petitka",
+        "--no-window",
+        "--demo",
+        "--data",
+        package.local / "Проверка разделов",
+    ]
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
     try:
         url = process.stdout.readline().strip()
@@ -271,8 +301,10 @@ def smoke(archive: Path) -> None:
         package = Package(root / TITLE, root / "Локальные данные")
         package.local.mkdir()
         files = [p for p in package.folder.rglob("*") if p.is_file()]
-        print(f"архив {archive.stat().st_size / 1e6:.0f} МБ, на диске {sum(p.stat().st_size for p in files) / 1e6:.0f} МБ, "
-              f"файлов {len(files)}")
+        print(
+            f"архив {archive.stat().st_size / 1e6:.0f} МБ, на диске {sum(p.stat().st_size for p in files) / 1e6:.0f} МБ, "
+            f"файлов {len(files)}"
+        )
         package.mark_downloaded()
         check_contents(package)
         print(f"первый запуск: страница за {check_server(package):.1f} с")

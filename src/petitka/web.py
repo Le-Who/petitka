@@ -32,8 +32,13 @@ FILE_LIMIT = 600 * 1024 * 1024
 log = logging.getLogger("petitka")
 
 # В реестре Windows расширение .js иногда привязано к text/plain, тогда браузер не запускает модули.
-for kind, suffix in (("text/javascript", ".js"), ("text/css", ".css"), ("image/svg+xml", ".svg"),
-                     ("font/woff2", ".woff2"), ("image/webp", ".webp")):
+for kind, suffix in (
+    ("text/javascript", ".js"),
+    ("text/css", ".css"),
+    ("image/svg+xml", ".svg"),
+    ("font/woff2", ".woff2"),
+    ("image/webp", ".webp"),
+):
     mimetypes.add_type(kind, suffix)
 
 
@@ -69,6 +74,7 @@ class Router:
             if waits:
                 self.waiting.add(handler)
             return handler
+
         return keep
 
     def get(self, path: str) -> Callable:
@@ -116,8 +122,9 @@ def build(app: App, token: str, port: int) -> Starlette:
 
     async def index(request: Request) -> Response:
         if request.headers.get("host") not in hosts or not allowed(request):
-            return HTMLResponse("<!doctype html><meta charset=utf-8><title>Петитка</title>"
-                                "<p>Откройте Петитку через её ярлык.</p>", 403)
+            return HTMLResponse(
+                "<!doctype html><meta charset=utf-8><title>Петитка</title><p>Откройте Петитку через её ярлык.</p>", 403
+            )
         return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store", "Content-Security-Policy": CSP})
 
     async def icon(request: Request) -> Response:
@@ -148,8 +155,12 @@ def build(app: App, token: str, port: int) -> Starlette:
         headers = {"X-Version": str(app.store.version), "Cache-Control": "no-store"}
         if isinstance(result, Download):
             from urllib.parse import quote
-            return Response(result.content, media_type=result.mime, headers={
-                **headers, "Content-Disposition": f"attachment; filename*=UTF-8''{quote(result.name)}"})
+
+            return Response(
+                result.content,
+                media_type=result.mime,
+                headers={**headers, "Content-Disposition": f"attachment; filename*=UTF-8''{quote(result.name)}"},
+            )
         return JSONResponse(result if result is not None else {}, headers=headers)
 
     def change(handler: Callable, planet: str | None, *args: Any) -> Any:
@@ -191,17 +202,21 @@ def build(app: App, token: str, port: int) -> Starlette:
             app.events.publish("version", version=app.store.version)
         return result
 
-    return Starlette(routes=[
-        Route("/", index),
-        Route("/icons/{name:path}", icon),
-        Route("/api/events", events),
-        Route("/api/{module}/{path:path}", api, methods=["GET", "POST"]),
-        Mount("/", FreshFiles(directory=WEB)),
-    ])
+    return Starlette(
+        routes=[
+            Route("/", index),
+            Route("/icons/{name:path}", icon),
+            Route("/api/events", events),
+            Route("/api/{module}/{path:path}", api, methods=["GET", "POST"]),
+            Mount("/", FreshFiles(directory=WEB)),
+        ]
+    )
 
 
-CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-       "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+CSP = (
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+)
 
 
 class FreshFiles(StaticFiles):
@@ -221,8 +236,9 @@ class Server:
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._socket.bind(("127.0.0.1", port))
         self.port: int = self._socket.getsockname()[1]
-        config = uvicorn.Config(build(app, self.token, self.port), log_config=None, access_log=False, lifespan="off",
-                                timeout_graceful_shutdown=1)
+        config = uvicorn.Config(
+            build(app, self.token, self.port), log_config=None, access_log=False, lifespan="off", timeout_graceful_shutdown=1
+        )
         self._server = uvicorn.Server(config)
         self._thread = threading.Thread(target=lambda: self._server.run(sockets=[self._socket]), name="web", daemon=True)
 

@@ -34,8 +34,13 @@ def main() -> int:
     python = ROOT / ".venv" / "Scripts" / "python.exe"
     folder = args.own or Path(tempfile.gettempdir()) / "petitka-shots"
     command = [str(python), "-m", "petitka", "--no-window", "--data", str(folder)] + ([] if args.own else ["--demo"])
-    app = subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8",
-                           env={**os.environ, "PYTHONPATH": str(ROOT / "src"), "PYTHONUTF8": "1", "PETITKA_DEV": "1"})
+    app = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        env={**os.environ, "PYTHONPATH": str(ROOT / "src"), "PYTHONUTF8": "1", "PETITKA_DEV": "1"},
+    )
     problems = []
     try:
         url = app.stdout.readline().strip()
@@ -48,7 +53,9 @@ def main() -> int:
                 viewport={"width": width, "height": 4200 if args.full else height},
                 color_scheme="dark" if args.theme == "night" else "light",
             )
-            page.on("console", lambda m: problems.append(m.text) if m.type == "error" and "Failed to load" not in m.text else None)
+            page.on(
+                "console", lambda m: problems.append(m.text) if m.type == "error" and "Failed to load" not in m.text else None
+            )
             page.on("response", lambda r: problems.append(f"{r.status} {r.url}") if r.status >= 400 and r.status != 404 else None)
             page.on("pageerror", lambda error: problems.append(str(error)))
             for route in args.routes:

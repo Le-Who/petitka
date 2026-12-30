@@ -95,8 +95,9 @@ def allocate(slots: list[dict], counts: dict[str, int], price: Callable[[str], f
 
     cover = Cover(cost=total)
     for index, slot in enumerate(slots):
-        taken = Counter({item: edges[number ^ 1][1] for where, item, number in links
-                         if where == index and edges[number ^ 1][1] > 0})
+        taken = Counter(
+            {item: edges[number ^ 1][1] for where, item, number in links if where == index and edges[number ^ 1][1] > 0}
+        )
         cover.items.update(taken)
         cover.slots.append({**slot, "use": dict(taken), "missing": slot["qty"] - sum(taken.values())})
     return cover

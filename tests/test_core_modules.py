@@ -34,15 +34,20 @@ def test_daily_chance_goes_before_an_equal_one():
 
 
 def test_talk_and_gift_of_one_person_stay_together():
-    rows = [card("разговор", 50, 1, kind="talk", person="neighbor.11"), card("подарок", 80, 9, kind="gift", person="neighbor.11"),
-            card("суп", 60, 4)]
+    rows = [
+        card("разговор", 50, 1, kind="talk", person="neighbor.11"),
+        card("подарок", 80, 9, kind="gift", person="neighbor.11"),
+        card("суп", 60, 4),
+    ]
     now, later = pick(rows, 5)
     assert [row.id for row in now] == ["суп"]
     assert {row.id for row in later} == {"разговор", "подарок"}
 
 
 def test_free_play_shows_everything_that_can_be_done():
-    now, later = pick([card("есть", 10, 60), card("нечем", 99, 1, blocked="Не хватает риса"), card("сделано", 99, 1, done=True)], None)
+    now, later = pick(
+        [card("есть", 10, 60), card("нечем", 99, 1, blocked="Не хватает риса"), card("сделано", 99, 1, done=True)], None
+    )
     assert [row.id for row in now] == ["есть"]
     assert later == []
 
@@ -174,6 +179,7 @@ def test_start_over_clears_progress_but_keeps_settings_and_can_be_undone(app):
 
 def test_backup_moves_to_another_computer(app, tmp_path):
     from petitka.app import App
+
     bag.set_count(app, {"id": app.catalog.by_name("Яблоко"), "qty": 5})
     copy = settings.backup(app, {})
     other = App(tmp_path / "другой")
@@ -221,13 +227,23 @@ def spoil(kind: str, **fields):
     def edit(records: list) -> None:
         row = next(row for row in records if row["kind"] == kind)
         row["data"] = {**row["data"], **fields} if fields else {}
+
     return edit
 
 
-@pytest.mark.parametrize("fields", [
-    {"server": []}, {"server": "mars"}, {"minutes": "двадцать"}, {"theme": []}, {"hotkey": []}, {"region": {"x": 0}},
-    {"compact_opacity": "много"}, {"farm_level": 99},
-])
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"server": []},
+        {"server": "mars"},
+        {"minutes": "двадцать"},
+        {"theme": []},
+        {"hotkey": []},
+        {"region": {"x": 0}},
+        {"compact_opacity": "много"},
+        {"farm_level": 99},
+    ],
+)
 def test_wrong_setting_in_a_copy_gives_way_to_the_usual_one(app, fields):
     """Из-за одной испорченной настройки игрок не теряет планету и не остаётся с приложением, которое не запускается."""
     bag.set_count(app, {"id": app.catalog.by_name("Яблоко"), "qty": 3})
@@ -250,8 +266,9 @@ def test_copy_that_would_break_the_app_is_refused(app, edit):
     before = app.own_store.export()["records"]
     with pytest.raises(UserError):
         settings._restore(app, content)
-    assert [(row["kind"], row["key"], row["data"]) for row in app.own_store.export()["records"]] == \
-        [(row["kind"], row["key"], row["data"]) for row in before]
+    assert [(row["kind"], row["key"], row["data"]) for row in app.own_store.export()["records"]] == [
+        (row["kind"], row["key"], row["data"]) for row in before
+    ]
     assert today.plan(app, {})["clock"]["server"] == "asia"
 
 
@@ -268,6 +285,7 @@ def test_locked_backup_folder_does_not_stop_the_start(app, monkeypatch):
 @pytest.mark.parametrize("cut", [0, 5, 2000, -8])
 def test_half_downloaded_catalogue_is_ignored(tmp_path, cut):
     from petitka.catalog import BUNDLED, Catalog
+
     whole = BUNDLED.read_bytes()
     broken = tmp_path / "catalog.json.gz"
     broken.write_bytes(whole[:cut])
@@ -276,6 +294,7 @@ def test_half_downloaded_catalogue_is_ignored(tmp_path, cut):
 
 def test_minutes_on_the_screen_go_on_within_an_hour(tmp_path):
     from petitka.app import App
+
     now = [datetime(2026, 12, 30, 11, 2, tzinfo=UTC)]
     core = App(tmp_path, now=lambda: now[0])
     first = core.day()
@@ -343,15 +362,46 @@ def test_unticking_after_moving_to_a_new_computer(app, tmp_path, recount, expect
 
 
 # Страницы одного предмета: без его имени в запросе они и должны отвечать отказом.
-NEED_QUERY = {("bag", "/item"), ("farm", "/layout"), ("farm", "/rare"), ("flowers", "/colour"), ("flowers", "/plot"), ("imports", "/crop"),
-              ("kitchen", "/dish"), ("neighbors", "/dinner"), ("neighbors", "/person"), ("travel", "/place")}
-GHOSTS = {"stock": {"qty": 7}, "keep": {"qty": 2}, "collect": {"caught": True, "donated": None, "stars": None},
-          "recipe": {"known": True, "skill": 2, "picks": {"0": "crop.ghost"}}, "price": {"price": 90, "until": "2027-01-01T11:00:00+00:00"},
-          "flower": {"plants": 3, "reserve": None, "harvests": 0, "harvested": None},
-          "bed": {"name": "Старая", "rows": 1, "cols": 2, "order": 9, "cells": [None, {
-              "crop": "ghost", "from": "2026-12-28", "need": 3, "cut": 0, "wet": [], "seen": "2026-12-28", "item": "ghost.1"}]},
-          "plot": {"name": "Старый", "rows": 1, "cols": 2, "cells": ["ghost.1", ""], "pairs": [], "planted": None, "watered": None,
-                   "created": "2026-12-28"}}
+NEED_QUERY = {
+    ("bag", "/item"),
+    ("farm", "/layout"),
+    ("farm", "/rare"),
+    ("flowers", "/colour"),
+    ("flowers", "/plot"),
+    ("imports", "/crop"),
+    ("kitchen", "/dish"),
+    ("neighbors", "/dinner"),
+    ("neighbors", "/person"),
+    ("travel", "/place"),
+}
+GHOSTS = {
+    "stock": {"qty": 7},
+    "keep": {"qty": 2},
+    "collect": {"caught": True, "donated": None, "stars": None},
+    "recipe": {"known": True, "skill": 2, "picks": {"0": "crop.ghost"}},
+    "price": {"price": 90, "until": "2027-01-01T11:00:00+00:00"},
+    "flower": {"plants": 3, "reserve": None, "harvests": 0, "harvested": None},
+    "bed": {
+        "name": "Старая",
+        "rows": 1,
+        "cols": 2,
+        "order": 9,
+        "cells": [
+            None,
+            {"crop": "ghost", "from": "2026-12-28", "need": 3, "cut": 0, "wet": [], "seen": "2026-12-28", "item": "ghost.1"},
+        ],
+    },
+    "plot": {
+        "name": "Старый",
+        "rows": 1,
+        "cols": 2,
+        "cells": ["ghost.1", ""],
+        "pairs": [],
+        "planted": None,
+        "watered": None,
+        "created": "2026-12-28",
+    },
+}
 
 
 def test_things_missing_from_a_new_catalogue_break_nothing(app):

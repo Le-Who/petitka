@@ -13,11 +13,27 @@ from typing import Any
 from .catalog_build import SCHEMA, SITE
 
 BUNDLED = Path(__file__).parent / "data" / "catalog.json.gz"
-KIND_NAMES = {"critter": "Существо", "crop": "Урожай", "forage": "Находка", "furniture": "Мебель",
-              "clothing": "Одежда", "recipe": "Рецепт", "item": "Предмет", "currency": "Валюта"}
+KIND_NAMES = {
+    "critter": "Существо",
+    "crop": "Урожай",
+    "forage": "Находка",
+    "furniture": "Мебель",
+    "clothing": "Одежда",
+    "recipe": "Рецепт",
+    "item": "Предмет",
+    "currency": "Валюта",
+}
 RARITY_NAMES = {1: "Среднее", 2: "Высокое", 3: "Редкое", 4: "Особое", 5: "Чудесное"}
-SITE_PATHS = {"critter": "gallery", "crop": "gallery", "forage": "gallery", "furniture": "furniture",
-              "clothing": "clothing", "recipe": "recipes", "item": "items", "currency": "currencies"}
+SITE_PATHS = {
+    "critter": "gallery",
+    "crop": "gallery",
+    "forage": "gallery",
+    "furniture": "furniture",
+    "clothing": "clothing",
+    "recipe": "recipes",
+    "item": "items",
+    "currency": "currencies",
+}
 
 
 def fold(text: str) -> str:
@@ -85,7 +101,9 @@ class Catalog:
         if "rarity" not in out:
             grade = item.get("flower", {}).get("tier")
             if grade is None and "crop" in item:
-                grade = {"stunted": 1, "regular": 1, "strange": 3, "plump": 3, "dreamcrown": 4, "radiant": 5}[item["crop"]["grade"]]
+                grade = {"stunted": 1, "regular": 1, "strange": 3, "plump": 3, "dreamcrown": 4, "radiant": 5}[
+                    item["crop"]["grade"]
+                ]
             if grade is not None:
                 out["rarity"] = grade
         return out
@@ -130,8 +148,12 @@ class Catalog:
         return {item["makes"]["id"]: key for key, item in self.items.items() if item.get("makes")}
 
     def tag_name(self, tag: str) -> str:
-        extra = {"ingredient:contains-fruit": "Блюда с фруктами", "ingredient:contains-seafood": "Блюда с морепродуктами",
-                 "ingredient:contains-tomato": "Блюда с помидорами", "creature:beetle": "Жуки"}
+        extra = {
+            "ingredient:contains-fruit": "Блюда с фруктами",
+            "ingredient:contains-seafood": "Блюда с морепродуктами",
+            "ingredient:contains-tomato": "Блюда с помидорами",
+            "creature:beetle": "Жуки",
+        }
         if tag in extra:
             return extra[tag]
         if row := self.tags.get(tag):
@@ -182,7 +204,9 @@ class Catalog:
     def _names(self) -> dict[str, str]:
         out: dict[str, str] = {}
         # Чертежи носят имена с приставкой, поэтому обычный предмет важнее рецепта, а блюдо важнее чертежа.
-        for key, ru, en in sorted(self._index, key=lambda row: self.items[row[0]]["kind"] == "recipe" and "dish" not in self.items[row[0]]):
+        for key, ru, en in sorted(
+            self._index, key=lambda row: self.items[row[0]]["kind"] == "recipe" and "dish" not in self.items[row[0]]
+        ):
             out.setdefault(ru, key)
             out.setdefault(en, key)
         return out

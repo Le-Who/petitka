@@ -29,8 +29,11 @@ MAIN_SIZE, MAIN_SMALLEST = (1280, 840), (980, 640)
 PANEL_SIZE, PANEL_SMALLEST = (360, 640), (300, 360)
 BACKGROUND = {"night": "#1b2148", "day": "#e6f1ee"}
 FAINTEST = 0.35
-FILTERS = {"images": "Снимки (*.png;*.jpg;*.jpeg;*.webp;*.bmp)", "video": "Записи экрана (*.mp4;*.mkv;*.mov;*.avi;*.webm)",
-           "backup": "Копии Петитки (*.petitka)"}
+FILTERS = {
+    "images": "Снимки (*.png;*.jpg;*.jpeg;*.webp;*.bmp)",
+    "video": "Записи экрана (*.mp4;*.mkv;*.mov;*.avi;*.webm)",
+    "backup": "Копии Петитки (*.petitka)",
+}
 NO_ACTIVATE = 0x08000000
 EXTENDED_STYLE = -20
 log = logging.getLogger("petitka")
@@ -111,15 +114,24 @@ class Desktop:
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
         webview.settings["ALLOW_DOWNLOADS"] = True
         self._main = webview.create_window(
-            TITLE, self._url, width=MAIN_SIZE[0], height=MAIN_SIZE[1], min_size=MAIN_SMALLEST, text_select=True,
-            maximized=self._memory.flag("maximized"), on_top=self._memory.flag("on_top"), background_color=self._background())
+            TITLE,
+            self._url,
+            width=MAIN_SIZE[0],
+            height=MAIN_SIZE[1],
+            min_size=MAIN_SMALLEST,
+            text_select=True,
+            maximized=self._memory.flag("maximized"),
+            on_top=self._memory.flag("on_top"),
+            background_color=self._background(),
+        )
         self._main.events.before_show += self._prepare_main
         self._main.events.closing += self._remember_main
         self._main.events.closed += self._close_rest
         on_second_launch(self.show)
         try:
-            webview.start(private_mode=False, storage_path=str(_engine_folder(self._app.folder)),
-                          icon=str(ICON) if ICON.is_file() else None)
+            webview.start(
+                private_mode=False, storage_path=str(_engine_folder(self._app.folder)), icon=str(ICON) if ICON.is_file() else None
+            )
         except webview.errors.WebViewException as error:
             raise DesktopUnavailable(str(error)) from error
         finally:
@@ -178,10 +190,20 @@ class Desktop:
 
     def _open_panel(self) -> None:
         import webview
+
         self._opened()
         panel = webview.create_window(
-            TITLE, self._url + "&view=compact", width=PANEL_SIZE[0], height=PANEL_SIZE[1], min_size=PANEL_SMALLEST,
-            on_top=True, focus=False, text_select=True, background_color=self._background(), hidden=True)
+            TITLE,
+            self._url + "&view=compact",
+            width=PANEL_SIZE[0],
+            height=PANEL_SIZE[1],
+            min_size=PANEL_SMALLEST,
+            on_top=True,
+            focus=False,
+            text_select=True,
+            background_color=self._background(),
+            hidden=True,
+        )
         self._panel = panel
         panel.events.closing += self._remember_panel
         form = panel.native
@@ -218,16 +240,23 @@ class Desktop:
         if kind not in FILTERS:
             raise UserError("Такие файлы открыть нельзя.")
         window = self._opened()
-        return [Path(name) for name in self._in_window(lambda: window.create_file_dialog(
-            allow_multiple=kind == "images", file_types=(FILTERS[kind], "Все файлы (*.*)"))) or ()]
+        return [
+            Path(name)
+            for name in self._in_window(
+                lambda: window.create_file_dialog(allow_multiple=kind == "images", file_types=(FILTERS[kind], "Все файлы (*.*)"))
+            )
+            or ()
+        ]
 
     def save_as(self, suggested_name: str) -> Path | None:
         """Спрашивает, куда сохранить файл. None, если игрок передумал."""
         import webview
+
         window = self._opened()
         kinds = (FILTERS["backup"],) if suggested_name.endswith(".petitka") else ("Все файлы (*.*)",)
-        chosen = self._in_window(lambda: window.create_file_dialog(
-            webview.FileDialog.SAVE, save_filename=suggested_name, file_types=kinds))
+        chosen = self._in_window(
+            lambda: window.create_file_dialog(webview.FileDialog.SAVE, save_filename=suggested_name, file_types=kinds)
+        )
         return Path(chosen[0]) if chosen else None
 
     def open_external(self, url: str) -> None:
@@ -250,6 +279,7 @@ class Desktop:
 
     def _balloon(self, title: str, text: str) -> None:
         import System.Windows.Forms as Forms
+
         if self._tray is None:
             self._tray = Forms.NotifyIcon()
             self._tray.Icon, self._tray.Text = self._main.native.Icon, TITLE
@@ -263,8 +293,13 @@ class Desktop:
         self._tray.Visible = False
 
     def status(self) -> dict:
-        return {"available": True, "compact": self._panel is not None, "on_top": self._memory.flag("on_top"),
-                "opacity": self._opacity, "portable": bool(os.environ.get("PETITKA_LAUNCHER"))}
+        return {
+            "available": True,
+            "compact": self._panel is not None,
+            "on_top": self._memory.flag("on_top"),
+            "opacity": self._opacity,
+            "portable": bool(os.environ.get("PETITKA_LAUNCHER")),
+        }
 
     # Общее ------------------------------------------------------------------------------
 
@@ -279,6 +314,7 @@ class Desktop:
     def _in_window(self, work: Callable[[], Any]) -> Any:
         """Выполняет работу в потоке окон: диалоги и свойства окна безопасны только там."""
         from System import Action
+
         result: list[Any] = []
         self._main.native.Invoke(Action(lambda: result.append(work())))
         return result[0]
@@ -300,6 +336,7 @@ class Desktop:
     def _place(form: Any, rect: Rect) -> None:
         import System.Windows.Forms as Forms
         from System.Drawing import Rectangle
+
         form.StartPosition = Forms.FormStartPosition.Manual
         form.Bounds = Rectangle(rect.left, rect.top, rect.width, rect.height)
 
@@ -331,8 +368,7 @@ def _allow_typing(form: Any) -> None:
 
 def _windows_is_dark() -> bool:
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
             return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
     except OSError:
         return False

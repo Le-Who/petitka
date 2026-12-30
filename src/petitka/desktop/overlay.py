@@ -19,21 +19,39 @@ WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
 
 
 class WindowClass(ctypes.Structure):
-    _fields_ = [("style", wt.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
-                ("hInstance", wt.HINSTANCE), ("hIcon", wt.HICON), ("hCursor", wt.HANDLE), ("hbrBackground", wt.HBRUSH),
-                ("lpszMenuName", wt.LPCWSTR), ("lpszClassName", wt.LPCWSTR)]
+    _fields_ = [
+        ("style", wt.UINT),
+        ("lpfnWndProc", WNDPROC),
+        ("cbClsExtra", ctypes.c_int),
+        ("cbWndExtra", ctypes.c_int),
+        ("hInstance", wt.HINSTANCE),
+        ("hIcon", wt.HICON),
+        ("hCursor", wt.HANDLE),
+        ("hbrBackground", wt.HBRUSH),
+        ("lpszMenuName", wt.LPCWSTR),
+        ("lpszClassName", wt.LPCWSTR),
+    ]
 
 
 class PaintInfo(ctypes.Structure):
-    _fields_ = [("hdc", wt.HDC), ("fErase", wt.BOOL), ("rcPaint", wt.RECT), ("fRestore", wt.BOOL),
-                ("fIncUpdate", wt.BOOL), ("rgbReserved", ctypes.c_byte * 32)]
+    _fields_ = [
+        ("hdc", wt.HDC),
+        ("fErase", wt.BOOL),
+        ("rcPaint", wt.RECT),
+        ("fRestore", wt.BOOL),
+        ("fIncUpdate", wt.BOOL),
+        ("rgbReserved", ctypes.c_byte * 32),
+    ]
 
 
 _int = ctypes.c_int
 for _function, _result, _arguments in (
     (user32.DefWindowProcW, LRESULT, [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]),
-    (user32.CreateWindowExW, wt.HWND, [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD, _int, _int, _int, _int,
-                                       wt.HWND, wt.HMENU, wt.HINSTANCE, wt.LPVOID]),
+    (
+        user32.CreateWindowExW,
+        wt.HWND,
+        [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD, _int, _int, _int, _int, wt.HWND, wt.HMENU, wt.HINSTANCE, wt.LPVOID],
+    ),
     (user32.RegisterClassW, wt.ATOM, [ctypes.POINTER(WindowClass)]),
     (user32.UnregisterClassW, wt.BOOL, [wt.LPCWSTR, wt.HINSTANCE]),
     (user32.LoadCursorW, wt.HANDLE, [wt.HINSTANCE, ctypes.c_void_p]),
@@ -112,8 +130,20 @@ class RegionOverlay:
         kind = WindowClass(lpfnWndProc=self._procedure, hInstance=module, hCursor=cursor, lpszClassName=name)
         if not user32.RegisterClassW(ctypes.byref(kind)):
             raise ctypes.WinError(ctypes.get_last_error())
-        window = user32.CreateWindowExW(TOPMOST_TOOL, name, "Выбор области", POPUP, self.place.left, self.place.top,
-                                        self.place.width, self.place.height, None, None, module, None)
+        window = user32.CreateWindowExW(
+            TOPMOST_TOOL,
+            name,
+            "Выбор области",
+            POPUP,
+            self.place.left,
+            self.place.top,
+            self.place.width,
+            self.place.height,
+            None,
+            None,
+            module,
+            None,
+        )
         self._prepare(window)
         try:
             user32.ShowWindow(window, 5)
@@ -202,12 +232,15 @@ class RegionOverlay:
         gdi32.BitBlt(self._frame, 0, 0, width, height, self._dark, 0, 0, COPY)
         line = max(round(2 * self._scale), 1)
         if chosen := self._selection:
-            gdi32.BitBlt(self._frame, chosen.left, chosen.top, chosen.width, chosen.height, self._bright,
-                         chosen.left, chosen.top, COPY)
-            for edge in (Rect(chosen.left, chosen.top - line, chosen.right, chosen.top),
-                         Rect(chosen.left, chosen.bottom, chosen.right, chosen.bottom + line),
-                         Rect(chosen.left - line, chosen.top - line, chosen.left, chosen.bottom + line),
-                         Rect(chosen.right, chosen.top - line, chosen.right + line, chosen.bottom + line)):
+            gdi32.BitBlt(
+                self._frame, chosen.left, chosen.top, chosen.width, chosen.height, self._bright, chosen.left, chosen.top, COPY
+            )
+            for edge in (
+                Rect(chosen.left, chosen.top - line, chosen.right, chosen.top),
+                Rect(chosen.left, chosen.bottom, chosen.right, chosen.bottom + line),
+                Rect(chosen.left - line, chosen.top - line, chosen.left, chosen.bottom + line),
+                Rect(chosen.right, chosen.top - line, chosen.right + line, chosen.bottom + line),
+            ):
                 self._fill(edge, self._accent)
             self._label(f"{chosen.width} × {chosen.height}", chosen.right, chosen.bottom)
         elif self._cursor:

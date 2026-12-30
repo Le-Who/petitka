@@ -82,7 +82,7 @@ def _join(parts: list[Line]) -> str:
 
 def _stars(rgb: np.ndarray, x: float, y: float) -> int:
     """Золотые ромбики над подписью: лучшая находка этого существа."""
-    area = rgb[max(0, round(y - 46)):round(y - 4), max(0, round(x - 60)):round(x + 60)].astype(np.int16)
+    area = rgb[max(0, round(y - 46)) : round(y - 4), max(0, round(x - 60)) : round(x + 60)].astype(np.int16)
     if not area.size:
         return 0
     gold = (area[..., 0] > 200) & (area[..., 1] > 140) & (area[..., 2] < 110)
@@ -93,7 +93,7 @@ def _stars(rgb: np.ndarray, x: float, y: float) -> int:
 
 def recipe_cards(rgb: np.ndarray) -> list[Slot]:
     """Карточки блюд в книге рецептов: светлый круг, в котором лежит иконка."""
-    area = rgb[:, :min(rgb.shape[1], 1100)].astype(np.float32)
+    area = rgb[:, : min(rgb.shape[1], 1100)].astype(np.float32)
     frame = (np.abs(area - FRAME).max(2) < 14).astype(np.uint8)
     shapes, tree = cv2.findContours(frame, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
     if tree is None:
@@ -150,10 +150,18 @@ def read_person(rgb: np.ndarray, names: Names, ocr: Ocr) -> Person | None:
             continue
         # Уровень напечатан на баннере на фиксированном месте относительно имени.
         y, x = round(90 + line.cy + 185), left
-        digit = rgb[y:y + 72, x + 15:x + 80]
+        digit = rgb[y : y + 72, x + 15 : x + 80]
         [(text, sure)] = ocr.texts([digit])
         bond = int(text) if re.fullmatch(r"[1-8]", text) and sure > 0.8 else None
         points = next((m for row in lines if (m := re.fullmatch(r"(\d{1,3})/(\d{1,3})", row.text.replace(" ", "")))), None)
-        return Person(key, score * line.score, score, line.text, (left + line.x, 90 + line.y, line.w, line.h), bond, sure,
-                      (int(points[1]), int(points[2])) if points else None)
+        return Person(
+            key,
+            score * line.score,
+            score,
+            line.text,
+            (left + line.x, 90 + line.y, line.w, line.h),
+            bond,
+            sure,
+            (int(points[1]), int(points[2])) if points else None,
+        )
     return None

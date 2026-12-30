@@ -34,11 +34,18 @@ def icon_names(app: App) -> list[str]:
 def overview(app: App, query: dict) -> dict:
     names = icon_names(app)
     copies = sorted((app.folder / "backups").glob("*.petitka"), reverse=True)
-    return {"settings": app.settings(), "servers": [[key, name] for key, (name, _) in SERVERS.items()], "clock": app.clock().view(),
-            "version": __version__, "folder": str(app.folder), "demo": app.is_demo,
-            "catalog": {**app.catalog.meta, "origin": app.catalog.origin}, "icons": {"total": len(names), "missing": len(app.icons.missing(names))},
-            "records": sum(len(app.store.all(kind)) for kind in ("stock", "neighbor", "collect", "recipe", "flower", "plot", "bed")),
-            "copies": [{"name": copy.name, "at": datetime.fromtimestamp(copy.stat().st_mtime, UTC).isoformat()} for copy in copies]}
+    return {
+        "settings": app.settings(),
+        "servers": [[key, name] for key, (name, _) in SERVERS.items()],
+        "clock": app.clock().view(),
+        "version": __version__,
+        "folder": str(app.folder),
+        "demo": app.is_demo,
+        "catalog": {**app.catalog.meta, "origin": app.catalog.origin},
+        "icons": {"total": len(names), "missing": len(app.icons.missing(names))},
+        "records": sum(len(app.store.all(kind)) for kind in ("stock", "neighbor", "collect", "recipe", "flower", "plot", "bed")),
+        "copies": [{"name": copy.name, "at": datetime.fromtimestamp(copy.stat().st_mtime, UTC).isoformat()} for copy in copies],
+    }
 
 
 @router.post("/save")
@@ -177,6 +184,9 @@ def update(app: App, body: dict) -> dict:
     except (httpx.HTTPError, ValueError) as error:
         log.info("update check: %s", error)
         raise UserError("Не удалось узнать о новой версии. Проверьте интернет.") from error
-    return {"current": __version__, "latest": latest["tag_name"].lstrip("v"), "newer": _numbers(latest["tag_name"]) > _numbers(__version__),
-            "url": latest["html_url"]}
-
+    return {
+        "current": __version__,
+        "latest": latest["tag_name"].lstrip("v"),
+        "newer": _numbers(latest["tag_name"]) > _numbers(__version__),
+        "url": latest["html_url"],
+    }
