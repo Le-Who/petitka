@@ -26,8 +26,7 @@ def fill(app: App) -> None:
     store, catalog = app.store, app.catalog
     now = app.clock().now
     with store.change("Пример планеты", "demo") as change:
-        change.put("settings", "app", {"onboarded": True, "server": "europe", "chef_level": 4, "farm_level": 5, "boat_level": 4,
-                                       "minutes": 20, "theme": app.own_store.data("settings", "app").get("theme", "auto")})
+        change.put("settings", "app", {"onboarded": True, "server": "europe", "chef_level": 4, "farm_level": 5, "boat_level": 4})
         for key, bond in RESIDENTS.items():
             change.put("neighbor", key, {"home": True, "bond": bond, "memo": bond == 4})
         change.put("neighbor", "neighbor.1011", {"home": False, "bond": 2, "memo": False})

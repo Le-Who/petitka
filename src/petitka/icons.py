@@ -56,8 +56,12 @@ class IconCache:
         path.parent.mkdir(parents=True, exist_ok=True)
         draft = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
         draft.write_bytes(response.content)
-        draft.replace(path)
-        return path
+        try:
+            draft.replace(path)
+        except PermissionError:
+            # Другое окно только что сохранило эту же картинку и читает её.
+            draft.unlink(missing_ok=True)
+        return path if path.is_file() else None
 
     def missing(self, names: Iterable[str]) -> list[str]:
         have = {entry.name for entry in self.folder.iterdir()} if self.folder.is_dir() else set()

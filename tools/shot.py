@@ -47,7 +47,7 @@ def main() -> int:
             for route in args.routes:
                 page.goto(f"{url}{'&view=compact' if args.compact else ''}#/{route}")
                 page.reload()
-                page.wait_for_load_state("networkidle", timeout=15000) if False else page.wait_for_timeout(1400)
+                page.wait_for_timeout(1400)
                 for target in args.click:
                     page.locator(target).first.click(timeout=4000)
                     page.wait_for_timeout(450)

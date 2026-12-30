@@ -9,7 +9,8 @@ from functools import cache
 from pathlib import Path
 
 from ..app import App
-from ..plan import Card, pick
+from ..clock import SERVERS
+from ..plan import Card, adjust, pick
 from ..web import Router, UserError
 
 router = Router("today")
@@ -109,17 +110,18 @@ def done(app: App, body: dict) -> dict:
 
 @router.post("/undone")
 def undone(app: App, body: dict) -> dict:
-    """Снимает отметку и возвращает потраченное, если с тех пор запас не пересчитывали."""
+    """Снимает отметку и возвращает потраченное, даже если те же запасы успели потратить на что-то ещё."""
     key = f"{app.clock().game_day.isoformat()}|{body.get('id')}"
     record = app.store.get("done", key)
     if record is None:
         raise UserError("Отметки уже нет.")
-    change = app.store.change_of("done", key)
-    if change:
-        app.store.undo(change)
-    if app.store.get("done", key):
-        with app.store.change("Снята отметка") as edit:
-            edit.delete("done", key)
+    change_id = app.store.change_of("done", key)
+    kept = app.store.undo(change_id)["kept"] if change_id else []
+    changed_later = {row["key"] for row in kept if row["kind"] == "stock"}
+    with app.store.change("Снята отметка", "action") as change:
+        change.delete("done", key)
+        adjust(app, change, {item: qty for item, qty in record.data["gain"].items() if item in changed_later},
+               {item: qty for item, qty in record.data["spend"].items() if item in changed_later})
     return {}
 
 
@@ -143,6 +145,28 @@ def undo(app: App, body: dict) -> dict:
     if result["kept"] and not result["restored"]:
         raise UserError("Эти данные уже изменились позже. Отмена их не тронула.")
     return result
+
+
+@router.get("/welcome")
+def welcome(app: App, query: dict) -> dict:
+    """Данные первого запуска."""
+    from .settings import icon_names
+    homes = app.store.all("neighbor")
+    people = [{**app.catalog.neighbor_brief(key), "home": bool(homes[key].data.get("home")) if key in homes else False}
+              for key, person in app.catalog.neighbors.items() if person["role"] == "neighbor"]
+    return {"settings": app.settings(), "clock": app.clock().view(), "people": people,
+            "servers": [[key, name] for key, (name, _) in SERVERS.items()], "missing": len(app.icons.missing(icon_names(app)))}
+
+
+@router.post("/resident")
+def resident(app: App, body: dict) -> dict:
+    """Отметка первого запуска: сосед живёт на планете."""
+    person = app.catalog.neighbors.get(str(body.get("id")))
+    if person is None:
+        raise UserError("Такого соседа нет в справочнике.")
+    with app.store.change(f"{person['ru']}: {'живёт здесь' if body.get('home') else 'не живёт здесь'}") as change:
+        change.merge("neighbor", person["id"], home=bool(body.get("home")))
+    return {"change_id": change.id}
 
 
 @router.get("/facts")

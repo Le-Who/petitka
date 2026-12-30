@@ -102,7 +102,6 @@ class Store:
         self._cache: dict[str, dict[str, Record]] = {}
         self._read_all()
         self.version = 1
-        self.last_change: str | None = None
 
     def _read_all(self) -> None:
         self._cache.clear()
@@ -137,8 +136,11 @@ class Store:
     # Изменения --------------------------------------------------------------
 
     @contextmanager
-    def change(self, label: str, source: str = "manual", observed_at: str | None = None) -> Iterator[Change]:
-        """Одна отменяемая операция. При ошибке внутри блока не сохраняется ничего."""
+    def change(self, label: str, source: str = "manual", observed_at: str | None = None, *, quiet: bool = False) -> Iterator[Change]:
+        """Одна отменяемая операция. При ошибке внутри блока не сохраняется ничего.
+
+        quiet: мелочь вроде выбранной темы, в историю изменений не попадает.
+        """
         with self._lock:
             change = Change(self, label, source, observed_at)
             self._db.execute("BEGIN IMMEDIATE")
@@ -146,7 +148,7 @@ class Store:
                 yield change
                 steps = [{"kind": kind, "key": key, "before": before, "after": after}
                          for (kind, key), (before, after) in change.steps.items() if before != after]
-                if steps:
+                if steps and not quiet:
                     self._db.execute("INSERT INTO changes VALUES(?,?,?,?,?,NULL)",
                                      (change.id, utc_now(), label, source, json.dumps(steps, ensure_ascii=False)))
                 self._db.execute("COMMIT")
@@ -156,7 +158,6 @@ class Store:
                 raise
             if steps:
                 self.version += 1
-                self.last_change = change.id
 
     def undo(self, change_id: str) -> dict:
         """Возвращает прежние значения. Записи, изменённые позже, не трогает: новое наблюдение важнее отмены."""

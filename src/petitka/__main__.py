@@ -40,8 +40,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
     from .app import App
+    from .modules.settings import daily_copy
     from .web import Server
     app = App(folder)
+    daily_copy(app)
     if args.demo:
         app.enter_demo()
     server = Server(app, args.port)
@@ -49,8 +51,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if windowed:
             from .desktop import Desktop, DesktopUnavailable
+            from .desktop.capture import Capture
             try:
                 app.desktop = Desktop(app, server.url)
+                app.capture = Capture(app.receive_capture, app.settings, lambda fields: app.save_settings(**fields),
+                                      lambda text: app.events.publish("notice", text=text, bad=True))
+                app.capture.start()
                 app.desktop.run()
                 return 0
             except DesktopUnavailable as error:
@@ -65,6 +71,8 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        if app.capture:
+            app.capture.stop()
         server.stop()
         app.close()
     return 0

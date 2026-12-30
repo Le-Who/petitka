@@ -11,6 +11,8 @@ OUT = Path(__file__).parents[1] / "src" / "petitka" / "web" / "vendor" / "icons.
 # Мелкие управляющие знаки берутся в жирном начертании, остальные в двухцветном.
 BOLD = """check x plus minus arrow-left arrow-right arrow-up arrow-down arrow-counter-clockwise arrows-clockwise caret-right
 caret-left caret-down caret-up magnifying-glass dots-three arrow-square-out corners-out list dots-six-vertical equals""".split()
+# Силуэты для картинки планеты: имя в спрайте получает окончание -fill.
+FILL = "tree tree-evergreen house-simple flower-tulip sun moon".split()
 DUOTONE = """acorn anchor app-window archive armchair arrows-left-right avocado backpack bag bag-simple barn barricade basket
 bell bell-ringing bicycle binoculars bird boat book-open book-open-text bookmark-simple books bowl-food bowl-steam bread
 bug bug-beetle butterfly cake calendar-blank calendar-check calendar-star camera camera-rotate campfire car-profile carrot
@@ -36,14 +38,15 @@ wall wallet warning warning-circle waves wifi-high wifi-slash wind wine wrench x
 
 def main() -> int:
     root, parts, missing = Path(sys.argv[1]) / "assets", [], []
-    for names, weight in ((BOLD, "bold"), (DUOTONE, "duotone")):
+    for names, weight in ((BOLD, "bold"), (DUOTONE, "duotone"), (FILL, "fill")):
         for name in names:
             source = root / weight / f"{name}-{weight}.svg"
             if not source.is_file():
                 missing.append(name)
                 continue
             body = re.search(r"<svg[^>]*>(.*)</svg>", source.read_text(encoding="utf-8"), re.S).group(1)
-            parts.append(f'<symbol id="{name}" viewBox="0 0 256 256" fill="currentColor">{body}</symbol>')
+            shown = f"{name}-fill" if weight == "fill" else name
+            parts.append(f'<symbol id="{shown}" viewBox="0 0 256 256" fill="currentColor">{body}</symbol>')
     OUT.write_text('<svg xmlns="http://www.w3.org/2000/svg">' + "\n".join(parts) + "</svg>\n", encoding="utf-8", newline="\n")
     print(len(parts), "иконок,", OUT.stat().st_size // 1024, "КБ; нет в наборе:", " ".join(missing) or "все найдены")
     return 0

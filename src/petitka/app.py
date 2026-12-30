@@ -29,6 +29,8 @@ SETTINGS = {
     "chef_level": None, "farm_level": None, "home_level": None, "boat_level": None,
     "cookware": None, "compact_opacity": 1.0, "window_title": None,
 }
+# Настройки компьютера, а не планеты: пример планеты их не подменяет.
+DEVICE = {"theme", "hotkey", "region", "compact_opacity", "window_title"}
 log = logging.getLogger("petitka")
 
 
@@ -109,7 +111,10 @@ class App:
             self.events.publish("version", version=self.store.version)
 
     def settings(self) -> dict:
-        return {**SETTINGS, **self.store.data("settings", "app")}
+        own = self.own_store.data("settings", "app")
+        if not self.is_demo:
+            return {**SETTINGS, **own}
+        return {**SETTINGS, **self.store.data("settings", "app"), **{key: own[key] for key in DEVICE & own.keys()}}
 
     def save_settings(self, **fields: Any) -> dict:
         unknown = set(fields) - set(SETTINGS)
@@ -117,7 +122,8 @@ class App:
             raise UserError("Неизвестная настройка: " + ", ".join(sorted(unknown)))
         if fields.get("server", "europe") not in SERVERS:
             raise UserError("Неизвестный сервер.")
-        with self.store.change("Настройки", "manual") as change:
+        store = self.own_store if DEVICE >= fields.keys() else self.store
+        with store.change("Настройки", quiet=True) as change:
             change.merge("settings", "app", **fields)
         return self.settings()
 
@@ -171,6 +177,11 @@ class App:
             if hook := getattr(self.modules.get(card.module), "complete", None):
                 hook(self, change, card, extra or {})
         return change.id
+
+    def receive_capture(self, image: Any, meta: dict) -> None:
+        """Снимок по горячей клавише сразу уходит в черновик импорта."""
+        self.modules["imports"].receive(self, image, meta)
+        self.events.publish("notice", text="Снимок добавлен в импорт", route="/import")
 
     # Справочник --------------------------------------------------------------------------
 

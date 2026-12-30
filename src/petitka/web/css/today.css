@@ -1,0 +1,67 @@
+/* Сегодня: горизонт планеты, список дел, покупки. Здесь же первый запуск и компактная панель. */
+
+.today-hero { position: relative; height: 216px; border-radius: 28px; overflow: hidden; isolation: isolate; color: #fff; background: linear-gradient(180deg, #4ba3cf 0%, #8fd0dc 58%, #ffe9b8 100%); }
+.today-hero.dusk { background: linear-gradient(180deg, #4a4a96 0%, #c4708f 55%, #ffc37a 100%); }
+.today-hero.dark { background: linear-gradient(180deg, #141837 0%, #23336b 55%, #2f6a7c 100%); }
+.today-sky { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.today-info { position: absolute; left: 26px; top: 22px; display: grid; gap: 5px; max-width: 46%; text-shadow: 0 1px 14px rgb(10 20 50 / .45); }
+.today-info h1 { font-size: 25px; }
+.today-info p { font-weight: 550; font-size: 14.5px; display: flex; align-items: center; gap: 7px; }
+.today-people { position: absolute; inset: 0; }
+.today-walker { position: absolute; border: 0; padding: 0; background: none; border-radius: 50%; translate: -50% -100%; transition: transform .18s; }
+.today-walker:hover { transform: translateY(-5px); }
+.today-walker .person { box-shadow: 0 0 0 3px #fff, 0 8px 18px -6px rgb(10 30 40 / .6); }
+.today-walker .today-dot { position: absolute; right: -4px; bottom: -4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #8a6a00; font-size: 13px; }
+.today-walker .today-dot.ok { background: #3fa477; color: #fff; }
+.today-tree { position: absolute; color: var(--hill-3); translate: -50% -100%; } .today-orb { position: absolute; translate: -50% -50%; z-index: -1; }
+.today-planet { fill: var(--hill); } .today-planet.back { fill: var(--hill-2); opacity: .55; }
+
+.today-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.today-list { display: grid; gap: 10px; }
+.today-act { display: grid; grid-template-columns: 34px 58px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--paper); border-radius: 20px; padding: 12px 16px 12px 14px; box-shadow: var(--shadow); transition: opacity .2s; }
+.today-act.blocked { background: var(--paper-2); box-shadow: none; }
+.today-check { width: 34px; height: 34px; border-radius: 50%; border: 2.5px solid var(--ink-3); background: transparent; display: grid; place-items: center; color: transparent; transition: background .14s, color .14s, border-color .14s; }
+.today-check:hover { border-color: var(--leaf-bright); color: var(--leaf-bright); }
+.today-check.on { background: var(--leaf-bright); border-color: var(--leaf-bright); color: #fff; }
+.today-pic { position: relative; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 17px; background: var(--paper-2); --s: 46px; color: var(--leaf); }
+.today-pic .person { position: absolute; right: -8px; bottom: -8px; --s: 28px !important; box-shadow: 0 0 0 2.5px var(--paper); }
+.today-text { border: 0; background: none; padding: 0; text-align: left; display: grid; gap: 2px; min-width: 0; }
+.today-text:hover .strong { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.today-text .strong { font-size: 15.5px; line-height: 1.3; }
+.today-meta { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.today-buy { display: grid; grid-template-columns: 26px 38px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 5px 0; }
+.today-buy.got { opacity: .5; } .today-buy.got .strong { text-decoration: line-through; }
+.today-buy .item-dot { width: 38px; height: 38px; --s: 28px; border: 0; padding: 0; }
+.today-tick { width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--ink-3); background: transparent; display: grid; place-items: center; color: transparent; padding: 0; }
+.today-tick.on { background: var(--leaf-bright); border-color: var(--leaf-bright); color: #fff; }
+.today-more { border: 0; background: none; padding: 8px 4px; font-weight: 600; color: var(--ink-2); display: inline-flex; gap: 8px; align-items: center; }
+.today-more:hover { color: var(--ink); }
+@media (max-width: 900px) { .today-info { max-width: 60%; } }
+
+/* Первый запуск */
+.welcome { min-height: 100vh; display: grid; place-items: center; padding: 30px 20px; }
+.welcome-box { width: min(860px, 100%); display: grid; gap: 24px; }
+.welcome-top { display: grid; grid-template-columns: 132px 1fr; gap: 26px; align-items: center; }
+.welcome-top img { width: 132px; height: 132px; }
+.welcome-top h1 { font-size: 34px; }
+.welcome-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
+.welcome-person { border: 2.5px solid transparent; background: var(--paper-2); border-radius: 22px; padding: 14px 8px 12px; display: grid; justify-items: center; gap: 8px; font-weight: 600; transition: border-color .15s, background .15s; }
+.welcome-person.on { background: var(--leaf-soft); border-color: var(--leaf-bright); }
+.welcome-dots { display: flex; gap: 7px; } .welcome-dots i { width: 28px; height: 6px; border-radius: 9px; background: var(--paper-3); } .welcome-dots i.on { background: var(--leaf-bright); }
+
+/* Компактная панель */
+.compact { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--ground); }
+.compact-head { display: grid; gap: 9px; padding: 12px 14px 10px; background: var(--paper); box-shadow: var(--shadow); z-index: 1; }
+.compact-list { overflow-y: auto; padding: 12px; display: grid; gap: 8px; align-content: start; }
+.compact .today-act { grid-template-columns: 30px 42px minmax(0, 1fr); gap: 10px; padding: 9px 11px; border-radius: 16px; }
+.compact .today-check { width: 30px; height: 30px; } .compact .today-pic { width: 42px; height: 42px; border-radius: 13px; --s: 34px; }
+.compact .today-pic .person { --s: 22px !important; right: -6px; bottom: -6px; }
+.compact .today-text .strong { font-size: 14px; } .compact .today-text .small { font-size: 12.5px; }
+.compact .segments { width: 100%; } .compact .segments button { flex: 1; justify-content: center; padding: 6px 4px; font-size: 13px; }
+.compact-foot { display: flex; gap: 8px; padding: 10px 12px; background: var(--paper); }
+
+/* Сумка и настройки */
+.bag-total { font: 600 15px/1 var(--display); }
+.bag-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 4px 0; }
+.set-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.set-keys { display: inline-flex; gap: 5px; } .set-keys kbd { font: 650 13px/1 Onest, sans-serif; background: var(--paper-3); border-radius: 8px; padding: 7px 10px; box-shadow: inset 0 -2px 0 var(--line); }

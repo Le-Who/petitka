@@ -1,6 +1,6 @@
 // Оболочка: меню, страницы, всплывающие панели и сообщения.
 import { html, render, useState, useEffect, useRef, Icon, Button, Loading, Fail, cls, useApi, useRoute, bindOverlay, connect,
-  isCompact, act, Search, Item, Empty, get } from './kit.js'
+  isCompact, act, Search, Item, Empty, get, listen, toast } from './kit.js'
 import { ItemCard } from './item.js'
 
 const PAGES = [
@@ -98,5 +98,6 @@ function Shell() {
     <${Nav} current=${page} badges=${badges} /><main class="main" ref=${scroller}><${Screen} name=${page} args=${args} /></main></div>`
 }
 
+listen(event => event.type === 'notice' && toast(event.text, { bad: event.bad }))
 connect()
 render(html`<${Shell} /><${Overlay} />`, document.getElementById('app'))
