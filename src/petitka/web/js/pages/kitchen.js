@@ -83,8 +83,8 @@ function Marker({ data, first, start, close }) {
   const [level, set] = useState(data.chef_level || 1)
   const mark = async () => { if (await act('/kitchen/known-level', { level }, `Отмечены блюда до уровня ${level}`)) start() }
   return html`<section class="card tone-sun kitchen-marker"><div class="stack tight grow"><h2>${first ? 'Какие блюда вы уже готовите?' : 'Отметьте знакомые рецепты'}</h2>
-      <p class="muted">${first ? 'Укажите свой уровень готовки, и Петитка отметит блюда до него. Остальные отметите нажатием.' : 'Нажимайте на блюда ниже. Или отметьте сразу все до своего уровня готовки.'}</p></div>
-    <div class="row wrap"><span class="strong">Уровень</span><${Stepper} value=${level} min=${1} max=${10} label="Уровень готовки" onChange=${set} />
+      <p class="muted">${first ? data.chef_level ? 'Кнопка отметит все блюда до вашего уровня повара. Остальные отметите нажатием.' : 'Укажите свой уровень повара, и Петитка отметит блюда до него. Остальные отметите нажатием.' : 'Нажимайте на блюда ниже. Или отметьте сразу все до своего уровня повара.'}</p></div>
+    <div class="row wrap">${!(first && data.chef_level) && html`<span class="strong">Уровень повара</span><${Stepper} value=${level} min=${1} max=${10} label="Уровень повара" onChange=${set} />`}
       <${Button} kind=${first ? 'main' : 'leaf'} icon="checks" onClick=${mark}>Отметить все до уровня ${level}<//>
       ${!first && html`<${Button} kind="ghost" onClick=${close}>Готово<//>`}</div></section>`
 }

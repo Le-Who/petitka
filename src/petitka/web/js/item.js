@@ -17,6 +17,7 @@ export function ItemCard({ id }) {
   return html`<${Load} from=${state}>${data => {
     const { item, facts, likes } = data
     const save = qty => act('/bag/set', { id, qty }, null)
+    const want = qty => act('/today/goal', { type: data.goal.type, id, qty }, data.goal.goal ? null : 'Добавлено в цели')
     return html`<div class="row top" style="gap:16px"><span class=${'item-dot q' + (item.rarity || 1)} style="width:96px;height:96px;--s:72px;border-radius:20px"><${Art} item=${item} /></span>
         <div class="stack tight grow"><h2 style="font-size:19px">${item.ru}</h2><span class="muted small">${item.en}</span>
           <div class="row wrap" style="gap:6px"><${Badge}>${data.dish ? 'Блюдо' : data.kind}<//>${item.rarity && html`<${Badge} tone="plum">${RARITY[item.rarity]}<//>`}
@@ -28,6 +29,9 @@ export function ItemCard({ id }) {
           ${!item.all_locked && html`<label class="row small">Оставлять <${Stepper} value=${item.keep || 0} onChange=${qty => act('/bag/keep', { id, qty }, null)} label="Неприкосновенный запас" /></label>`}</div>`}
         ${item.promised.length > 0 && html`<div class="stack tight small">${item.promised.map(row => html`<span><${Icon} name="hand-coins" /> ${num(row.qty)}: ${row.why}</span>`)}<span class="muted">Свободно: ${num(item.free)}</span></div>`}
         ${item.qty != null && html`<div><${Button} kind="ghost" small icon="question" onClick=${() => save(null)}>Не знаю, сколько<//></div>`}</div>
+      ${data.goal && html`<div class="card flat"><div class="row between wrap"><div><h3>Цель</h3><span class="muted small">${data.goal.goal ? 'Учитывается в плане и покупках' : 'План подскажет, как это получить'}</span></div>
+        ${data.goal.goal ? html`<div class="row"><${Stepper} value=${data.goal.qty} min=${1} max=${999} label="Сколько нужно" onChange=${want} /><${Button} kind="ghost" small icon="x" title="Убрать цель" onClick=${() => act('/today/goal/remove', { goal: data.goal.goal }, 'Цель убрана')} /></div>`
+          : html`<${Button} small icon="target" onClick=${() => want(1)}>Хочу получить<//>`}</div></div>`}
       <div class="stack tight"><${Fact} name="Где взять">${data.where}<//><${Fact} name="Обитает">${facts.zone && `${facts.zone}${facts.habitat_name ? ', ' + facts.habitat_name : ''}`}<//>
         <${Fact} name="Когда">${spawn(facts)}<//><${Fact} name="Тень">${facts.shadow}<//><${Fact} name="Цена по звёздам">${facts.stars?.map(num).join(' · ')}<//>
         ${data.made_by && html`<${Fact} name="Чертёж">${data.made_by.ru}<//>`}</div>

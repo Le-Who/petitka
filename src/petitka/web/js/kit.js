@@ -93,6 +93,7 @@ export function connect() {
   source.onmessage = ({ data }) => {
     const event = JSON.parse(data)
     if (event.type === 'version') noteVersion(event.version)
+    if (event.type === 'job' && !event.job.running) refresh() // задача закончилась: экраны перечитывают, что изменилось
     listeners.forEach(handler => handler(event))
   }
   source.onopen = refresh
@@ -171,7 +172,7 @@ setInterval(() => {
 
 let showOverlay = () => {}
 export const bindOverlay = handler => { showOverlay = handler }
-/** Короткое сообщение внизу экрана. options: {undo: change_id, bad: true} */
+/** Короткое сообщение внизу экрана. options: {undo: change_id, bad: true, link: [адрес, подпись]} */
 export const toast = (text, options = {}) => showOverlay('toast', { text, ...options })
 /** Открывает боковую панель. render получает close(). options: {wide, center} */
 export const openSheet = (title, render, options = {}) => showOverlay('sheet', { title, render, ...options })
@@ -214,11 +215,11 @@ export const Segments = ({ value, options, onChange, label }) => html`<div class
 
 export const Switch = ({ on, onChange, children }) => html`<button type="button" class="switch" role="switch" aria-checked=${on ? 'true' : 'false'} onClick=${() => onChange(!on)}><i></i><span>${children}</span></button>`
 
-/** Число с кнопками. value === null означает «неизвестно». */
-export function Stepper({ value, onChange, min = 0, max = 9999, label = 'Количество' }) {
-  const set = next => onChange(Math.min(max, Math.max(min, next)))
+/** Число с кнопками. value === null означает «неизвестно». clear: ниже min снова становится «неизвестно». */
+export function Stepper({ value, onChange, min = 0, max = 9999, label = 'Количество', clear }) {
+  const set = next => onChange(clear && next < min ? null : Math.min(max, Math.max(min, next)))
   return html`<span class="stepper">
-    <button type="button" aria-label="Меньше" disabled=${value == null || value <= min} onClick=${() => set((value ?? 0) - 1)}><${Icon} name="minus" /></button>
+    <button type="button" aria-label="Меньше" disabled=${value == null || value <= min && !clear} onClick=${() => set((value ?? 0) - 1)}><${Icon} name="minus" /></button>
     <input type="number" inputmode="numeric" aria-label=${label} value=${value ?? ''} placeholder="?" min=${min} max=${max}
       onFocus=${e => e.target.select()} onKeyDown=${e => e.key === 'Enter' && e.target.blur()}
       onChange=${e => e.target.value.trim() !== '' && Number.isFinite(+e.target.value) && set(Math.round(+e.target.value))} />
@@ -265,6 +266,10 @@ export function Art({ item, size }) {
     && html`<img src=${'/icons/' + name} alt="" loading="lazy" decoding="async" onLoad=${event => event.target.classList.add('here')} onError=${() => lose(name)} />`}<${Icon} name=${spare} /></span>`
 }
 
+const SYLLABLES = [/([аеёиоуыэюя][ьъй]?)([бвгджзйклмнпрстфхцчшщ][аеёиоуыэюя])/gi, /([аеёиоуыэюя][бвгджзйклмнпрстфхцчшщ])([бвгджзйклмнпрстфхцчшщ][аеёиоуыэюя])/gi]
+/** Места для переноса в длинных словах: без них узкая плитка рвёт «кольчатохвостый» где придётся. */
+const hyphened = text => text.replace(/[а-яё]{11,}/gi, word => SYLLABLES.reduce((out, rule) => out.replace(rule, '$1\u00AD$2'), word))
+
 /** Плитка предмета. qty: число, null (неизвестно) или undefined (не показывать). need: сколько нужно. title: подсказка вместо имени. */
 export function Item({ item, qty, need, name = true, mark, off, picked, title = item.ru, onClick }) {
   const short = need != null && (qty ?? 0) < need
@@ -272,7 +277,7 @@ export function Item({ item, qty, need, name = true, mark, off, picked, title = 
   return html`<button type="button" class=${cls('item', 'q' + (item.rarity || 1), off && 'off', picked && 'picked')} title=${title}
     onClick=${onClick || (() => openItem(item.id))}>
     <span class="item-pic"><${Art} item=${item} />${label != null && html`<span class=${cls('item-qty', short && 'short', qty === null && need == null && 'unknown')}>${label}</span>`}
-    ${mark && html`<span class="item-mark"><${Icon} name=${mark} /></span>`}</span>${name && html`<span class="item-name">${item.ru}</span>`}</button>`
+    ${mark && html`<span class="item-mark"><${Icon} name=${mark} /></span>`}</span>${name && html`<span class="item-name">${hyphened(item.ru)}</span>`}</button>`
 }
 
 /** Строка предмета: картинка, имя, пояснение, справа любое содержимое. */
@@ -292,8 +297,8 @@ const STATUS = {
   disputed: ['seal-warning', 'Источники расходятся'], unknown: ['question', 'Неизвестно'],
 }
 let factBook
-/** Значок достоверности правила. По щелчку показывает текст и ссылки. id из data/mechanics.json */
-export function Fact({ id, short }) {
+/** Значок достоверности правила. По щелчку показывает текст и ссылки. id из data/mechanics.json. named: рядом название правила. */
+export function Fact({ id, short, named }) {
   const [fact, set] = useState(null)
   useEffect(() => {
     factBook ||= get('/today/facts')
@@ -301,7 +306,7 @@ export function Fact({ id, short }) {
   }, [id])
   if (!fact) return null
   const [icon, text] = STATUS[fact.status]
-  return html`<button type="button" class=${cls('fact', fact.status)} title=${`${fact.title}: ${text.toLowerCase()}`} onClick=${() => openFact(fact)}><${Icon} name=${icon} />${!short && text}</button>`
+  return html`<button type="button" class=${cls('fact', fact.status)} title=${`${fact.title}: ${text.toLowerCase()}`} onClick=${() => openFact(fact)}><${Icon} name=${icon} />${named ? fact.title : !short && text}</button>`
 }
 export const openFact = fact => openSheet(fact.title, () => html`<${Badge} tone=${{ confirmed: 'leaf', reported: 'sun', disputed: 'sun', unknown: 'berry' }[fact.status]} icon=${STATUS[fact.status][0]}>${STATUS[fact.status][1]}<//>
   <p>${fact.text}</p>${fact.note && html`<p class="muted">${fact.note}</p>`}

@@ -117,7 +117,7 @@ uv sync
 
 ## Выпуск
 
-1. Поднимите `version` в `pyproject.toml` и `src/petitka/__init__.py`.
+1. Поднимите `version` в `pyproject.toml` и `src/petitka/__init__.py`. Опишите новое в `CHANGELOG.md` под заголовком `## <версия>`: этот текст попадёт на страницу выпуска.
 2. Проверьте локально: `.venv\Scripts\python packaging\build.py`, затем `packaging\smoke.py dist\Petitka-<версия>-windows-x64.zip`. Петитка в это время должна быть закрыта.
 3. Отправьте коммит и метку `v<версия>`. GitHub Actions соберёт архив, проверит его и создаст выпуск.
 

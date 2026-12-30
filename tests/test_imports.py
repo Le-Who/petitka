@@ -491,3 +491,16 @@ def test_file_that_is_not_a_list_is_refused(player):
     with pytest.raises(UserError):
         imports.from_text(player.app, {"text": "\n".join(f"строка журнала {number}" for number in range(50))})
     assert player.draft()["rows"] == []
+
+
+def test_reader_gives_memory_back_when_pictures_stop(player, monkeypatch):
+    closed = []
+    monkeypatch.setattr(player.reader, "close", lambda: closed.append(time.monotonic()))
+    monkeypatch.setattr(imports, "REST", 0.2)
+    player.shoot(0, player.see("Яблоко", 5))
+    player.shoot(1, player.see("Рис", 7))
+    assert not closed
+    end = time.monotonic() + 3
+    while not closed and time.monotonic() < end:
+        time.sleep(0.02)
+    assert len(closed) == 1

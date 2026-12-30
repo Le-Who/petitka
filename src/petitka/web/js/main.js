@@ -1,6 +1,6 @@
 // Оболочка: меню, страницы, всплывающие панели и сообщения.
 import { html, render, useState, useEffect, useMemo, useRef, Icon, Button, Loading, Fail, cls, useApi, useRoute, bindOverlay, connect,
-  isCompact, act, planet, Search, Item, Empty, get, listen, toast, openPicker, openItem } from './kit.js'
+  isCompact, act, planet, Search, Item, Person, Empty, get, go, listen, toast, openPicker, openItem } from './kit.js'
 import { ItemCard } from './item.js'
 
 const PAGES = [
@@ -29,7 +29,7 @@ function Screen({ name, args }) {
 }
 
 /** Поиск по всему справочнику: Ctrl+K. */
-const findAnything = () => openPicker({ title: 'Поиск по игре', keep: true, onPick: item => openItem(item.id) })
+const findAnything = () => openPicker({ title: 'Поиск по игре', keep: true, people: true, onPick: item => openItem(item.id) })
 
 function Nav({ current, badges }) {
   const link = ([key, text, icon]) => html`<a href=${'#/' + key} key=${key} title=${text} aria-current=${current === key ? 'page' : null}>
@@ -40,18 +40,20 @@ function Nav({ current, badges }) {
 }
 
 function PickerBody({ options, close }) {
-  const [text, type] = useState(''), [found, set] = useState(null)
+  const [text, type] = useState(''), [{ items: found, people }, set] = useState({ items: null, people: [] })
   const { kinds, allow, onPick, keep } = options
   useEffect(() => {
     const query = new URLSearchParams({ q: text, kinds: (kinds || []).join(','), limit: 60 })
     if (allow) query.set('allow', allow.slice(0, 400).join(','))
-    const timer = setTimeout(() => get('/bag/search?' + query).then(answer => set(answer.items), () => set([])), text ? 120 : 0)
+    if (options.people) query.set('people', 1)
+    const timer = setTimeout(() => get('/bag/search?' + query).then(set, () => set({ items: [], people: [] })), text ? 120 : 0)
     return () => clearTimeout(timer)
   }, [text, kinds, allow])
   return html`<${Search} value=${text} onChange=${type} autofocus />
+    ${people.length > 0 && html`<div class="row wrap">${people.map(person => html`<button type="button" class="item-row" style="width:auto" key=${person.id} onClick=${() => go('/neighbors/' + person.id)}><${Person} person=${person} size=${40} /><span class="strong">${person.ru}</span></button>`)}</div>`}
     ${found?.length ? html`<div class="tiles">${found.map(item => html`<${Item} key=${item.id} item=${item} qty=${item.qty}
       onClick=${() => { keep || close(); onPick(item) }} />`)}</div>`
-      : found && html`<${Empty} icon="magnifying-glass" title=${text ? 'Ничего не нашлось' : 'Начните вводить название'} />`}`
+      : found && !people.length && html`<${Empty} icon="magnifying-glass" title=${text ? 'Ничего не нашлось' : 'Начните вводить название'} />`}`
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([hidden]), select, textarea, [tabindex="0"]'
@@ -103,6 +105,7 @@ function Overlay() {
   const undo = row => { setToasts(list => list.filter(other => other.id !== row.id)); act('/today/undo', { change_id: row.undo }, 'Отменено') }
   return html`${sheets.map(sheet => html`<${Sheet} key=${sheet.id} sheet=${sheet} close=${close} origin=${origin} />`)}
     <div class=${cls('toasts', sheets.length > 0 && 'up')} role="status">${toasts.map(row => html`<div class=${cls('toast', row.bad && 'bad')} key=${row.id}>${row.text}
+      ${row.link && html`<${Button} small icon="arrow-right" href=${row.link[0]}>${row.link[1]}<//>`}
       ${row.undo && html`<${Button} small icon="arrow-counter-clockwise" onClick=${() => undo(row)}>Отменить<//>`}</div>`)}</div>`
 }
 

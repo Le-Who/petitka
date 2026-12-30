@@ -64,6 +64,7 @@ def codes(app: App) -> list[dict]:
                 "code": row["code"],
                 "reward": _reward(row.get("reward"), app.catalog),
                 "until": until and until.isoformat(),
+                "last": row["until"][:10] if until else None,
                 "checked": row.get("verified") or row.get("checked"),
                 "sure": bool(row.get("verified")),
                 "used": bool(app.store.data("code", row["code"]).get("used")),
@@ -73,10 +74,13 @@ def codes(app: App) -> list[dict]:
 
 
 def events(app: App) -> list[dict]:
+    from .modules.today import facts  # раздел «Сегодня» сам берёт отсюда таймеры
+
+    snow_ends = facts()["facts"]["time.snow-season"]["value"]["end"]  # у событий сезона в таблице только дата, а час известен
     clock, rows = app.clock(), []
     for row in app.catalog.table("events", "events"):
         start = _moment(row["start"], clock) - timedelta(days=len(row["start"]) == 10)
-        end = _moment(row["end"], clock) if row.get("end") else None
+        end = _moment(snow_ends if row["end"] == snow_ends[:10] else row["end"], clock) if row.get("end") else None
         if (end and end <= clock.now) or start > clock.now + timedelta(days=14):
             continue
         rows.append(
@@ -86,6 +90,7 @@ def events(app: App) -> list[dict]:
                 "started": start <= clock.now,
                 "start": start.astimezone(UTC).isoformat(),
                 "until": end and end.astimezone(UTC).isoformat(),
+                "last": row["end"][:10] if end else None,
                 "url": row.get("href"),
             }
         )

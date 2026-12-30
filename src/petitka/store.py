@@ -276,7 +276,8 @@ class Store:
             try:
                 for write in writes:
                     self._write(*write)
-                self._db.execute("UPDATE changes SET undone_at=? WHERE id=?", (utc_now(), change_id))
+                if writes:
+                    self._db.execute("UPDATE changes SET undone_at=? WHERE id=?", (utc_now(), change_id))
                 self._db.execute("COMMIT")
             except BaseException:
                 self._abandon()

@@ -295,8 +295,11 @@ def take_file(app: App, path: Path, query: dict) -> dict:
 
 # Чтение ---------------------------------------------------------------------------------------------------
 
+REST = 120.0  # через столько секунд без снимков распознаватель отпускает модель и картинки, около 65 МБ
+
 _readers: WeakKeyDictionary[App, tuple[Catalog, Any]] = WeakKeyDictionary()
 _reader_lock = threading.RLock()
+_resting: WeakKeyDictionary[App, threading.Timer] = WeakKeyDictionary()
 
 
 def make_reader(app: App) -> Any:
@@ -317,6 +320,16 @@ def reader_of(app: App) -> Any:
         return reader
 
 
+def rest_reader(app: App, after: float | None) -> None:
+    """Назначает распознавателю отдых. None: снимки снова пошли, отдых отменяется."""
+    if waiting := _resting.pop(app, None):
+        waiting.cancel()
+    if after is not None:
+        _resting[app] = timer = threading.Timer(after, lambda: reader_of(app).close())
+        timer.daemon = True
+        timer.start()
+
+
 def start_reading(app: App, desk: Desk) -> None:
     with desk.lock:
         if desk.reading or desk.next_picture() is None:
@@ -329,6 +342,7 @@ def start_reading(app: App, desk: Desk) -> None:
 
 def read_queue(app: App, desk: Desk, progress: Callable[[str, float], None]) -> dict:
     done = 0
+    rest_reader(app, None)
     try:
         while picture := desk.next_picture():
             waiting = sum(row.status == "waiting" for row in desk.draft.pictures)
@@ -345,6 +359,8 @@ def read_queue(app: App, desk: Desk, progress: Callable[[str, float], None]) -> 
     except BaseException:
         desk.reading = False
         raise
+    finally:
+        rest_reader(app, REST)
     return {"pictures": done}
 
 
@@ -1008,7 +1024,7 @@ def screen(name: str, title: str, hint: str, items: Sequence[dict] = (), people:
 def bag_screen(app: App) -> dict | None:
     day, stock = app.day(), app.store.all("stock")
     if not stock:
-        return screen("bag", "Рюкзак", "Петитка ещё не знает, что у вас лежит. Снимите рюкзак целиком, прокручивая его.")
+        return screen("bag", "Сумка", "Петитка ещё не знает, что у вас лежит. Снимите её целиком, прокручивая список.")
     edge = day.ctx.clock.now - timedelta(hours=STALE_HOURS)
     promised = {claim.item for claim in day.stock.claims}
     needed = Counter(need["id"] for card in day.cards if not card.done for need in card.needs if need.get("id"))
@@ -1026,7 +1042,7 @@ def bag_screen(app: App) -> dict | None:
         {"item": app.catalog.brief(key), "why": why, "at": stock[key].observed_at if key in stock else None}
         for *_, key, why in sorted(rows)
     ]
-    return screen("bag", "Рюкзак", "Откройте рюкзак и снимите ячейки с этими предметами.", items)
+    return screen("bag", "Сумка", "Откройте сумку и снимите ячейки с этими предметами.", items)
 
 
 def neighbor_screen(app: App) -> dict | None:
@@ -1043,7 +1059,7 @@ def neighbor_screen(app: App) -> dict | None:
     return screen(
         "neighbor",
         "Звёздная бухта",
-        "Откройте в телефоне профили соседей: их уровень дружбы неизвестен.",
+        "Откройте в телефоне профили соседей: их уровень доверия неизвестен.",
         people=[app.catalog.neighbor_brief(key) for key in unknown],
     )
 
@@ -1117,7 +1133,7 @@ def demo(app: App, change: Change) -> None:
     at = (now - timedelta(minutes=50)).isoformat(timespec="seconds")
     with desk.lock:
         desk.clear()
-        picture = Picture(uuid.uuid4().hex[:10], "Рюкзак", "demo.png", at, "screenshot", "demo", "read")
+        picture = Picture(uuid.uuid4().hex[:10], "Снимок сумки", "demo.png", at, "screenshot", "demo", "read")
         rows = [(name, qty, None, ()) for name, qty in DEMO_SURE.items()] + DEMO_DOUBTS + [("Тиляпия", 3, None, ())]
         cells = []
         for name, qty, doubt, others in rows:

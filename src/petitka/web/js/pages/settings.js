@@ -8,7 +8,7 @@ const Line = ({ title, note, children }) => html`<div class="set-line"><div><div
 export function JobLine({ job }) {
   if (!job) return null
   if (job.running) return html`<div class="stack tight"><${Bar} value=${job.part} label=${job.title} /><span class="muted small">${job.text}</span></div>`
-  return job.error ? html`<${Badge} tone="berry" icon="warning-circle">${job.error}<//>` : null
+  return job.error ? html`<p class="small" style="color:var(--berry)"><${Icon} name="warning-circle" /> ${job.error}</p>` : null
 }
 
 function History() {
@@ -87,7 +87,7 @@ function Book({ data }) {
   const start = path => post(path).catch(error => toast(error.message, { bad: true }))
   const check = async () => { try { setVersion(await post('/settings/update')) } catch (error) { toast(error.message, { bad: true }) } }
   return html`<${Card} title="Справочник и обновления" icon="book-open-text">
-    <${Line} title="Справочник игры" note=${`${num(data.catalog.counts.items)} предметов, данные от ${date(data.catalog.built_at)}. Обновление не меняет ваш прогресс.`}><${Button} small icon="arrows-clockwise" busy=${catalog?.running} onClick=${() => start('/settings/catalog')}>Обновить<//><//><${JobLine} job=${catalog} />
+    <${Line} title="Справочник игры" note=${`${count(data.catalog.counts.items, 'предмет', 'предмета', 'предметов')}, данные от ${date(data.catalog.built_at)}. Обновление не меняет ваш прогресс.`}><${Button} small icon="arrows-clockwise" busy=${catalog?.running} onClick=${() => start('/settings/catalog')}>Обновить<//><//><${JobLine} job=${catalog} />
     <${Line} title="Картинки предметов" note=${data.icons.missing ? `Скачано ${num(data.icons.total - data.icons.missing)} из ${num(data.icons.total)}` : 'Все на месте, интернет для них больше не нужен.'}>${data.icons.missing > 0 && html`<${Button} small icon="cloud-arrow-down" busy=${icons?.running} onClick=${() => start('/settings/icons')}>Скачать<//>`}<//><${JobLine} job=${icons} />
     <${Line} title=${`Петитка ${data.version}`} note=${version ? version.newer ? `Есть версия ${version.latest}. Распакуйте её поверх этой, данные сохранятся.` : 'Это последняя версия.' : 'Новые версии выходят на GitHub.'}>
       ${version?.newer ? html`<${Button} small kind="leaf" onClick=${() => post('/desktop/open', { url: version.url }).catch(() => open(version.url, '_blank'))}>Скачать<//>` : html`<${Button} small onClick=${check}>Проверить<//>`}<//>
@@ -101,11 +101,11 @@ export default function Settings() {
   const state = useApi('/settings/all')
   return html`<${Page} title="Настройки"><${Load} from=${state}>${data => {
     const { settings, clock } = data
-    const level = (key, title, note, max) => html`<${Line} title=${title} note=${note}><${Stepper} value=${settings[key]} min=${1} max=${max} label=${title} onChange=${value => save({ [key]: value })} /><//>`
+    const level = (key, title, note, max) => html`<${Line} title=${title} note=${note}><${Stepper} value=${settings[key]} min=${1} max=${max} label=${title} clear onChange=${value => save({ [key]: value })} /><//>`
     return html`<div class="cols" style="--min:430px">
       <div class="stack loose"><${Card} title="Моя игра" icon="planet">
         <${Line} title="Сервер" note=${`Сейчас там ${serverTime(clock)}, новый день через ${left(clock.next_reset)}`}><select class="input" style="width:auto" aria-label="Сервер" value=${settings.server} onChange=${event => save({ server: event.target.value })}>${data.servers.map(([key, name]) => html`<option value=${key} key=${key}>${name}</option>`)}</select><//>
-        ${level('chef_level', 'Уровень повара', 'Какие блюда уже доступны', 10)}${level('farm_level', 'Уровень фермерства', 'Какие сорта урожая открыты', 12)}${level('boat_level', 'Уровень Звездоката', 'Для выбора экспедиций', 10)}<//>
+        ${level('chef_level', 'Уровень повара', 'Какие блюда уже доступны', 10)}${level('farm_level', 'Уровень фермерства', 'Какие сорта урожая открыты', 12)}<//>
         <${Card} title="Вид" icon="paint-brush"><${Line} title="Тема"><${Segments} label="Тема" value=${settings.theme} onChange=${theme => { window.setTheme(theme); save({ theme }) }} options=${[['day', 'День', 'sun'], ['night', 'Ночь', 'moon'], ['auto', 'Как в Windows']]} /><//><//><${Capture} /></div>
       <div class="stack loose"><${Copies} data=${data} /><${Book} data=${data} /></div></div>`
   }}<//><//>`

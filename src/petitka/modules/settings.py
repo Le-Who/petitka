@@ -68,7 +68,7 @@ def icons(app: App, body: dict) -> dict:
 
     def work(progress):
         result = app.icons.warm(names, lambda done, total: progress(f"{done} из {total}", done / max(1, total)))
-        if result["wanted"] and not result["saved"]:
+        if result["failed"] and not result["saved"]:
             raise UserError("Картинки не скачались. Проверьте интернет и попробуйте ещё раз.")
         return result
 

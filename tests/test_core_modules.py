@@ -444,3 +444,41 @@ def test_partial_undo_names_what_stayed(app):
     assert "Яблоко" not in answer["note"]
     assert app.store.data("stock", rice)["qty"] == 7
     assert app.store.get("stock", apple) is None
+
+
+def test_refused_undo_can_be_tried_again(app):
+    rice = app.catalog.by_name("Рис")
+    with app.store.change("Рис: 5") as first:
+        first.put("stock", rice, {"qty": 5})
+    with app.store.change("Рис: 8") as second:
+        second.put("stock", rice, {"qty": 8})
+    with pytest.raises(UserError, match="изменились позже"):
+        today.undo(app, {"change_id": first.id})
+    today.undo(app, {"change_id": second.id})
+    today.undo(app, {"change_id": first.id})
+    assert app.store.get("stock", rice) is None
+
+
+def test_search_finds_neighbours_and_forgives_a_typo(app):
+    assert [person["id"] for person in bag.search(app, {"q": "манн", "people": "1"})["people"]] == [
+        key for key, person in app.catalog.neighbors.items() if person["ru"] == "Манна"
+    ]
+    assert app.catalog.by_name("Помидор") in [item["id"] for item in bag.search(app, {"q": "помидорр"})["items"]]
+
+
+def test_any_item_card_offers_a_goal(app):
+    names = {"Помидор": "crop", "Томатный суп с рыбой": "dish", "Белая лилия": "flower", "Тиляпия": "critter", "Бамбук": "item"}
+    for name, kind in names.items():
+        key = app.catalog.by_name(name)
+        assert key, name
+        assert bag.item_card(app, {"id": key})["goal"]["type"] == kind, name
+        today.add_goal(app, {"type": kind, "id": key, "qty": 2})
+        assert bag.item_card(app, {"id": key})["goal"]["qty"] == 2
+    app.day()
+
+
+def test_season_events_end_with_the_season(app):
+    ends = {row["id"]: row for row in news.events(app)}
+    season = ends["season-of-snowfall"]
+    assert season["last"] == "2027-02-22"
+    assert season["until"].startswith("2027-02-21T21:59")

@@ -7,7 +7,7 @@ from ..catalog import KIND_NAMES
 from ..store import SOURCES
 from ..web import Router, UserError
 from .neighbors import taste
-from .today import where
+from .today import GOAL_TYPES, where
 
 router = Router("bag")
 STALE_HOURS = 72
@@ -28,7 +28,9 @@ def group_of(item: dict | None) -> str:
         return "gone"
     if "dish" in item:
         return "food"
-    if item["kind"] in ("crop", "forage", "critter", "furniture"):
+    if "crop" in item:
+        return "crop"
+    if item["kind"] in ("forage", "critter", "furniture"):
         return item["kind"]
     return "seed" if "seed" in (item.get("cat") or "") or "Семена" in item["ru"] else "item"
 
@@ -84,7 +86,19 @@ def search(app: App, query: dict) -> dict:
             app.catalog.brief(key) for key in keys if (item := app.catalog.item(key)) and (not kinds or item["kind"] in kinds)
         ][:limit]
     counts = app.day().ctx.counts
-    return {"items": [{**item, "qty": counts.get(item["id"])} for item in found]}
+    people = [person for person in app.catalog.people(text) if query.get("people")]
+    return {"items": [{**item, "qty": counts.get(item["id"])} for item in found], "people": people}
+
+
+def goal_of(app: App, key: str, item: dict) -> dict | None:
+    """Какой целью может стать предмет и поставлена ли она. None: цели из него не выйдет."""
+    kind = next((name for name in ("dish", "flower", "crop") if name in item), item["kind"])
+    kind = "item" if kind == "forage" else kind
+    if kind not in GOAL_TYPES:
+        return None
+    goals = app.store.all("goal").items()
+    mine = next(((goal, row.data["qty"]) for goal, row in goals if row.data["type"] == kind and row.data["id"] == key), (None, 0))
+    return {"type": kind, "goal": mine[0], "qty": mine[1]}
 
 
 @router.get("/item")
@@ -112,6 +126,7 @@ def item_card(app: App, query: dict) -> dict:
         "crafts": [use for use in uses if not use["dish"]],
         "made_by": catalog.brief(catalog.made_by[key]) if key in catalog.made_by else None,
         "dish": item.get("dish"),
+        "goal": goal_of(app, key, item),
         "collect": collect.data if collect else None,
         "facts": {
             name: item[name]

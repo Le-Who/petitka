@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import gzip
 import json
 import re
@@ -194,7 +195,20 @@ class Catalog:
                     best = min(best, 3)
             if best < 9:
                 found.append((best, len(ru), ru, key))
+        if not found and len(whole) > 3:  # опечатка: «помидорр»
+            names = {name: key for key, ru, en in self._index for name in (en, ru) if allow is None or key in allow}
+            close = [names[name] for name in difflib.get_close_matches(whole, names, limit, 0.8)]
+            return [self.brief(key) for key in dict.fromkeys(close) if not kinds or self.items[key]["kind"] in kinds]
         return [self.brief(key) for *_, key in sorted(found)[:limit]]
+
+    def people(self, query: str) -> list[dict]:
+        """Соседи, чьё имя начинается с этих букв."""
+        start = fold(query).strip()
+        return [
+            self.neighbor_brief(key)
+            for key, person in self.neighbors.items()
+            if start and person["role"] == "neighbor" and any(fold(person[name]).startswith(start) for name in ("ru", "en"))
+        ]
 
     def by_name(self, text: str) -> str | None:
         """Точное имя на русском или английском → предмет."""

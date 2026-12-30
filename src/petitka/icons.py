@@ -27,7 +27,8 @@ class IconCache:
         self._client: httpx.Client | None = None
         self._lock = threading.Lock()
         self._busy: dict[str, threading.Lock] = {}
-        self._missing: set[str] = set()
+        self._absent = folder / "absent.txt"  # картинки, которых нет и на сайте: ждать их незачем
+        self._missing = set(self._absent.read_text("utf-8").split()) if self._absent.is_file() else set()
         self._offline_until = 0.0
 
     def path(self, name: str) -> Path | None:
@@ -65,7 +66,7 @@ class IconCache:
             except httpx.HTTPError:
                 return True
             if response.status_code == 404:
-                self._missing.add(name)
+                self._note_absent(name)
             if response.status_code == 200 and response.headers.get("content-type", "").startswith("image/"):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 draft = path.with_name(f"{path.name}.tmp")
@@ -73,9 +74,22 @@ class IconCache:
                 draft.replace(path)
             return True
 
+    def _note_absent(self, name: str) -> None:
+        with self._lock:
+            self._missing.add(name)
+            self.folder.mkdir(parents=True, exist_ok=True)
+            self._absent.write_text("\n".join(sorted(self._missing)), "utf-8")
+
+    def forget_absent(self) -> None:
+        """Справочник обновился: недостающие картинки могли появиться."""
+        with self._lock:
+            self._missing.clear()
+            self._absent.unlink(missing_ok=True)
+
     def missing(self, names: Iterable[str]) -> list[str]:
+        """Что ещё стоит скачать."""
         have = {entry.name for entry in self.folder.iterdir()} if self.folder.is_dir() else set()
-        return [name for name in dict.fromkeys(names) if name.replace("/", "__") not in have]
+        return [name for name in dict.fromkeys(names) if name.replace("/", "__") not in have and name not in self._missing]
 
     def warm(self, names: Iterable[str], progress: Callable[[int, int], None] = lambda _done, _all: None) -> dict:
         """Скачивает недостающие иконки. Если приложение закрыть, в следующий раз докачаются остальные."""
@@ -84,7 +98,7 @@ class IconCache:
 
         def one(name: str) -> None:
             nonlocal lost
-            if lost < PATIENCE and name not in self._missing and (path := self.path(name)):
+            if lost < PATIENCE and (path := self.path(name)):
                 lost = 0 if self._fetch(name, path) else lost + 1
 
         with futures.ThreadPoolExecutor(8) as pool:

@@ -28,11 +28,9 @@ const ORIGIN = { shop: 'семена у Гленна', islet: 'кусты с о�
 
 function Catalogue() {
   const state = useApi('/flowers/list')
-  const [filter, setFilter] = useState('all'), [marking, mark] = useState(null)
-  return html`<${Page} title="Цветы" note=${state.data && `Растёт ${count(state.data.have, 'цвет', 'цвета', 'цветов')} из ${state.data.total}. Срезанные цветы считаются отдельно, в сумке.`} aside=${html`<${Tabs} value="" />`}>
+  const [filter, setFilter] = useState('all'), [on, mark] = useState(false)
+  return html`<${Page} title="Цветы" note=${state.data && (state.data.have ? `Растёт ${count(state.data.have, 'цвет', 'цвета', 'цветов')} из ${state.data.total}. Срезанные цветы считаются отдельно, в сумке.` : 'Включите «Отмечать кусты» и нажмите на цветы, которые растут в саду.')} aside=${html`<${Tabs} value="" />`}>
     <${Load} from=${state}>${data => {
-      const on = marking ?? !data.marked
-      const save = (item, plants) => { mark(true); savePlants(item, plants) } // первая отметка не выключает режим
       const test = FILTERS.find(([key]) => key === filter)[2]
       const rows = data.species.map(row => ({ ...row, shown: row.colours.filter(test) })).filter(row => row.shown.length)
       return html`<${Goals} data=${data} />
@@ -40,7 +38,7 @@ function Catalogue() {
           note=${on ? 'Нажмите на цветок, который растёт у вас в саду. Число можно поправить под картинкой.' : 'Нажмите на цветок, чтобы увидеть, как его получить.'}>
           <div class="row wrap">${FILTERS.map(([key, text, check]) => html`<${Chip} key=${key} on=${filter === key} onClick=${() => setFilter(key)}>${text}
             <span class="muted">${data.species.flatMap(row => row.colours).filter(check).length}</span><//>`)}</div>
-          ${rows.length ? html`<div class="card flowers-book">${rows.map(row => html`<${Species} key=${row.id} row=${row} save=${on && save} />`)}</div>`
+          ${rows.length ? html`<div class="card flowers-book">${rows.map(row => html`<${Species} key=${row.id} row=${row} save=${on && savePlants} />`)}</div>`
             : html`<${Empty} icon="flower-tulip" title="Здесь пока пусто">Включите «Отмечать кусты» и нажмите на цветы, которые уже растут в саду.<//>`}<//>`
     }}<//><//>`
 }
@@ -57,10 +55,10 @@ const Species = ({ row, save }) => html`<div class="flowers-species">
 const Goals = ({ data }) => html`<div class="cols" style="--min:360px">
   <${Card} title="Мои цели" icon="target">${data.goals.length ? data.goals.map(row => html`<${ItemRow} key=${row.goal} item=${row.item} onClick=${() => go('/flowers/' + row.item.id)}
       note=${row.next ? row.next.blocked || row.next.title : row.plants >= row.qty ? 'Уже растёт' : 'Ждём бутон на клумбе'}><${Icon} name="caret-right" /><//>`)
-    : html`<p class="muted">Откройте любой цвет и нажмите «Хочу этот цвет». Покажу самый короткий путь и напомню о каждом шаге.</p>`}<//>
+    : html`<p class="muted">Откройте любой цвет и нажмите «Хочу этот цвет». Петитка покажет самый короткий путь и напомнит о каждом шаге.</p>`}<//>
   <${Card} title="Можно вывести сейчас" icon="sparkle">${data.ready.length ? html`<div class="flowers-mixes">${data.ready.slice(0, 6).map(row => html`<button type="button" class="flowers-mix"
       onClick=${() => go(newPlot(row.pair))} title=${`${row.a.ru} и ${low(row.b.ru)}: посадить`}><${Mix} ...${row} /><span class="small strong grow">${row.result.ru}</span></button>`)}</div>`
-    : html`<p class="muted">${data.marked ? 'Из отмеченных кустов новых пар не складывается. Отметьте другие цвета или купите семена.' : 'Отметьте кусты, которые растут в саду, и здесь появятся новые цвета.'}</p>`}<//></div>`
+    : html`<p class="muted">${data.marked ? 'Из отмеченных кустов новых пар не складывается. Отметьте другие цвета или купите семена.' : 'Включите «Отмечать кусты», нажмите на цветы из своего сада, и здесь появятся новые цвета.'}</p>`}<//></div>`
 
 const Mix = ({ a, b, result }) => html`<span class="flowers-sum" aria-hidden="true"><${Art} item=${a} size=${30} /><${Icon} name="plus" size="12px" /><${Art} item=${b} size=${30} />
   <${Icon} name="arrow-right" size="14px" /><${Art} item=${result} size=${38} /></span>`

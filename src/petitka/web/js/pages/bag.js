@@ -15,6 +15,7 @@ export default function Bag() {
       const words = text.toLowerCase().replaceAll('ё', 'е').split(/\s+/).filter(Boolean)
       const fits = row => (group === 'all' || row.group === group) && SHOW[show](row) && words.every(word => (row.ru + ' ' + row.en).toLowerCase().replaceAll('ё', 'е').includes(word))
       const rows = data.rows.filter(fits)
+      const worth = rows.reduce((sum, row) => sum + (row.sell || 0) * row.qty, 0)
       const used = Object.entries(data.groups).filter(([key]) => data.rows.some(row => row.group === key))
       const toggle = key => setShow(show === key ? 'all' : key)
       const amount = key => data.rows.filter(SHOW[key]).length
@@ -25,7 +26,7 @@ export default function Bag() {
           <${Chip} on=${show === 'locked'} icon="lock-simple" onClick=${() => toggle('locked')}>Под защитой ${amount('locked')}<//>
           ${amount('old') > 0 && html`<${Chip} on=${show === 'old'} icon="clock-countdown" onClick=${() => toggle('old')}>Стоит сверить ${amount('old')}<//>`}
           <${Chip} on=${edit} icon="pencil-simple" onClick=${() => setEdit(!edit)}>Быстрая правка<//>
-          <span class="grow"></span><span class="muted">${count(rows.length, 'предмет', 'предмета', 'предметов')}, на продажу <span class="bag-total">${num(data.value)}</span></span></div>
+          <span class="grow"></span><span class="muted">${count(rows.length, 'предмет', 'предмета', 'предметов')}, на продажу <span class="bag-total">${num(worth)}</span> ${count(worth, 'монетка', 'монетки', 'монеток').split(' ').at(-1)}</span></div>
         ${rows.length === 0 && html`<${Empty} icon="magnifying-glass" title="Здесь пусто">Попробуйте другой раздел или уберите фильтр.<//>`}
         ${Object.entries(data.groups).map(([key, title]) => {
           const list = rows.filter(row => row.group === key)

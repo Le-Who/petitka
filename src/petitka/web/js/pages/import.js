@@ -38,7 +38,7 @@ function valueText(kind, data) {
   if (!data) return 'неизвестно'
   if (kind === 'stock') return data.qty == null ? '?' : num(data.qty)
   if (kind === 'recipe') return data.known ? 'рецепт открыт' : 'рецепт не открыт'
-  if (kind === 'neighbor') return [data.home === true && 'живёт у вас', data.home === false && 'не живёт у вас', data.bond && `дружба ${data.bond}`, data.memo && 'ждёт задания дружбы'].filter(Boolean).join(', ') || 'без подробностей'
+  if (kind === 'neighbor') return [data.home === true && 'живёт у вас', data.home === false && 'не живёт у вас', data.bond && `доверие ${data.bond}`, data.memo && 'ждёт задания дружбы'].filter(Boolean).join(', ') || 'без подробностей'
   return [data.caught === true && 'найдено', data.caught === false && 'не найдено', data.donated === true && 'отдано Морзу', data.donated === false && 'не отдано Морзу',
     data.stars && count(data.stars, 'звезда', 'звезды', 'звёзд')].filter(Boolean).join(', ') || 'без подробностей'
 }
@@ -59,7 +59,7 @@ const Crop = ({ row }) => row.crop
 
 /** У тёзок рядом английское имя, иначе их не различить. */
 const fullName = (row, item) => row.doubts.includes('twins') ? `${item.ru} (${item.en})` : item.ru
-const reasons = row => row.doubts.map(code => code === 'qty' && row.kind === 'neighbor' ? 'Уровень дружбы не прочитался' : code === 'qty' && row.qty == null ? 'Число не прочиталось' : DOUBTS[code] || DOUBTS.unsure).join('. ')
+const reasons = row => row.doubts.map(code => code === 'qty' && row.kind === 'neighbor' ? 'Уровень доверия не прочитался' : code === 'qty' && row.qty == null ? 'Число не прочиталось' : DOUBTS[code] || DOUBTS.unsure).join('. ')
 
 /** Сомнительная строка: вырезка, догадка и всё нужное, чтобы исправить её одним нажатием. */
 function Doubt({ row }) {
@@ -103,7 +103,7 @@ function RowSheet({ id, close }) {
     ${row.kind === 'collect' && html`<div class="stack tight"><${Switch} on=${row.fields.caught} onChange=${on => field('caught', on)}>Найдено<//>
       <${Switch} on=${row.fields.donated} onChange=${on => field('donated', on)}>Отдано Морзу<//></div>`}
     ${row.kind === 'neighbor' && html`<div class="stack tight"><${Switch} on=${row.fields.home} onChange=${on => field('home', on)}>Живёт на моей планете<//>
-      <div class="row between"><span>Уровень дружбы</span><${Stepper} value=${row.fields.bond ?? null} min=${1} max=${8} label="Уровень дружбы" onChange=${bond => field('bond', bond)} /></div></div>`}
+      <div class="row between"><span>Уровень доверия</span><${Stepper} value=${row.fields.bond ?? null} min=${1} max=${8} label="Уровень доверия" onChange=${bond => field('bond', bond)} /></div></div>`}
     <hr class="divider" /><div class="row wrap"><${Button} kind="leaf" icon="check" disabled=${!row.item || (row.kind === 'stock' && row.qty == null)} onClick=${() => edit(row, { ok: true }).then(close)}>Готово<//>
       <${Button} kind="ghost" icon="trash" onClick=${() => edit(row, { dropped: true }).then(close)}>Не записывать<//></div>`
 }
@@ -126,7 +126,7 @@ function Review({ draft }) {
     try {
       const answer = await post('/imports/apply')
       const skipped = answer.left.doubt + answer.left.held
-      toast((answer.saved ? `Записано: ${num(answer.saved)}.` : 'Всё уже было записано.') + (skipped ? ` Осталось как было: ${num(skipped)}.` : ''), { undo: answer.change_id })
+      toast((answer.saved ? `Записано: ${num(answer.saved)}.` : 'Всё уже было записано.') + (skipped ? ` Осталось как было: ${num(skipped)}.` : ''), { undo: answer.change_id, link: ['#/today', 'К плану'] })
     } catch (error) {
       toast(error.message, { bad: true })
     } finally {
@@ -140,7 +140,7 @@ function Review({ draft }) {
       aside=${failed.some(picture => picture.status === 'failed') && html`<${Button} small icon="arrows-clockwise" disabled=${draft.reading} onClick=${() => act('/imports/reread', {}, null)}>Прочитать заново<//>`}>
       <ul class="import-plain">${failed.map(picture => html`<li key=${picture.id}>${picture.name}: ${picture.error || picture.note || 'Знакомых предметов не нашлось.'}</li>`)}</ul><//>`}
     ${hints.length > 0 && html`<div class="card flat import-hints">${hints.map(hint => html`<div class="row" key=${hint}><${Icon} name="lightbulb" size="20px" /><span>${hint}</span></div>`)}</div>`}
-    ${doubts.length > 0 && html`<${Section} title=${`Проверьте ${count(doubts.length, 'строку', 'строки', 'строк')}`} note="Слева кусочек снимка, рядом догадка. Если не проверить, прежнее значение не изменится.">
+    ${doubts.length > 0 && html`<${Section} title=${`Проверьте ${count(doubts.length, 'строку', 'строки', 'строк')}`} note=${`${doubts.some(row => row.crop) ? 'Слева кусочек снимка' : 'Слева строка из списка'}, рядом догадка. Если не проверить, прежнее значение не изменится.`}>
       <div class="stack">${doubts.map(row => html`<${Doubt} key=${row.id} row=${row} />`)}</div><//>`}
     ${held.length > 0 && html`<${Section} title="Оставим как есть" note="Снимок похож на старый. Если прав всё же он, возьмите значение с него.">
       <div class="card"><div class="import-held">${held.map(row => html`<${Cell} key=${row.id} row=${row} note=${`${row.state === 'newer' ? `изменено ${ago(row.was_at)}, позже снимка` : 'на снимке меньше, чем уже достигнуто'}: ${valueText(row.kind, row.was)}`}>
@@ -301,7 +301,7 @@ export default function ImportPage() {
   const [sending, send] = useSender()
   const over = useDropAndPaste(send)
   const job = useJob(state.data?.job || 'import')
-  return html`<${Page} title="Импорт" note="Снимите рюкзак или Универсопедию, а Петитка перепишет всё сама. Перед записью вы увидите, что изменится.">
+  return html`<${Page} title="Импорт" note="Снимите сумку или Универсопедию, а Петитка перепишет всё сама. Перед записью вы увидите, что изменится.">
     <${Load} from=${state}>${draft => {
       const busy = draft.pictures.length > 0 || draft.rows.length > 0
       return html`${busy ? html`<${SlimZone} over=${over} send=${send} />` : html`<${Zone} over=${over} send=${send} />`}

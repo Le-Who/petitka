@@ -61,7 +61,6 @@ RULES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "minutes": (20, _whole(0, 600)),
     "chef_level": (None, _maybe(_whole(0, 10))),
     "farm_level": (None, _maybe(_whole(0, 12))),
-    "boat_level": (None, _maybe(_whole(0, 10))),
     "hotkey": ("ctrl+shift+s", _is_text),
     "region": (None, _maybe(_is_region)),
     "window_title": (None, _maybe(_is_text)),
@@ -274,6 +273,7 @@ class App:
         draft.write_bytes(gzip.compress(catalog_build.dumps(snapshot), 9))
         draft.replace(target)
         before, self.catalog = self.catalog, Catalog(json.loads(catalog_build.dumps(snapshot)), "updated")
+        self.icons.forget_absent()
         self.events.publish("version", version=self.store.version)
         added = [key for key in self.catalog.items if key not in before.items]
         return {"built_at": self.catalog.version, "added": len(added), "names": [self.catalog.name(key) for key in added[:12]]}

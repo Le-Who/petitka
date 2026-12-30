@@ -1,6 +1,6 @@
 // Сегодня: что полезнее всего сделать сейчас, список покупок и уже сделанное.
 import { html, useState, useEffect, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Empty, Item, Fact, Badge,
-  act, get, go, openItem, openSheet, cls, count, left, ago, date, num, toast, useNow, Out } from '../kit.js'
+  act, get, go, openItem, openSheet, cls, count, left, ago, date, num, toast, useNow, isCompact, Out } from '../kit.js'
 import { openCatch } from './travel.js'
 
 const KINDS = { gift: 'gift', talk: 'chat-circle-dots', request: 'clipboard-text', memo: 'note', dinner: 'fork-knife', cook: 'cooking-pot', sell: 'coins',
@@ -68,9 +68,9 @@ function Details({ card, close }) {
       <h3>Почему это полезно</h3><ul class="why">${card.why.map(text => html`<li><${Icon} name="check" /><span>${text}</span></li>`)}</ul></div>
     ${card.items.length > 0 && html`<div class="tiles">${card.items.map(row => html`<${Item} key=${row.id} item=${row.item} qty=${row.qty > 1 ? row.qty : undefined} />`)}</div>`}
     ${card.needs.length > 0 && html`<div class="stack tight"><h3>Не хватает</h3>${card.needs.map(need => html`<div class="row between"><span>${need.name}</span><span class="strong nowrap">${num(need.qty)}</span></div>`)}</div>`}
-    ${card.facts.length > 0 && html`<div class="row wrap">${card.facts.map(id => html`<${Fact} key=${id} id=${id} />`)}</div>`}
+    ${card.facts.length > 0 && html`<div class="row wrap">${card.facts.map(id => html`<${Fact} key=${id} id=${id} named />`)}</div>`}
     <div class="row wrap">${!card.blocked && html`<${Button} kind="leaf" icon="check-circle" onClick=${() => finish(card)}>Готово<//>`}
-      <${Button} icon="arrow-right" href=${'#' + card.route.replace(/^#/, '')}>Открыть раздел<//></div>`
+      ${!isCompact && html`<${Button} icon="arrow-right" href=${'#' + card.route.replace(/^#/, '')}>Открыть раздел<//>`}</div>`
 }
 
 const HEIGHT = 216
@@ -103,11 +103,11 @@ function Horizon({ data }) {
       <${Person} person=${person} size=${residents.length > 7 ? 52 : 62} /><span class=${cls('today-dot', !busy(person) && 'ok')}><${Icon} name=${busy(person) ? 'dots-three' : 'check'} /></span></button>`)}</section>`
 }
 
-function Shopping({ rows }) {
+function Shopping({ rows, known }) {
   const [all, showAll] = useState(false)
   const shown = all ? rows : rows.slice(0, 7)
   return html`<${Card} title="Купить и собрать" icon="basket" aside=${rows.length > 0 && html`<${Badge}>${rows.filter(row => !row.got).length}<//>`}>
-    ${rows.length === 0 ? html`<p class="muted">Для сегодняшних дел всего хватает.</p>` : html`<div>${shown.map(row => html`<div key=${row.key} class=${cls('today-buy', row.got && 'got')}>
+    ${rows.length === 0 ? html`<p class="muted">${known ? 'Для сегодняшних дел всего хватает.' : 'Список появится, когда Петитка узнает, что лежит в сумке.'}</p>` : html`<div>${shown.map(row => html`<div key=${row.key} class=${cls('today-buy', row.got && 'got')}>
       <button type="button" class=${cls('today-tick', row.got && 'on')} aria-pressed=${row.got} aria-label=${'Есть: ' + row.item.ru} onClick=${() => act('/today/got', { key: row.key, on: !row.got }, null)}><${Icon} name="check" size="13px" /></button>
       <button type="button" class=${'item-dot q' + (row.item.rarity || 1)} title=${row.item.ru} onClick=${() => row.fits.length ? openSheet(row.item.ru, () => html`<p class="muted">Подойдёт любое из этого:</p><div class="tiles">${row.fits.map(item => html`<${Item} key=${item.id} item=${item} />`)}</div>`) : openItem(row.item.id)}><${Art} item=${row.item} /></button>
       <span style="min-width:0"><div class="strong clip">${row.item.ru}</div><div class="muted small clip" title=${row.why.map(why => why.text).join('; ')}>${row.where || row.why[0]?.text}</div></span><span class="strong">${num(row.qty)}</span></div>`)}
@@ -140,6 +140,8 @@ export default function Today() {
         <${Broken} names=${data.broken} />
         ${!empty && !data.residents.length && html`<${Card} flat><div class="row top"><${Icon} name="users-three" size="26px" /><div class="grow stack tight"><div class="strong">Кто живёт на вашей планете?</div>
           <div class="muted small">Отметьте соседей, и здесь появятся подарки, просьбы и совместные ужины.</div><div><${Button} small icon="users-three" href="#/neighbors">Отметить соседей<//></div></div></div><//>`}
+        ${!empty && !data.freshness.stock && html`<${Card} flat><div class="row top"><${Icon} name="backpack" size="26px" /><div class="grow stack tight"><div class="strong">Что лежит в сумке?</div>
+          <div class="muted small">Без запасов Петитка не советует подарки и блюда наугад. Хватит снимка экрана с открытой сумкой.</div><div><${Button} small icon="scan" href="#/import">Показать сумку<//></div></div></div><//>`}
         ${data.now.length > 0 && html`<${Actions} cards=${data.now} />`}
         ${empty && (data.done.length ? html`<${Empty} icon="confetti" title="На сегодня всё">Новый игровой день начнётся через ${left(data.clock.next_reset)}.<//>`
           : html`<${Empty} icon="scan" title="Покажите Петитке свою планету" action=${html`<${Button} kind="main" icon="scan" href="#/import">Добавить снимок сумки<//>`}>Нужны соседи и запасы. Хватит снимка экрана с открытой сумкой, остальное можно отметить парой нажатий.<//>`)}
@@ -147,7 +149,7 @@ export default function Today() {
         ${fold('later', 'Если останется время', data.later)}${fold('blocked', 'Ждёт материалов', data.blocked)}
         ${data.done.length > 0 && html`<div><button type="button" class="today-more" aria-expanded=${open === 'done'} onClick=${() => toggle(open === 'done' ? '' : 'done')}><${Icon} name=${open === 'done' ? 'caret-up' : 'caret-down'} />Сделано сегодня <span class="muted">${data.done.length}</span></button>
           ${open === 'done' && html`<div class="stack tight">${data.done.map(row => html`<div class="row" key=${row.id}><button type="button" class="today-check on" title="Снять отметку" aria-label=${'Снять отметку: ' + row.title} onClick=${() => act('/today/undone', { id: row.id }, 'Отметка снята')}><${Icon} name="check" /></button><span class="muted">${row.title}</span></div>`)}</div>`}</div>`}
-      </div><aside class="stack loose"><${Shopping} rows=${data.shopping} /><${Goals} goals=${data.goals} /><${GameNow} /><${Fresh} info=${data.freshness} /></aside></div>`
+      </div><aside class="stack loose"><${Shopping} rows=${data.shopping} known=${data.freshness.stock > 0} /><${Goals} goals=${data.goals} /><${GameNow} /><${Fresh} info=${data.freshness} /></aside></div>`
   }}<//></div>`
 }
 
@@ -177,9 +179,9 @@ function Codes() {
   const copy = async row => { await navigator.clipboard.writeText(row.code); toast('Код скопирован') }
   return data && html`<p class="muted">Вводятся в игре. Список собран игроками на ${date(data.updated)}, часть кодов могла закончиться.</p>
     ${data.codes.map(row => html`<div class="row" key=${row.code} style=${row.used ? { opacity: 0.55 } : null}><div class="grow"><div class="strong" style="letter-spacing:.04em">${row.code}</div>
-      <div class="muted small">${row.reward}${row.until ? `, до ${date(row.until)}` : ''}${row.sure ? '' : ', не проверен'}</div></div>
-      <${Button} small icon="copy" title="Скопировать" onClick=${() => copy(row)} /><${Button} small kind=${row.used ? 'ghost' : 'soft'} icon="check" onClick=${() => act('/today/code', { code: row.code, used: !row.used }, null)}>${row.used ? 'Вернуть' : 'Введён'}<//></div>`)}`
+      <div class="muted small">${row.reward}${row.last ? `, до ${date(row.last)}` : ''}${row.sure ? '' : ', не проверен'}</div></div>
+      <${Button} small icon="copy" title="Скопировать" onClick=${() => copy(row)} /><${Button} small kind=${row.used ? 'ghost' : 'soft'} onClick=${() => act('/today/code', { code: row.code, used: !row.used }, null)}>${row.used ? 'Вернуть' : 'Отметить введённым'}<//></div>`)}`
 }
 
 const Events = ({ rows }) => rows.map(row => html`<div class="row" key=${row.id}><${Icon} name=${row.started ? 'calendar-check' : 'calendar-blank'} size="24px" /><div class="grow"><div class="strong">${row.name}</div>
-  <div class="muted small">${row.started ? row.until ? `ещё ${left(row.until)}, до ${date(row.until)}` : 'пока не заберёте все награды' : `начнётся ${date(row.start)}`}</div></div>${row.url && html`<${Out} href=${row.url}>Новость<//>`}</div>`)
+  <div class="muted small">${row.started ? row.until ? `ещё ${left(row.until)}, до ${date(row.last)}` : 'пока не заберёте все награды' : `начнётся ${date(row.start)}`}</div></div>${row.url && html`<${Out} href=${row.url}>Новость<//>`}</div>`)
