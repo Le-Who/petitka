@@ -184,8 +184,9 @@ class Desk:
 class DemoDesk(Desk):
     """Черновик примера. Как и сам пример, исчезает вместе с приложением."""
 
-    def __init__(self) -> None:
-        self.home = tempfile.TemporaryDirectory(prefix="petitka-demo-", ignore_cleanup_errors=True)
+    def __init__(self, shelf: Path) -> None:
+        shelf.mkdir(parents=True, exist_ok=True)
+        self.home = tempfile.TemporaryDirectory(dir=shelf, ignore_cleanup_errors=True)
         super().__init__(Path(self.home.name), "import-demo")
 
 
@@ -197,7 +198,7 @@ def desk_of(app: App) -> Desk:
     """У примера планеты свой черновик, он не смешивается с черновиком игрока."""
     with _desks_lock:
         if app.store not in _desks:
-            _desks[app.store] = DemoDesk() if app.is_demo else Desk(app.folder / "inbox", "import")
+            _desks[app.store] = DemoDesk(app.example) if app.is_demo else Desk(app.folder / "inbox", "import")
         return _desks[app.store]
 
 

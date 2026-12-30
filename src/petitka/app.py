@@ -7,6 +7,7 @@ import importlib
 import json
 import logging
 import os
+import shutil
 import threading
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
@@ -124,6 +125,8 @@ class App:
         self.icons = IconCache(self.folder / "icons")
         self.own_store = Store(self.folder / "petitka.sqlite3")
         self.demo_store: Store | None = None
+        self.example = self.folder / "example"  # снимки, которые добавили в пример планеты
+        shutil.rmtree(self.example, ignore_errors=True)  # остаются, только если прошлый раз программу прервали
         self.desktop: Any = None  # окна Windows; None, если приложение открыто в обычном браузере
         self.capture: Any = None  # захват снимка по горячей клавише
         self._day: tuple[tuple, Day] | None = None
@@ -281,4 +284,5 @@ class App:
     def close(self) -> None:
         if self.demo_store:
             self.demo_store.close()
+        shutil.rmtree(self.example, ignore_errors=True)
         self.own_store.close()

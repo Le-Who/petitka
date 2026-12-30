@@ -454,6 +454,19 @@ def test_spent_items_stay_spent_even_within_one_millisecond(player, monkeypatch)
     assert player.row("Яблоко")["state"] == "same"
 
 
+def test_example_leaves_no_files_behind(player, tmp_path, monkeypatch):
+    """Программа завершается через os._exit, поэтому за снимками примера убирает само приложение."""
+    system = tmp_path / "temp"
+    system.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(system))
+    before = {path.name for path in player.app.folder.iterdir()}
+    player.app.enter_demo()
+    player.shoot(10, player.see("Яблоко", 5))
+    assert player.row("Яблоко")
+    player.app.close()
+    assert not any(system.iterdir()) and {path.name for path in player.app.folder.iterdir()} <= before
+
+
 def test_later_picture_wins_even_if_the_earlier_one_was_saved_after_it_was_taken(player):
     player.shoot(10, player.see("Яблоко", 5))
     player.save()
