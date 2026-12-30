@@ -1,0 +1,180 @@
+"""«Сегодня»: общий план, отметки выполненного, отмена и цели."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import asdict
+from functools import cache
+from pathlib import Path
+
+from ..app import App
+from ..plan import Card, pick
+from ..web import Router, UserError
+
+router = Router("today")
+FACTS = Path(__file__).parents[1] / "data" / "mechanics.json"
+GOAL_TYPES = {"dish": "блюдо", "flower": "цветок", "crop": "урожай", "critter": "существо", "item": "предмет"}
+
+
+@cache
+def facts() -> dict:
+    book = json.loads(FACTS.read_text(encoding="utf-8")) if FACTS.is_file() else {"facts": []}
+    return {**book, "facts": {fact["id"]: fact for fact in book["facts"]}}
+
+
+def card_view(app: App, card: Card) -> dict:
+    view = asdict(card)
+    view["items"] = [{**row, "item": app.catalog.brief(row["id"])} for row in card.items]
+    if card.person:
+        view["person"] = app.catalog.neighbor_brief(card.person)
+    return view
+
+
+def shopping_view(app: App) -> list[dict]:
+    day, rows = app.day(), []
+    bought = app.store.data("day", f"{day.ctx.clock.game_day.isoformat()}|shopping").get("got", [])
+    for row in day.shopping():
+        key = row["id"] or row["group"]
+        fits = [app.catalog.brief(fit) for fit in row["fits"]]
+        item = app.catalog.brief(row["id"]) if row["id"] else {"id": fits[0]["id"], "ru": row["group"], "kind": fits[0]["kind"],
+                                                             "icon": fits[0].get("icon")} if fits else {"id": key, "ru": key, "kind": "item"}
+        rows.append({"key": key, "item": item, "group": row["group"], "fits": fits, "qty": row["qty"], "why": row["why"],
+                     "where": where(app, row["id"]) if row["id"] else None, "got": key in bought})
+    return sorted(rows, key=lambda row: (row["got"], row["item"]["ru"]))
+
+
+def where(app: App, item_id: str) -> str | None:
+    """Одна строка о том, где взять предмет."""
+    item = app.catalog.item(item_id) or {}
+    if sources := item.get("sources"):
+        first = sources[0]
+        price = f", {first['price']} {first.get('currency') or ''}".rstrip() if first.get("price") else ""
+        return f"{first['label']}{price}" if first.get("label") else None
+    if item_id in app.catalog.made_by:
+        return "Можно изготовить"
+    return next((item[key] for key in ("how", "picked_from", "grown_from", "grows_on", "dropped_by", "habitat_name") if item.get(key)), None)
+
+
+@router.get("/state")
+def state(app: App, query: dict) -> dict:
+    """Лёгкие сведения для оболочки: пример или своя планета, метки в меню, тема."""
+    settings = app.settings()
+    badges: dict[str, int] = {}
+    if settings["onboarded"] or app.is_demo:
+        for card in app.day().cards:
+            if not card.done and not card.blocked and card.daily:
+                badges[card.module] = badges.get(card.module, 0) + 1
+        badges["import"] = len(app.store.all("draft"))
+    return {"demo": app.is_demo, "onboarded": settings["onboarded"], "theme": settings["theme"], "badges": badges,
+            "desktop": app.desktop is not None}
+
+
+@router.get("/plan")
+def plan(app: App, query: dict) -> dict:
+    day, settings = app.day(), app.settings()
+    minutes = settings["minutes"] if query.get("minutes") in (None, "") else int(query["minutes"])
+    now, later = pick(day.cards, minutes or None)
+    cards = day.cards
+    return {
+        "clock": day.ctx.clock.view(), "minutes": minutes, "demo": app.is_demo,
+        "now": [card_view(app, card) for card in now], "later": [card_view(app, card) for card in later],
+        "blocked": [card_view(app, card) for card in cards if card.blocked and not card.done],
+        "done": done_view(app), "shopping": shopping_view(app),
+        "residents": [{**app.catalog.neighbor_brief(key), "bond": row.data.get("bond")}
+                      for key, row in app.store.all("neighbor").items() if row.data.get("home") and key in app.catalog.neighbors],
+        "freshness": freshness(app), "goals": goals(app, {})["goals"],
+    }
+
+
+def done_view(app: App) -> list[dict]:
+    rows = sorted(app.day().ctx.done.items(), key=lambda row: row[1].observed_at)
+    return [{"id": key, "title": row.data["title"], "kind": row.data["kind"], "module": row.data["module"],
+             "person": app.catalog.neighbor_brief(row.data["person"]) if row.data.get("person") in app.catalog.neighbors else None}
+            for key, row in rows]
+
+
+def freshness(app: App) -> dict:
+    """Насколько свежи данные, на которых построен план."""
+    stock = app.store.all("stock")
+    newest = max((row.observed_at for row in stock.values() if row.source != "action"), default=None)
+    return {"stock": len(stock), "observed_at": newest, "doubtful": sum(row.confidence < 0.8 for row in stock.values()),
+            "neighbors": len(app.store.all("neighbor")), "collect": len(app.store.all("collect"))}
+
+
+@router.post("/done")
+def done(app: App, body: dict) -> dict:
+    return {"change_id": app.complete(str(body.get("id")), body.get("extra"))}
+
+
+@router.post("/undone")
+def undone(app: App, body: dict) -> dict:
+    """Снимает отметку и возвращает потраченное, если с тех пор запас не пересчитывали."""
+    key = f"{app.clock().game_day.isoformat()}|{body.get('id')}"
+    record = app.store.get("done", key)
+    if record is None:
+        raise UserError("Отметки уже нет.")
+    change = app.store.change_of("done", key)
+    if change:
+        app.store.undo(change)
+    if app.store.get("done", key):
+        with app.store.change("Снята отметка") as edit:
+            edit.delete("done", key)
+    return {}
+
+
+@router.post("/got")
+def got(app: App, body: dict) -> dict:
+    """Галочка в списке покупок на сегодня."""
+    key = f"{app.clock().game_day.isoformat()}|shopping"
+    ticked = [row for row in app.store.data("day", key).get("got", []) if row != body["key"]]
+    if body.get("on"):
+        ticked.append(body["key"])
+    with app.store.change("Список покупок") as change:
+        change.put("day", key, {"got": ticked})
+    return {}
+
+
+@router.post("/undo")
+def undo(app: App, body: dict) -> dict:
+    result = app.store.undo(str(body.get("change_id")))
+    if result["status"] == "missing":
+        raise UserError("Это изменение уже не найти.")
+    if result["kept"] and not result["restored"]:
+        raise UserError("Эти данные уже изменились позже. Отмена их не тронула.")
+    return result
+
+
+@router.get("/facts")
+def fact_book(app: App, query: dict) -> dict:
+    return facts()
+
+
+@router.get("/job")
+def job(app: App, query: dict) -> dict:
+    return app.jobs.state.get(query.get("key", ""), {})
+
+
+@router.get("/goals")
+def goals(app: App, query: dict) -> dict:
+    rows = sorted(app.store.all("goal").items(), key=lambda row: row[1].observed_at)
+    return {"goals": [{"goal": key, **row.data, "item": app.catalog.brief(row.data["id"])} for key, row in rows]}
+
+
+@router.post("/goal")
+def add_goal(app: App, body: dict) -> dict:
+    """Цель игрока: приготовить, вывести, вырастить, поймать или собрать."""
+    kind, item, qty = body.get("type"), body.get("id"), int(body.get("qty") or 1)
+    if kind not in GOAL_TYPES or app.catalog.item(str(item)) is None or not 1 <= qty <= 999:
+        raise UserError("Не получилось добавить цель.")
+    same = next((key for key, row in app.store.all("goal").items() if row.data["type"] == kind and row.data["id"] == item), None)
+    with app.store.change(f"Цель: {app.catalog.name(item)}") as change:
+        change.put("goal", same or uuid.uuid4().hex[:10], {"type": kind, "id": item, "qty": qty})
+    return {"change_id": change.id}
+
+
+@router.post("/goal/remove")
+def remove_goal(app: App, body: dict) -> dict:
+    with app.store.change("Цель убрана") as change:
+        change.delete("goal", str(body.get("goal")))
+    return {"change_id": change.id}

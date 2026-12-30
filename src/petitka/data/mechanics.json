@@ -1,0 +1,4145 @@
+{
+ "checked": "2026-12-30",
+ "game": "релиз 4.12.2026",
+ "facts": [
+  {
+   "id": "time.daily-reset",
+   "module": "time",
+   "title": "Новый игровой день в 06:00",
+   "text": "Игровой день начинается в 06:00 по времени сервера. Европа живёт по UTC+1, Америка по UTC-5, Азия и TW, HK, MO по UTC+8.",
+   "status": "confirmed",
+   "value": {
+    "hour": 6,
+    "utc_offset": {
+     "europe": 1,
+     "america": -5,
+     "asia": 8,
+     "tw_hk_mo": 8
+    }
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: обзор изменений к релизу",
+     "url": "https://www.hoyolab.com/article/47586862",
+     "kind": "official",
+     "date": "2026-11-28"
+    },
+    {
+     "title": "Miracle Parade: суточный сброс",
+     "url": "https://miracleparade.com/guides/daily-reset-time",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "All Things How: ежедневные дела",
+     "url": "https://allthings.how/petit-planet-daily-checklist/",
+     "kind": "guide",
+     "date": "2026-12-23"
+    },
+    {
+     "title": "GameWith: ежедневные дела",
+     "url": "https://gamewith.ai/petitplanet/en/articles/daily-tasks",
+     "kind": "guide",
+     "date": "2026-12-18"
+    }
+   ],
+   "note": "Официально названо 06:00 по серверу для настроек Погодных часов. Для остального сброса это же время дают независимые гайды. Часовые пояса взяты из справки игры."
+  },
+  {
+   "id": "time.weekly-reset",
+   "module": "time",
+   "title": "Общего недельного сброса не нашли",
+   "text": "Источники не описывают общий недельный сброс. Счёт двух ужинов в неделю где-то обновляется, но день и час никто не назвал.",
+   "status": "unknown",
+   "value": null,
+   "sources": [
+    {
+     "title": "Miracle Parade: суточный сброс",
+     "url": "https://miracleparade.com/guides/daily-reset-time",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": "Приложение считает неделю с понедельника, 06:00. Это допущение, а не правило игры."
+  },
+  {
+   "id": "time.market-prices",
+   "module": "time",
+   "title": "Цены Дневного рынка в 12:00 и 20:00",
+   "text": "Дневной рынок меняет цены дважды в день: в 12:00 и 20:00 по времени сервера.",
+   "status": "confirmed",
+   "value": {
+    "hours": [
+     12,
+     20
+    ]
+   },
+   "sources": [
+    {
+     "title": "All Things How: Дневной рынок",
+     "url": "https://allthings.how/petit-planet-greenmarket/",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "GameWith: Дневной рынок",
+     "url": "https://gamewith.ai/petitplanet/en/articles/greenmarket-guide",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, дела на планете",
+     "url": "https://tooltip.gg/petit-planet/tutorials/life-activities/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: суточный сброс",
+     "url": "https://miracleparade.com/guides/daily-reset-time",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "time.market-rotation",
+   "module": "time",
+   "title": "Список культур рынка меняется раз в неделю",
+   "text": "Три покупаемые культуры меняются по воскресеньям в 06:00 по времени сервера. Планеты при этом заново распределяют по рынкам.",
+   "status": "confirmed",
+   "value": {
+    "weekday": "sunday",
+    "hour": 6,
+    "crops": 3
+   },
+   "sources": [
+    {
+     "title": "All Things How: Дневной рынок",
+     "url": "https://allthings.how/petit-planet-greenmarket/",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "Miracle Parade: календарь сезонов и рынка",
+     "url": "https://miracleparade.com/calendar",
+     "kind": "datamined",
+     "date": null
+    }
+   ],
+   "note": "В начале декабря периоды были короче или длиннее. С 13 декабря календарь идёт ровно от воскресенья до воскресенья."
+  },
+  {
+   "id": "time.day-night",
+   "module": "time",
+   "title": "Дневные и ночные существа",
+   "text": "Дневные существа появляются с 06:00 до 18:00, ночные с 18:00 до 06:00.",
+   "status": "confirmed",
+   "value": {
+    "day": [
+     6,
+     18
+    ],
+    "night": [
+     18,
+     6
+    ]
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: суточный сброс",
+     "url": "https://miracleparade.com/guides/daily-reset-time",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "The Petit Planet Wiki: появление существ",
+     "url": "https://petitplanet.wiki/Spawn_Mechanics",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "time.daylight-setting",
+   "module": "time",
+   "title": "Погодные часы меняют только свет",
+   "text": "Рассвет и закат можно сдвинуть в пределах от 05:00 до 23:00. Новое время включится в 06:00 следующего дня. На появление существ и растений это не влияет.",
+   "status": "confirmed",
+   "value": {
+    "from": 5,
+    "to": 23,
+    "affects_spawns": false
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: обзор изменений к релизу",
+     "url": "https://www.hoyolab.com/article/47586862",
+     "kind": "official",
+     "date": "2026-11-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "time.seasons",
+   "module": "time",
+   "title": "Даты времён года",
+   "text": "По календарю Miracle Parade зима идёт с 4 декабря 2026 до 06:00 25 февраля 2027, весна до 31 мая, лето до 1 сентября, осень до 26 ноября 2027.",
+   "status": "reported",
+   "value": {
+    "winter": [
+     "2026-12-04T06:00:00",
+     "2027-02-25T05:59:59"
+    ],
+    "spring": [
+     "2027-02-25T06:00:00",
+     "2027-05-31T05:59:59"
+    ],
+    "summer": [
+     "2027-05-31T06:00:00",
+     "2027-09-01T05:59:59"
+    ],
+    "autumn": [
+     "2027-09-01T06:00:00",
+     "2027-11-26T05:59:59"
+    ]
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: календарь сезонов и рынка",
+     "url": "https://miracleparade.com/calendar",
+     "kind": "datamined",
+     "date": null
+    }
+   ],
+   "note": "Даты после зимы официально не объявлены и могут измениться."
+  },
+  {
+   "id": "time.snow-season",
+   "module": "time",
+   "title": "Снежный сезон",
+   "text": "Снежный сезон начался 11 декабря 2026 в 06:00 по UTC+8 и идёт до 22 февраля 2027. Это событие, а не время года.",
+   "status": "confirmed",
+   "value": {
+    "start": "2026-12-11T06:00:00+08:00",
+    "end": "2027-02-22T05:59:59+08:00"
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: Снежный сезон",
+     "url": "https://www.hoyolab.com/article/47743405",
+     "kind": "official",
+     "date": "2026-12-10"
+    },
+    {
+     "title": "HoYoverse: абонемент Снежного сезона",
+     "url": "https://www.hoyolab.com/article/47743406",
+     "kind": "official",
+     "date": "2026-12-10"
+    },
+    {
+     "title": "GameWith: Снежный сезон",
+     "url": "https://gamewith.ai/petitplanet/en/articles/season-of-snowfall",
+     "kind": "guide",
+     "date": "2026-12-30"
+    },
+    {
+     "title": "Miracle Parade: Снежный сезон",
+     "url": "https://miracleparade.com/guides/season-of-snowfall",
+     "kind": "guide",
+     "date": "2026-12-26"
+    }
+   ],
+   "note": "Час окончания взят из официального срока действия абонемента."
+  },
+  {
+   "id": "time.weather-unlock",
+   "module": "time",
+   "title": "Погода включается на 5 уровне Лука-древа",
+   "text": "До 5 уровня Лука-древа погода на планете не меняется. После этого её выбирает игра.",
+   "status": "confirmed",
+   "value": {
+    "arbor_level": 5
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: обзор изменений к релизу",
+     "url": "https://www.hoyolab.com/article/47586862",
+     "kind": "official",
+     "date": "2026-11-28"
+    },
+    {
+     "title": "The Petit Planet Wiki: погода",
+     "url": "https://petitplanet.wiki/Weather",
+     "kind": "wiki",
+     "date": "2026-12-19"
+    },
+    {
+     "title": "Miracle Parade: погода",
+     "url": "https://miracleparade.com/guides/weather-and-snow",
+     "kind": "guide",
+     "date": "2026-12-26"
+    }
+   ],
+   "note": "В бете нужен был 9 уровень."
+  },
+  {
+   "id": "time.snow-days",
+   "module": "time",
+   "title": "Когда ждать снег",
+   "text": "Наверняка снежные дни: 22-25 декабря, 29 декабря - 1 января и 3-6 февраля. В остальные зимние дни снег выпадает случайно, смотрите прогноз в Погодных часах.",
+   "status": "reported",
+   "value": {
+    "certain": [
+     [
+      "2026-12-22",
+      "2026-12-25"
+     ],
+     [
+      "2026-12-29",
+      "2027-01-01"
+     ],
+     [
+      "2027-02-03",
+      "2027-02-06"
+     ]
+    ]
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: погода",
+     "url": "https://miracleparade.com/guides/weather-and-snow",
+     "kind": "guide",
+     "date": "2026-12-26"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "gifts.daily-limit",
+   "module": "neighbors",
+   "title": "Подарок соседу раз в день",
+   "text": "Каждому соседу можно подарить один подарок за игровой день. Лимит обновляется в 06:00.",
+   "status": "confirmed",
+   "value": 1,
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: подарки соседям",
+     "url": "https://miracleparade.com/guides/neighbor-gift-guide",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "The Petit Planet Wiki: доверие",
+     "url": "https://petitplanet.wiki/Bond",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "gifts.reactions",
+   "module": "neighbors",
+   "title": "Любимое, приятное и нелюбимое",
+   "text": "Любимые и приятные подарки дают больше доверия, чем обычные. Нелюбимый подарок сосед вернёт, предмет останется у вас.",
+   "status": "confirmed",
+   "value": {
+    "loved": "extra",
+    "liked": "extra",
+    "neutral": "base",
+    "disliked": "returned"
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: подарки соседям",
+     "url": "https://miracleparade.com/guides/neighbor-gift-guide",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "gifts.points",
+   "module": "neighbors",
+   "title": "Сколько доверия даёт подарок",
+   "text": "По вики, любимый подарок даёт 2-4 очка, приятный 1-2, обычный 1. Сама игра таких чисел не показывает.",
+   "status": "reported",
+   "value": {
+    "loved": [
+     2,
+     4
+    ],
+    "liked": [
+     1,
+     2
+    ],
+    "neutral": [
+     1,
+     1
+    ]
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: доверие",
+     "url": "https://petitplanet.wiki/Bond",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "Power Up Gaming: соседи",
+     "url": "https://powerupgaming.co.uk/2026/12/04/petit-planet-neighbors-full-list-gifts-bond-level-guide/",
+     "kind": "guide",
+     "date": "2026-12-04"
+    },
+    {
+     "title": "Miracle Parade: подарки соседям",
+     "url": "https://miracleparade.com/guides/neighbor-gift-guide",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Power Up Gaming повторяет числа вики, поэтому независимым подтверждением это не считаем. Miracle Parade пишет, что точных очков в игре нет. Приложение сравнивает подарки только по группам."
+  },
+  {
+   "id": "gifts.disliked-retry",
+   "module": "neighbors",
+   "title": "Можно ли подарить другое после отказа",
+   "text": "Вики пишет, что после отказа можно сразу предложить другой подарок. Другие гайды этого не подтверждают.",
+   "status": "disputed",
+   "value": null,
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: доверие",
+     "url": "https://petitplanet.wiki/Bond",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "Gamer Tag Mythras: соседи",
+     "url": "https://gamertagmythras.com/blog/petit-planet/petit-planet-neighbors-guide",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": "Gamer Tag Mythras нашёл у одного сайта два противоположных ответа. Приложение отмечает подарок сделанным, только если его приняли."
+  },
+  {
+   "id": "gifts.quality",
+   "module": "neighbors",
+   "title": "Влияет ли цена или сорт подарка",
+   "text": "Неизвестно, даёт ли дорогой, редкий или лучший по сорту предмет больше доверия. Источники говорят только о вкусах соседа.",
+   "status": "unknown",
+   "value": null,
+   "sources": [
+    {
+     "title": "Miracle Parade: подарки соседям",
+     "url": "https://miracleparade.com/guides/neighbor-gift-guide",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": "Приложение не советует дорогой подарок вместо дешёвого, если вкус соседа одинаковый."
+  },
+  {
+   "id": "gifts.wrapped",
+   "module": "neighbors",
+   "title": "Подарок в упаковке",
+   "text": "Подарок в праздничной упаковке даёт больше доверия. Насколько больше, не опубликовано.",
+   "status": "confirmed",
+   "value": {
+    "bonus": "unknown"
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: подарки соседям",
+     "url": "https://miracleparade.com/guides/neighbor-gift-guide",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Оба сайта приводят текст справки из игры."
+  },
+  {
+   "id": "gifts.wish",
+   "module": "neighbors",
+   "title": "Сосед просит вещь из лавки Гленна",
+   "text": "Иногда сосед в разговоре говорит, что хочет вещь из лавки Гленна. По вики, такой подарок даёт 4 очка доверия.",
+   "status": "reported",
+   "value": {
+    "points": 4
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: доверие",
+     "url": "https://petitplanet.wiki/Bond",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "bond.daily-chat",
+   "module": "neighbors",
+   "title": "Первый разговор за день",
+   "text": "Доверие даёт только первый за день разговор с соседом. Дальше можно болтать сколько угодно, но уже без очков.",
+   "status": "confirmed",
+   "value": {
+    "counted_per_day": 1
+   },
+   "sources": [
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "The Petit Planet Wiki: доверие",
+     "url": "https://petitplanet.wiki/Bond",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "All Things How: ежедневные дела",
+     "url": "https://allthings.how/petit-planet-daily-checklist/",
+     "kind": "guide",
+     "date": "2026-12-23"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "bond.chat-points",
+   "module": "neighbors",
+   "title": "Сколько даёт разговор",
+   "text": "По вики, первый разговор за день обычно даёт 1-2 очка доверия.",
+   "status": "reported",
+   "value": [
+    1,
+    2
+   ],
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: доверие",
+     "url": "https://petitplanet.wiki/Bond",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "bond.thresholds",
+   "module": "neighbors",
+   "title": "Сколько очков нужно до следующего уровня",
+   "text": "По вики: с 3 на 4 уровень нужно 20 очков, с 4 на 5 и с 5 на 6 по 29, с 6 на 7 39, с 7 на 8 49. До 3 уровня очки не нужны, только встречи и задание.",
+   "status": "reported",
+   "value": {
+    "3": 20,
+    "4": 29,
+    "5": 29,
+    "6": 39,
+    "7": 49
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: доверие",
+     "url": "https://petitplanet.wiki/Bond",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Официально числа не опубликованы. Верьте шкале в Звёздной бухте."
+  },
+  {
+   "id": "bond.memo-gate",
+   "module": "neighbors",
+   "title": "Полная шкала ждёт задания",
+   "text": "Когда шкала доверия заполнена, уровень вырастет только после условия из Звёздной бухты. Обычно это сюжетное задание соседа со значком доверия.",
+   "status": "confirmed",
+   "value": {
+    "gate": true
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: уровни доверия",
+     "url": "https://miracleparade.com/neighbors#bond-levels",
+     "kind": "datamined",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "bond.overflow",
+   "module": "neighbors",
+   "title": "Доверие сверх полной шкалы",
+   "text": "Miracle Parade пишет, что очки, полученные при полной шкале, пропадают. Поэтому сначала выполните задание, потом дарите подарок.",
+   "status": "reported",
+   "value": {
+    "lost": true
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: подарки соседям",
+     "url": "https://miracleparade.com/guides/neighbor-gift-guide",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "bond.unlocks",
+   "module": "neighbors",
+   "title": "Что открывают уровни доверия",
+   "text": "2 уровень: пригласить в гости. 3: предложить переезд. 4: общее фото. 5: советовать наряд. 6: «Домовой». 7: позвать на прогулку. 8: лучшие друзья, наряд, секретный рецепт и Цветок дружбы.",
+   "status": "confirmed",
+   "value": {
+    "1": "обмен контактами",
+    "2": "пригласить в гости",
+    "3": "предложить переезд",
+    "4": "общее фото",
+    "5": "советовать наряд",
+    "6": "Домовой",
+    "7": "позвать на прогулку",
+    "8": "лучшие друзья"
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "The Petit Planet Wiki: доверие",
+     "url": "https://petitplanet.wiki/Bond",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "Miracle Parade: уровни доверия",
+     "url": "https://miracleparade.com/neighbors#bond-levels",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "HoYoverse: путеводитель по соседям",
+     "url": "https://www.hoyolab.com/article/47725262",
+     "kind": "official",
+     "date": "2026-12-08"
+    }
+   ],
+   "note": "На 8 уровне гайды называют разные награды из одного списка, они не противоречат друг другу."
+  },
+  {
+   "id": "bond.level2",
+   "module": "neighbors",
+   "title": "Как получить 2 уровень доверия",
+   "text": "Нового соседа нужно встретить в Звёздном море второй раз. После этого его можно приглашать в гости.",
+   "status": "confirmed",
+   "value": {
+    "meetings": 2
+   },
+   "sources": [
+    {
+     "title": "GameWith: переезд соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-move-in-neighbors",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "The Petit Planet Wiki: соседи",
+     "url": "https://petitplanet.wiki/Neighbors",
+     "kind": "wiki",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Miracle Parade: уровни доверия",
+     "url": "https://miracleparade.com/neighbors#bond-levels",
+     "kind": "datamined",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "neighbors.move-in",
+   "module": "neighbors",
+   "title": "Когда сосед может переехать",
+   "text": "Переезд открывается на 3 уровне доверия. Поговорите с соседом, возьмите у Мобая набор для дома и поставьте его на планете.",
+   "status": "confirmed",
+   "value": {
+    "bond": 3
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: путеводитель по соседям",
+     "url": "https://www.hoyolab.com/article/47725262",
+     "kind": "official",
+     "date": "2026-12-08"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: переезд соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-move-in-neighbors",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "neighbors.capacity",
+   "module": "neighbors",
+   "title": "Сколько соседей поместится",
+   "text": "Места для соседей прибавляются на 17, 24, 28 и 31 уровнях Лука-древа, по одному. Сколько всего мест, источники говорят по-разному: 10 или 11.",
+   "status": "disputed",
+   "value": {
+    "arbor_levels": [
+     17,
+     24,
+     28,
+     31
+    ],
+    "step": 1,
+    "total": [
+     10,
+     11
+    ]
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: соседи",
+     "url": "https://petitplanet.wiki/Neighbors",
+     "kind": "wiki",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "GameWith: переезд соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-move-in-neighbors",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: переезд соседей",
+     "url": "https://miracleparade.com/guides/inviting-neighbors",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "HoYoverse: путеводитель по соседям",
+     "url": "https://www.hoyolab.com/article/47725262",
+     "kind": "official",
+     "date": "2026-12-08"
+    }
+   ],
+   "note": "Уровни совпадают у всех. Вики даёт 7 мест на старте и 11 в конце, игроки на Miracle Parade насчитали 10. Приложение показывает прибавки, а число мест просит посмотреть в игре."
+  },
+  {
+   "id": "neighbors.leave",
+   "module": "neighbors",
+   "title": "Попросить соседа съехать",
+   "text": "Способа выселить соседа никто не нашёл. Выбирайте новосёлов внимательно.",
+   "status": "reported",
+   "value": {
+    "possible": null
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: переезд соседей",
+     "url": "https://miracleparade.com/guides/inviting-neighbors",
+     "kind": "guide",
+     "date": "2026-12-22"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "neighbors.not-counted",
+   "module": "neighbors",
+   "title": "Кто не занимает место",
+   "text": "Мобай, Эльзасани, Гленн, Морз и Трикси приходят по сюжету. Они не занимают места соседей, и доверия с ними нет.",
+   "status": "confirmed",
+   "value": [
+    "Мобай",
+    "Эльзасани",
+    "Гленн",
+    "Морз",
+    "Трикси"
+   ],
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: соседи",
+     "url": "https://petitplanet.wiki/Neighbors",
+     "kind": "wiki",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Miracle Parade: переезд соседей",
+     "url": "https://miracleparade.com/guides/inviting-neighbors",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Power Up Gaming: соседи",
+     "url": "https://powerupgaming.co.uk/2026/12/04/petit-planet-neighbors-full-list-gifts-bond-level-guide/",
+     "kind": "guide",
+     "date": "2026-12-04"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "neighbors.seasonal",
+   "module": "neighbors",
+   "title": "Сезонные соседи",
+   "text": "Мэдоулин, Ребеллу и Хэюя можно встретить только в Снежный сезон. Чтобы пригласить их позже, встретьте каждого дважды и получите 2 уровень доверия до 22 февраля.",
+   "status": "confirmed",
+   "value": {
+    "neighbors": [
+     "Мэдоулин",
+     "Ребелла",
+     "Хэюй"
+    ],
+    "meetings": 2,
+    "bond": 2,
+    "until": "2027-02-22"
+   },
+   "sources": [
+    {
+     "title": "GameWith: Снежный сезон",
+     "url": "https://gamewith.ai/petitplanet/en/articles/season-of-snowfall",
+     "kind": "guide",
+     "date": "2026-12-30"
+    },
+    {
+     "title": "Miracle Parade: Снежный сезон",
+     "url": "https://miracleparade.com/guides/season-of-snowfall",
+     "kind": "guide",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "HoYoverse: Снежный сезон",
+     "url": "https://www.hoyolab.com/article/47743405",
+     "kind": "official",
+     "date": "2026-12-10"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "neighbors.visit-limit",
+   "module": "neighbors",
+   "title": "Сколько раз можно звать в гости",
+   "text": "Приглашения в гости за день ограничены. Сколько осталось, игра показывает в окне приглашения, точное число не опубликовано.",
+   "status": "confirmed",
+   "value": null,
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": "Подтверждено, что лимит есть. Само число неизвестно."
+  },
+  {
+   "id": "neighbors.requests",
+   "module": "neighbors",
+   "title": "Просьбы соседей",
+   "text": "Выполненные просьбы повышают доверие. Какие вещи просит каждый сосед, известно. Сколько просьб бывает в день и какая за них награда, не опубликовано.",
+   "status": "confirmed",
+   "value": {
+    "daily_limit": null
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: просьбы соседей",
+     "url": "https://miracleparade.com/neighbors#requests",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Подтверждена только прибавка доверия."
+  },
+  {
+   "id": "neighbors.hangout",
+   "module": "neighbors",
+   "title": "Прогулка с соседом",
+   "text": "С 7 уровня доверия соседа можно позвать на прогулку по планете. Он повторит за вами сбор: соберите одну вещь сами, дальше он поможет.",
+   "status": "confirmed",
+   "value": {
+    "bond": 7
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Дневной лимит прогулок неизвестен."
+  },
+  {
+   "id": "neighbors.friendship-flower",
+   "module": "neighbors",
+   "title": "Цветок дружбы",
+   "text": "На 8 уровне доверия можно вырастить с соседом Цветок дружбы. Общение его поливает, а если долго не общаться, он откатится на стадию назад.",
+   "status": "confirmed",
+   "value": {
+    "bond": 8
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "neighbors.homi-decor",
+   "module": "neighbors",
+   "title": "«Домовой»: обставить дом соседа",
+   "text": "С 6 уровня доверия Мобай установит «Домового». Выполните пожелания соседа и получите подарки, чем он довольнее, тем они лучше.",
+   "status": "confirmed",
+   "value": {
+    "bond": 6
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "The Petit Planet Wiki: соседи",
+     "url": "https://petitplanet.wiki/Neighbors",
+     "kind": "wiki",
+     "date": "2026-12-22"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "service.yunguo",
+   "module": "neighbors",
+   "title": "Юньго: Полив и огород",
+   "text": "С 5 уровня доверия Юньго поливает ваши грядки рядом с Пугалом. Позже она заводит огород, куда сажает семена сама.",
+   "status": "confirmed",
+   "value": {
+    "bond": 5,
+    "service": "полив грядок"
+   },
+   "sources": [
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "All Things How: ежедневные дела",
+     "url": "https://allthings.how/petit-planet-daily-checklist/",
+     "kind": "guide",
+     "date": "2026-12-23"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Огород на 9 грядок с 8 уровня доверия называет только petitplanetgame.org."
+  },
+  {
+   "id": "service.dorjelang",
+   "module": "neighbors",
+   "title": "Дорджеланг: Коробка со шляпой",
+   "text": "Со 2 уровня доверия раз в день можно купить случайную шляпу. На 4 уровне добавляются крабьи шляпы, на 6 щенячьи.",
+   "status": "confirmed",
+   "value": {
+    "bond": 2,
+    "per_day": 1,
+    "more_at": [
+     4,
+     6
+    ]
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: услуги соседей",
+     "url": "https://miracleparade.com/neighbors#services",
+     "kind": "datamined",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "service.medowlyn",
+   "module": "neighbors",
+   "title": "Мэдоулин: Обмен на игрушку",
+   "text": "Со 2 уровня доверия раз в день можно обменять две выученные карты идей на мягкую игрушку.",
+   "status": "confirmed",
+   "value": {
+    "bond": 2,
+    "per_day": 1,
+    "cards": 2
+   },
+   "sources": [
+    {
+     "title": "GameWith: ежедневные дела",
+     "url": "https://gamewith.ai/petitplanet/en/articles/daily-tasks",
+     "kind": "guide",
+     "date": "2026-12-18"
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "service.tika",
+   "module": "neighbors",
+   "title": "Тика: Прополка",
+   "text": "С 4 уровня доверия Тика убирает с планеты сорняки. Собранное лежит в ящике у её дома.",
+   "status": "confirmed",
+   "value": {
+    "bond": 4,
+    "service": "прополка"
+   },
+   "sources": [
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "service.rebella",
+   "module": "neighbors",
+   "title": "Ребелла: Что внутри камня",
+   "text": "Когда Ребелла живёт у вас и доверие 4 уровня, в рудных жилах попадаются неизвестные камни. Оценивать их можно без лимита, раскалывать до 3 в день.",
+   "status": "confirmed",
+   "value": {
+    "bond": 4,
+    "per_day": 3,
+    "resident": true
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: услуги соседей",
+     "url": "https://miracleparade.com/neighbors#services",
+     "kind": "datamined",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "service.msafiri",
+   "module": "neighbors",
+   "title": "Мсафири: Экспедиция",
+   "text": "С 5 уровня доверия раз в день можно отправить Мсафири в экспедицию. Дайте ему два блюда или продукта, с любимыми он принесёт больше.",
+   "status": "confirmed",
+   "value": {
+    "bond": 5,
+    "per_day": 1,
+    "food": 2
+   },
+   "sources": [
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "service.manna",
+   "module": "neighbors",
+   "title": "Манна: Спарринг по Вин-Чун",
+   "text": "С 6 уровня доверия доступен один поединок в день. За победы на сложном уровне Манна даёт рецепты персиковых булочек.",
+   "status": "confirmed",
+   "value": {
+    "bond": 6,
+    "per_day": 1
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "service.harpeno",
+   "module": "neighbors",
+   "title": "Харпено: Дорожная викторина",
+   "text": "С 6 уровня доверия раз в день можно ответить на один вопрос. Награда есть за любой ответ, за верный ещё и дорожный знак.",
+   "status": "confirmed",
+   "value": {
+    "bond": 6,
+    "per_day": 1
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "service.isaki",
+   "module": "neighbors",
+   "title": "Исаки: Битва жуков",
+   "text": "С 8 уровня доверия раз в день можно выставить жука против Исаки. Побеждает жук лучшего качества, при равном качестве более крупный.",
+   "status": "confirmed",
+   "value": {
+    "bond": 8,
+    "per_day": 1
+   },
+   "sources": [
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "service.heyu",
+   "module": "neighbors",
+   "title": "Хэюй: особая услуга",
+   "text": "Особую услугу Хэюя в проверенных источниках никто не описал.",
+   "status": "unknown",
+   "value": null,
+   "sources": [
+    {
+     "title": "GameWith: доверие соседей",
+     "url": "https://gamewith.ai/petitplanet/en/articles/how-to-raise-bond",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "GameWith перечисляет услуги девяти соседей, Хэюя в списке нет."
+  },
+  {
+   "id": "neighbors.talents",
+   "module": "neighbors",
+   "title": "Таланты спутников",
+   "text": "На сбор в поездке лучше брать мастера: Манна и Ребелла по руде, Мсафири по рыбе, Исаки и Харпено по насекомым, Дорджеланг и Тика для пляжа. Слабое дело спутник не делает совсем.",
+   "status": "reported",
+   "value": {
+    "Манна": {
+     "good": "мастер: руда и дерево; любитель: пляж",
+     "weak": ""
+    },
+    "Мэдоулин": {
+     "good": "мастер: сбор растений; любитель: дерево и насекомые",
+     "weak": ""
+    },
+    "Ребелла": {
+     "good": "мастер: руда; любитель: рыба и пляж",
+     "weak": "сбор растений"
+    },
+    "Исаки": {
+     "good": "мастер: насекомые; любитель: руда и дерево",
+     "weak": "рыба"
+    },
+    "Юньго": {
+     "good": "мастер: сбор растений; любитель: насекомые",
+     "weak": ""
+    },
+    "Дорджеланг": {
+     "good": "мастер: дерево и пляж; любитель: рыба",
+     "weak": "насекомые"
+    },
+    "Мсафири": {
+     "good": "мастер: рыба и дерево; любитель: руда и насекомые",
+     "weak": ""
+    },
+    "Харпено": {
+     "good": "мастер: насекомые; любитель: сбор растений и пляж",
+     "weak": "рыба"
+    },
+    "Тика": {
+     "good": "мастер: сбор растений и пляж; любитель: рыба и насекомые",
+     "weak": ""
+    },
+    "Хэюй": {
+     "good": "мастер: сбор растений; любитель: руда и дерево",
+     "weak": "рыба, пляж, насекомые"
+    }
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: навыки спутников",
+     "url": "https://miracleparade.com/neighbors#planner",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    }
+   ],
+   "note": "У GameWith совпали Юньго, Исаки и Мсафири. Остальных семерых подтверждает только таблица Miracle Parade."
+  },
+  {
+   "id": "neighbors.companions",
+   "module": "neighbors",
+   "title": "Сколько спутников взять",
+   "text": "В Астровояж можно взять до двух соседей. У каждого свои навыки, их видно при выборе.",
+   "status": "confirmed",
+   "value": 2,
+   "sources": [
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    },
+    {
+     "title": "The Petit Planet Wiki: Астровояж",
+     "url": "https://petitplanet.wiki/Starsea_Voyage",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "HoYoverse: путеводитель по Астровояжу",
+     "url": "https://www.hoyolab.com/article/47681819",
+     "kind": "official",
+     "date": "2026-12-05"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "meals.unlock",
+   "module": "neighbors",
+   "title": "Когда открываются совместные ужины",
+   "text": "Поднимите готовку до 5 уровня и поговорите с Мобаем. Приглашать можно только соседей, которые уже живут у вас.",
+   "status": "confirmed",
+   "value": {
+    "chef_level": 5,
+    "resident": true
+   },
+   "sources": [
+    {
+     "title": "GameWith: совместный ужин",
+     "url": "https://gamewith.ai/petitplanet/en/articles/dinner-party-guide",
+     "kind": "guide",
+     "date": "2026-12-09"
+    },
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "meals.setup",
+   "module": "neighbors",
+   "title": "Что нужно для ужина",
+   "text": "Дома нужны обеденный стол, два стула лицом к нему и два блюда на столе. Оба блюда должны подходить к выбранной теме.",
+   "status": "confirmed",
+   "value": {
+    "tables": 1,
+    "chairs": 2,
+    "dishes": 2
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, соседи",
+     "url": "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: совместный ужин",
+     "url": "https://gamewith.ai/petitplanet/en/articles/dinner-party-guide",
+     "kind": "guide",
+     "date": "2026-12-09"
+    },
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Miracle Parade советует одиночные стулья, а не диван или скамью."
+  },
+  {
+   "id": "meals.daily-limit",
+   "module": "neighbors",
+   "title": "Сколько ужинов в день",
+   "text": "GameWith пишет, что за день можно пригласить одного гостя. Miracle Parade пишет, что один раз в день может прийти каждый сосед.",
+   "status": "disputed",
+   "value": {
+    "gamewith": "1 гость в день",
+    "miracleparade": "1 раз в день на соседа"
+   },
+   "sources": [
+    {
+     "title": "GameWith: совместный ужин",
+     "url": "https://gamewith.ai/petitplanet/en/articles/dinner-party-guide",
+     "kind": "guide",
+     "date": "2026-12-09"
+    },
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Приложение не планирует два ужина в один день, так подходит под обе версии."
+  },
+  {
+   "id": "meals.weekly-limit",
+   "module": "neighbors",
+   "title": "Сколько ужинов в неделю",
+   "text": "По Miracle Parade, в неделю можно провести два ужина на всех соседей. С одним и тем же соседом можно оба раза, но в разные дни.",
+   "status": "reported",
+   "value": 2,
+   "sources": [
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "Miracle Parade: суточный сброс",
+     "url": "https://miracleparade.com/guides/daily-reset-time",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": "Второго независимого источника нет."
+  },
+  {
+   "id": "meals.weekly-reset",
+   "module": "neighbors",
+   "title": "Когда обновляется счёт ужинов",
+   "text": "День и час обновления недельного счёта неизвестны.",
+   "status": "unknown",
+   "value": null,
+   "sources": [
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "Miracle Parade: суточный сброс",
+     "url": "https://miracleparade.com/guides/daily-reset-time",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": "Приложение начинает неделю в понедельник в 06:00. Если в игре иначе, верьте игре."
+  },
+  {
+   "id": "meals.themes",
+   "module": "neighbors",
+   "title": "Тема ужина",
+   "text": "Сосед предлагает на выбор темы, их набор меняется. Можно выбрать самой или доверить выбор соседу. Берите тему, на которую есть два блюда.",
+   "status": "confirmed",
+   "value": {
+    "choices": 3
+   },
+   "sources": [
+    {
+     "title": "GameWith: совместный ужин",
+     "url": "https://gamewith.ai/petitplanet/en/articles/dinner-party-guide",
+     "kind": "guide",
+     "date": "2026-12-09"
+    },
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Что вариантов три, пишет только Miracle Parade."
+  },
+  {
+   "id": "meals.rewards",
+   "module": "neighbors",
+   "title": "Четыре результата ужина",
+   "text": "По Miracle Parade, результатов четыре: простой продукт, обычная мебель, подарок из набора соседа, подарок из набора и рецепт.",
+   "status": "reported",
+   "value": {
+    "1": "простой продукт",
+    "2": "обычная мебель",
+    "3": "подарок соседа",
+    "4": "подарок соседа и рецепт"
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "GameWith: совместный ужин",
+     "url": "https://gamewith.ai/petitplanet/en/articles/dinner-party-guide",
+     "kind": "guide",
+     "date": "2026-12-09"
+    }
+   ],
+   "note": "GameWith подтверждает подарок в конце, но не описывает уровни."
+  },
+  {
+   "id": "meals.bond",
+   "module": "neighbors",
+   "title": "Доверие за ужин",
+   "text": "Ужин повышает доверие с этим соседом. Miracle Parade пишет +1, вики пишет 1-2 очка.",
+   "status": "disputed",
+   "value": [
+    1,
+    2
+   ],
+   "sources": [
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "The Petit Planet Wiki: доверие",
+     "url": "https://petitplanet.wiki/Bond",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "GameWith: совместный ужин",
+     "url": "https://gamewith.ai/petitplanet/en/articles/dinner-party-guide",
+     "kind": "guide",
+     "date": "2026-12-09"
+    }
+   ],
+   "note": "Что доверие растёт, согласны все. Приложение не обещает точное число."
+  },
+  {
+   "id": "meals.result-rule",
+   "module": "neighbors",
+   "title": "От чего зависит результат ужина",
+   "text": "Неизвестно, влияет ли на результат качество блюд, вкус соседа или что-то ещё. Надёжно известно только, что блюда должны подходить к теме.",
+   "status": "unknown",
+   "value": null,
+   "sources": [
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Приложение подбирает блюда по теме и не обещает лучший результат."
+  },
+  {
+   "id": "meals.not-gift",
+   "module": "neighbors",
+   "title": "Ужин не тратит подарок",
+   "text": "Подарок и ужин считаются отдельно: у подарка свой дневной лимит, у ужина свой.",
+   "status": "reported",
+   "value": {
+    "separate": true
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: суточный сброс",
+     "url": "https://miracleparade.com/guides/daily-reset-time",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "meals.effects",
+   "module": "neighbors",
+   "title": "Эффекты блюд за ужином",
+   "text": "Блюда, которые вы пробуете на ужине с соседом, не дают своих эффектов.",
+   "status": "reported",
+   "value": {
+    "effects": false
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: прогулки и совместные ужины",
+     "url": "https://miracleparade.com/guides/neighbor-hangouts",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "cooking.chef-levels",
+   "module": "kitchen",
+   "title": "Уровни готовки",
+   "text": "Уровней десять. На 2 и дальше появляются новые рецепты, на 3 свободная готовка, на 4 «Чудесный пир», на 5 фирменные блюда и ужины с соседями, на 8 банкетные.",
+   "status": "confirmed",
+   "value": {
+    "max": 10,
+    "freestyle": 3,
+    "miracle_feast": 4,
+    "signature": 5,
+    "banquet": 8
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: готовка",
+     "url": "https://petitplanet.wiki/Cooking",
+     "kind": "wiki",
+     "date": "2026-12-05"
+    },
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "GameWith: навык готовки",
+     "url": "https://gamewith.ai/petitplanet/en/articles/cooking-skill",
+     "kind": "guide",
+     "date": "2026-12-24"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "cooking.chef-goals",
+   "module": "kitchen",
+   "title": "Что нужно для повышения готовки",
+   "text": "Для 3 уровня откройте 7 блюд, для 4 доведите три блюда до «Практика», для 5 откройте 25, для 6 приготовьте 200. Дальше: 4 блюда уровня «Эксперт», 50 и 65 открытых и 8 «Экспертов».",
+   "status": "reported",
+   "value": {
+    "3": {
+     "discovered": 7
+    },
+    "4": {
+     "familiar": 3
+    },
+    "5": {
+     "discovered": 25
+    },
+    "6": {
+     "cooked": 200
+    },
+    "7": {
+     "proficient": 4
+    },
+    "8": {
+     "discovered": 50
+    },
+    "9": {
+     "discovered": 65
+    },
+    "10": {
+     "proficient": 8
+    }
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "GameWith: навык готовки",
+     "url": "https://gamewith.ai/petitplanet/en/articles/cooking-skill",
+     "kind": "guide",
+     "date": "2026-12-24"
+    }
+   ],
+   "note": "GameWith подтверждает тип условий для 4, 7 и 10 уровней."
+  },
+  {
+   "id": "cooking.level-cap-exp",
+   "module": "kitchen",
+   "title": "Опыт при полной шкале готовки",
+   "text": "Если шкала готовки заполнена, а условие уровня не выполнено, лишний опыт пропадает.",
+   "status": "reported",
+   "value": {
+    "lost": true
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "cooking.cookware",
+   "module": "kitchen",
+   "title": "Посуда",
+   "text": "Готовят в кастрюле, блендере и духовке. По Miracle Parade, первые напитки в блендере открываются на 3 уровне готовки, первые блюда духовки на 4.",
+   "status": "confirmed",
+   "value": {
+    "pot": 1,
+    "blender": 3,
+    "oven": 4
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "The Petit Planet Wiki: готовка",
+     "url": "https://petitplanet.wiki/Cooking",
+     "kind": "wiki",
+     "date": "2026-12-05"
+    }
+   ],
+   "note": "Три вида посуды подтверждены двумя источниками, уровни только Miracle Parade."
+  },
+  {
+   "id": "cooking.proficiency",
+   "module": "kitchen",
+   "title": "Мастерство блюда и цена",
+   "text": "Чем чаще готовите блюдо, тем оно дороже: +10% у «Практика», +15% у «Эксперта», +20% у «Совершенства». Ещё открывается готовка партиями и реже случаются неудачи.",
+   "status": "confirmed",
+   "value": {
+    "familiar": {
+     "from": 10,
+     "price": 10
+    },
+    "proficient": {
+     "from": 50,
+     "price": 15
+    },
+    "perfected": {
+     "from": 100,
+     "price": 20
+    }
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: обзор изменений к релизу",
+     "url": "https://www.hoyolab.com/article/47586862",
+     "kind": "official",
+     "date": "2026-11-28"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, дела на планете",
+     "url": "https://tooltip.gg/petit-planet/tutorials/life-activities/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Рост цены подтверждён официально. Проценты даёт только Miracle Parade."
+  },
+  {
+   "id": "cooking.proficiency-daily",
+   "module": "kitchen",
+   "title": "Дневной предел мастерства",
+   "text": "За день мастерство одного блюда растёт не больше чем за 5 порций.",
+   "status": "reported",
+   "value": 5,
+   "sources": [
+    {
+     "title": "GameWith: ежедневные дела",
+     "url": "https://gamewith.ai/petitplanet/en/articles/daily-tasks",
+     "kind": "guide",
+     "date": "2026-12-18"
+    },
+    {
+     "title": "GameWith: навык готовки",
+     "url": "https://gamewith.ai/petitplanet/en/articles/cooking-skill",
+     "kind": "guide",
+     "date": "2026-12-24"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "cooking.quality",
+   "module": "kitchen",
+   "title": "Блюда на две звезды",
+   "text": "С уровня «Эксперт» блюдо может получиться лучше обычного. Базовый шанс 10%, у «Совершенства» 15%. Насколько такое блюдо дороже, неизвестно.",
+   "status": "reported",
+   "value": {
+    "proficient": 10,
+    "perfected": 15,
+    "price": null
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, дела на планете",
+     "url": "https://tooltip.gg/petit-planet/tutorials/life-activities/",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": "Что удачные блюда бывают, пишет и справка игры. Шансы даёт только Miracle Parade."
+  },
+  {
+   "id": "cooking.failure",
+   "module": "kitchen",
+   "title": "Неудачные блюда",
+   "text": "Пока мастерство не полное, блюдо может не удаться: 8% у новичка, 5% у «Практика», 2% у «Эксперта». У «Совершенства» неудач нет.",
+   "status": "reported",
+   "value": {
+    "beginner": 8,
+    "familiar": 5,
+    "proficient": 2,
+    "perfected": 0
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, дела на планете",
+     "url": "https://tooltip.gg/petit-planet/tutorials/life-activities/",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": "Справка игры подтверждает, что неудач становится меньше. Проценты даёт только Miracle Parade."
+  },
+  {
+   "id": "cooking.miracle-feast",
+   "module": "kitchen",
+   "title": "«Чудесный пир»",
+   "text": "С 4 уровня готовки вместо блюда может получиться «Чудесный пир». По Miracle Parade, он всегда стоит 200 монеток. На 9 уровне шанс растёт.",
+   "status": "confirmed",
+   "value": {
+    "chef_level": 4,
+    "price": 200,
+    "chance": null
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: готовка",
+     "url": "https://petitplanet.wiki/Cooking",
+     "kind": "wiki",
+     "date": "2026-12-05"
+    },
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Уровень подтверждён двумя источниками, цена только Miracle Parade. Сам шанс не опубликован, поэтому приложение его не показывает."
+  },
+  {
+   "id": "cooking.ingredient-price",
+   "module": "kitchen",
+   "title": "Сорт продуктов меняет цену",
+   "text": "Блюдо стоит примерно столько, сколько продукты в нём, плюс прибавка за мастерство. Из дорогой рыбы или наливных овощей оно выйдет дороже.",
+   "status": "reported",
+   "value": {
+    "rule": "sum_ingredients_plus_proficiency"
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Посчитано по продажам игроков, игра формулу не публикует. Поэтому приложение пишет «примерно»."
+  },
+  {
+   "id": "cooking.effects",
+   "module": "kitchen",
+   "title": "Эффекты блюд",
+   "text": "Некоторые блюда помогают в делах. Одно позволяет полить сразу до 12 грядок, другие помогают рыбачить, вскапывать, рубить или ловить насекомых.",
+   "status": "confirmed",
+   "value": {
+    "watering_plots": 12
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: обзор изменений к релизу",
+     "url": "https://www.hoyolab.com/article/47586862",
+     "kind": "official",
+     "date": "2026-11-28"
+    },
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "GameWith: рыбалка",
+     "url": "https://gamewith.ai/petitplanet/en/articles/fishing-guide",
+     "kind": "guide",
+     "date": "2026-12-15"
+    }
+   ],
+   "note": "Официально подтверждён полив на 12 клеток. Названия остальных эффектов смотрите в карточке блюда."
+  },
+  {
+   "id": "cooking.effect-duration",
+   "module": "kitchen",
+   "title": "Сколько действует эффект",
+   "text": "По Miracle Parade, эффекты для рыбалки и ловли держатся 25, 40 или 60 секунд по ступеням, вскапывание 40, 70 или 100. Полив считается по применениям: 4, 8 или 10.",
+   "status": "reported",
+   "value": {
+    "fishing_seconds": [
+     25,
+     40,
+     60
+    ],
+    "catching_seconds": [
+     25,
+     40,
+     60
+    ],
+    "tilling_seconds": [
+     40,
+     70,
+     100
+    ],
+    "watering_uses": [
+     4,
+     8,
+     10
+    ]
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: готовка",
+     "url": "https://miracleparade.com/guides/cooking",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Что полив считается по применениям, подтверждает HoYoverse в обзоре релиза."
+  },
+  {
+   "id": "selling.channels",
+   "module": "kitchen",
+   "title": "Где продавать",
+   "text": "Блюда, лишний улов и материалы покупает Гленн. Урожай из недельного списка берёт Дневной рынок. Заказы «Звездоката» оплачивают отдельно.",
+   "status": "confirmed",
+   "value": [
+    "Гленн",
+    "Дневной рынок",
+    "Звездокат"
+   ],
+   "sources": [
+    {
+     "title": "HoYoverse: первые монетки",
+     "url": "https://www.hoyolab.com/article/47736070",
+     "kind": "official",
+     "date": "2026-12-09"
+    },
+    {
+     "title": "GameWith: Дневной рынок",
+     "url": "https://gamewith.ai/petitplanet/en/articles/greenmarket-guide",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "GameWith: Звездокат",
+     "url": "https://gamewith.ai/petitplanet/en/articles/stardash-guide",
+     "kind": "guide",
+     "date": "2026-12-11"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "selling.stardash",
+   "module": "kitchen",
+   "title": "Заказы «Звездоката»",
+   "text": "На 1 уровне доставки можно взять 2 заказа в день, со 2 уровня больше. Miracle Parade пишет, что становится 3.",
+   "status": "confirmed",
+   "value": {
+    "1": 2,
+    "2": 3
+   },
+   "sources": [
+    {
+     "title": "All Things How: ежедневные дела",
+     "url": "https://allthings.how/petit-planet-daily-checklist/",
+     "kind": "guide",
+     "date": "2026-12-23"
+    },
+    {
+     "title": "Miracle Parade: суточный сброс",
+     "url": "https://miracleparade.com/guides/daily-reset-time",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "GameWith: Звездокат",
+     "url": "https://gamewith.ai/petitplanet/en/articles/stardash-guide",
+     "kind": "guide",
+     "date": "2026-12-11"
+    }
+   ],
+   "note": "Два заказа и рост со 2 уровня подтверждены. Число 3 даёт только Miracle Parade."
+  },
+  {
+   "id": "selling.trading-rack",
+   "module": "kitchen",
+   "title": "Прилавок для гостей",
+   "text": "На прилавке гости могут покупать ваши вещи. По Miracle Parade, один гость может купить 3 раза в день.",
+   "status": "reported",
+   "value": {
+    "visitor_purchases": 3
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: суточный сброс",
+     "url": "https://miracleparade.com/guides/daily-reset-time",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "GameWith: ежедневные дела",
+     "url": "https://gamewith.ai/petitplanet/en/articles/daily-tasks",
+     "kind": "guide",
+     "date": "2026-12-18"
+    }
+   ],
+   "note": "GameWith подтверждает, что лимит есть, но числа не называет."
+  },
+  {
+   "id": "travel.zones",
+   "module": "travel",
+   "title": "Куда можно плыть",
+   "text": "В Астровояже три направления: «Хэся, зона H83», «Снежный сезон: Хэся H84» и «Тафис, зона T31». В каждом по 12 островков.",
+   "status": "confirmed",
+   "value": {
+    "hexia-h83": "Хэся, зона H83",
+    "season-of-snowfall-h84": "Снежный сезон: Хэся H84",
+    "taffeh-t31": "Тафис, зона T31"
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: зоны",
+     "url": "https://petitplanet.wiki/Zone",
+     "kind": "wiki",
+     "date": "2026-11-29"
+    },
+    {
+     "title": "Miracle Parade: таблица островков",
+     "url": "https://miracleparade.com/starsea",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "HoYoverse: Снежный сезон",
+     "url": "https://www.hoyolab.com/article/47743405",
+     "kind": "official",
+     "date": "2026-12-10"
+    },
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "travel.unlock",
+   "module": "travel",
+   "title": "Как открыть Астровояж",
+   "text": "Астровояж открывается заданием Эльзасани о подготовке к путешествию, не раньше второго дня. Для него нужен розовый ящик с инструментами.",
+   "status": "confirmed",
+   "value": {
+    "day": 2
+   },
+   "sources": [
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    },
+    {
+     "title": "All Things How: звёздные якоря",
+     "url": "https://allthings.how/petit-planet-star-anchors/",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "travel.zone-unlock",
+   "module": "travel",
+   "title": "Как открыть второе направление",
+   "text": "Первая поездка идёт в зону своей галактики. В соседнюю можно попасть через звёздные врата во время плавания, потом её можно выбирать на карте.",
+   "status": "confirmed",
+   "value": {
+    "via": "звёздные врата"
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: путеводитель по Астровояжу",
+     "url": "https://www.hoyolab.com/article/47681819",
+     "kind": "official",
+     "date": "2026-12-05"
+    },
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    },
+    {
+     "title": "The Petit Planet Wiki: Астровояж",
+     "url": "https://petitplanet.wiki/Starsea_Voyage",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Вики в другом месте пишет, что обе зоны открыты сразу. В любом случае платить за зону не нужно."
+  },
+  {
+   "id": "travel.snow-zone",
+   "module": "travel",
+   "title": "Зона Снежного сезона",
+   "text": "Зона H84 открылась 11 декабря. По GameWith и вики, она останется и после сезона, но встретить там сезонных соседей уже не получится.",
+   "status": "confirmed",
+   "value": {
+    "opened": "2026-12-11",
+    "stays": true
+   },
+   "sources": [
+    {
+     "title": "GameWith: Снежный сезон",
+     "url": "https://gamewith.ai/petitplanet/en/articles/season-of-snowfall",
+     "kind": "guide",
+     "date": "2026-12-30"
+    },
+    {
+     "title": "The Petit Planet Wiki: зоны",
+     "url": "https://petitplanet.wiki/Zone",
+     "kind": "wiki",
+     "date": "2026-11-29"
+    },
+    {
+     "title": "HoYoverse: Снежный сезон",
+     "url": "https://www.hoyolab.com/article/47743405",
+     "kind": "official",
+     "date": "2026-12-10"
+    }
+   ],
+   "note": "HoYoverse называет островки H84 временными. GameWith и вики независимо пишут, что они останутся. Приложение советует успеть до 22 февраля."
+  },
+  {
+   "id": "travel.anchor-cost",
+   "module": "travel",
+   "title": "Высадка стоит один якорь",
+   "text": "Каждая высадка на островок тратит один звёздный якорь. Само плавание бесплатно, топлива в релизе нет.",
+   "status": "confirmed",
+   "value": {
+    "anchors": 1
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: путеводитель по Астровояжу",
+     "url": "https://www.hoyolab.com/article/47681819",
+     "kind": "official",
+     "date": "2026-12-05"
+    },
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    },
+    {
+     "title": "The Petit Planet Wiki: Астровояж",
+     "url": "https://petitplanet.wiki/Starsea_Voyage",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Батареи Lumia были в бете, их заменили якорями. Советы про топливо устарели."
+  },
+  {
+   "id": "travel.anchor-limits",
+   "module": "travel",
+   "title": "Сколько якорей можно купить и хранить",
+   "text": "В Люмикс-сторе можно взять 3 звёздных якоря в день. Хранить можно не больше 10.",
+   "status": "confirmed",
+   "value": {
+    "per_day": 3,
+    "max": 10
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: путеводитель по Астровояжу",
+     "url": "https://www.hoyolab.com/article/47681819",
+     "kind": "official",
+     "date": "2026-12-05"
+    },
+    {
+     "title": "GameWith: звёздные якоря",
+     "url": "https://gamewith.ai/petitplanet/en/articles/star-anchor-guide",
+     "kind": "guide",
+     "date": "2026-12-15"
+    },
+    {
+     "title": "All Things How: звёздные якоря",
+     "url": "https://allthings.how/petit-planet-star-anchors/",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: звёздные якоря",
+     "url": "https://miracleparade.com/guides/star-anchors",
+     "kind": "guide",
+     "date": "2026-12-26"
+    }
+   ],
+   "note": "Предел 10 подтверждён официально, 3 в день тремя независимыми гайдами."
+  },
+  {
+   "id": "travel.anchor-price",
+   "module": "travel",
+   "title": "Цена якорей",
+   "text": "GameWith и All Things How: первый якорь за день стоит 100 вех, второй и третий по 200. Miracle Parade пишет 300 за каждый.",
+   "status": "disputed",
+   "value": {
+    "majority": [
+     100,
+     200,
+     200
+    ],
+    "other": [
+     300,
+     300,
+     300
+    ]
+   },
+   "sources": [
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    },
+    {
+     "title": "All Things How: звёздные якоря",
+     "url": "https://allthings.how/petit-planet-star-anchors/",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: звёздные якоря",
+     "url": "https://miracleparade.com/guides/star-anchors",
+     "kind": "guide",
+     "date": "2026-12-26"
+    }
+   ],
+   "note": "Приложение считает 500 вех за три якоря, потому что так пишут два независимых гайда. У All Things How есть снимок цены 100 из магазина."
+  },
+  {
+   "id": "travel.choose-islet",
+   "module": "travel",
+   "title": "Как выбрать островок",
+   "text": "Вы сами ведёте лодку к нужному островку. Неизвестные отмечены на карте знаком вопроса, посещённые видны по названию.",
+   "status": "confirmed",
+   "value": {
+    "choice": "player"
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: путеводитель по Астровояжу",
+     "url": "https://www.hoyolab.com/article/47681819",
+     "kind": "official",
+     "date": "2026-12-05"
+    },
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    },
+    {
+     "title": "The Petit Planet Wiki: островки",
+     "url": "https://petitplanet.wiki/Islet",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "travel.late-islets",
+   "module": "travel",
+   "title": "Островки, которые появляются позже",
+   "text": "В каждой зоне четыре островка появляются только после высадки на 8 разных островках.",
+   "status": "reported",
+   "value": {
+    "landings": 8,
+    "per_zone": 4
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: таблица островков",
+     "url": "https://miracleparade.com/starsea",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: звёздные якоря",
+     "url": "https://miracleparade.com/guides/star-anchors",
+     "kind": "guide",
+     "date": "2026-12-26"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "travel.tiers",
+   "module": "travel",
+   "title": "Богатые и редкие островки",
+   "text": "Версия островка случайна. На большинстве обычная выпадает в 55% высадок, богатая в 35%, редкая в 10%. В лучших больше ценных находок и другой цвет цветов.",
+   "status": "reported",
+   "value": {
+    "normal": 55,
+    "abundant": 35,
+    "rare": 10
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: таблица островков",
+     "url": "https://miracleparade.com/starsea",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: островки",
+     "url": "https://miracleparade.com/guides/islet-health-and-puzzles",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "У нескольких островков версия одна. У «Островка лобстеров» есть четвёртая версия с шансом 2%."
+  },
+  {
+   "id": "travel.random",
+   "module": "travel",
+   "title": "Что в поездке случайно",
+   "text": "Соседи встречаются на островках случайно, и версия островка тоже случайна. Сами островки и главные обитатели у каждой зоны постоянные.",
+   "status": "confirmed",
+   "value": {
+    "neighbors": "random",
+    "tier": "random",
+    "islets": "fixed"
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: путеводитель по Астровояжу",
+     "url": "https://www.hoyolab.com/article/47681819",
+     "kind": "official",
+     "date": "2026-12-05"
+    },
+    {
+     "title": "The Petit Planet Wiki: Астровояж",
+     "url": "https://petitplanet.wiki/Starsea_Voyage",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "Miracle Parade: таблица островков",
+     "url": "https://miracleparade.com/starsea",
+     "kind": "datamined",
+     "date": null
+    }
+   ],
+   "note": "Случайность встреч подтверждена официально. Приложение не обещает конкретную находку."
+  },
+  {
+   "id": "travel.weather",
+   "module": "travel",
+   "title": "Погода и время на островках",
+   "text": "У островков своё время суток и погода, они не зависят от вашей планеты. Проверьте их на телефоне перед отплытием.",
+   "status": "reported",
+   "value": {
+    "own_weather": true
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: погода",
+     "url": "https://miracleparade.com/guides/weather-and-snow",
+     "kind": "guide",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "The Petit Planet Wiki: островки",
+     "url": "https://petitplanet.wiki/Islet",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Вики указывает для каждого островка постоянные время и погоду. Меняются ли они со временем, источники не говорят."
+  },
+  {
+   "id": "travel.season-effect",
+   "module": "travel",
+   "title": "Меняет ли время года островки",
+   "text": "Неизвестно, меняются ли обитатели островков вместе с временем года. Таблицы пока собраны только для зимы.",
+   "status": "unknown",
+   "value": null,
+   "sources": [
+    {
+     "title": "Miracle Parade: таблица островков",
+     "url": "https://miracleparade.com/starsea",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "The Petit Planet Wiki: островки",
+     "url": "https://petitplanet.wiki/Islet",
+     "kind": "wiki",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "travel.eco-health",
+   "module": "travel",
+   "title": "Здоровье островка",
+   "text": "Когда вы выкапываете растения, здоровье островка падает. На последней ступени копать нельзя. Верните на место растение с этого островка, и здоровье поднимется.",
+   "status": "confirmed",
+   "value": {
+    "tree": 12,
+    "fruit_seedling": 5,
+    "shrub": 2,
+    "flower": 1
+   },
+   "sources": [
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    },
+    {
+     "title": "Miracle Parade: островки",
+     "url": "https://miracleparade.com/guides/islet-health-and-puzzles",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Веса растений даёт только Miracle Parade. Для предпоследней ступени источники расходятся: GameWith пишет, что копать ещё можно, Miracle Parade пишет, что нельзя."
+  },
+  {
+   "id": "travel.wandering-stars",
+   "module": "travel",
+   "title": "Странствующие звёзды",
+   "text": "В каждой зоне можно собрать 14 странствующих звёзд. По GameWith, каждая при выходе превращается в 30 ростков Луки.",
+   "status": "reported",
+   "value": {
+    "per_zone": 14,
+    "lucasprouts": 30
+   },
+   "sources": [
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    },
+    {
+     "title": "HoYoverse: Снежный сезон",
+     "url": "https://www.hoyolab.com/article/47743405",
+     "kind": "official",
+     "date": "2026-12-10"
+    },
+    {
+     "title": "Miracle Parade: островки",
+     "url": "https://miracleparade.com/guides/islet-health-and-puzzles",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Число 14 для H84 подтверждено официально. Miracle Parade пишет, что звёздами платят за улучшения лодки, а вики пишет, что улучшения убрали ещё в бете."
+  },
+  {
+   "id": "travel.shadows",
+   "module": "travel",
+   "title": "Размер тени рыбы",
+   "text": "Размер тени подсказывает размер рыбы. В таблице четыре размера: маленький, средний, большой и огромный.",
+   "status": "confirmed",
+   "value": [
+    "маленький",
+    "средний",
+    "большой",
+    "огромный"
+   ],
+   "sources": [
+    {
+     "title": "Miracle Parade: как устроена ловля",
+     "url": "https://miracleparade.com/gallery#how-catching-works",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "The Petit Planet Wiki: существа",
+     "url": "https://petitplanet.wiki/Creatures",
+     "kind": "wiki",
+     "date": "2026-12-27"
+    }
+   ],
+   "note": "Связь тени с размером подтверждают оба источника. Четыре ступени и списки рыб даёт Miracle Parade."
+  },
+  {
+   "id": "collections.states",
+   "module": "collections",
+   "title": "Поймано, отдано, лежит в сумке",
+   "text": "Первая поимка открывает запись в Универсопедии. Отдать существо Морзу нужно отдельно. Наличие в сумке не значит, что вид уже отдан.",
+   "status": "confirmed",
+   "value": {
+    "separate": [
+     "caught",
+     "donated",
+     "bag"
+    ]
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: существа",
+     "url": "https://petitplanet.wiki/Creatures",
+     "kind": "wiki",
+     "date": "2026-12-27"
+    },
+    {
+     "title": "GameWith: Биосферикум",
+     "url": "https://gamewith.ai/petitplanet/en/articles/omni-gallery",
+     "kind": "guide",
+     "date": "2026-12-11"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "collections.accepts",
+   "module": "collections",
+   "title": "Что принимает Биосферикум",
+   "text": "Морз принимает рыб, насекомых и прибрежных существ, по одному каждого нового вида. Остальных можно продать или пустить в готовку.",
+   "status": "confirmed",
+   "value": {
+    "kinds": [
+     "рыбы",
+     "насекомые",
+     "прибрежные существа"
+    ],
+    "per_species": 1
+   },
+   "sources": [
+    {
+     "title": "GameWith: Биосферикум",
+     "url": "https://gamewith.ai/petitplanet/en/articles/omni-gallery",
+     "kind": "guide",
+     "date": "2026-12-11"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, природа",
+     "url": "https://tooltip.gg/petit-planet/tutorials/nature-and-gathering/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "The Petit Planet Wiki: Биосферикум",
+     "url": "https://petitplanet.wiki/Omni-Gallery",
+     "kind": "wiki",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "collections.donate-mark",
+   "module": "collections",
+   "title": "Жёлтый треугольник у Гленна",
+   "text": "Жёлтый треугольник в продаже значит, что этот вид ещё не отдан Морзу. Сначала отдайте одного, потом продавайте остальных.",
+   "status": "reported",
+   "value": {
+    "mark": "not_donated"
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "collections.gallery-unlock",
+   "module": "collections",
+   "title": "Как открыть Биосферикум",
+   "text": "Отдайте Морзу 35 разных видов. На следующий день вместо Экодома откроется Биосферикум.",
+   "status": "confirmed",
+   "value": 35,
+   "sources": [
+    {
+     "title": "GameWith: Биосферикум",
+     "url": "https://gamewith.ai/petitplanet/en/articles/omni-gallery",
+     "kind": "guide",
+     "date": "2026-12-11"
+    },
+    {
+     "title": "Miracle Parade: первая неделя",
+     "url": "https://miracleparade.com/guides/first-week-walkthrough",
+     "kind": "guide",
+     "date": "2026-12-22"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "collections.gallery-rewards",
+   "module": "collections",
+   "title": "Награды Биосферикума",
+   "text": "За новые виды, ступени Универсопедии и верные ответы Морзу дают купоны Биосферикума. Их меняют на мебель и одежду в Регалиуме.",
+   "status": "confirmed",
+   "value": {
+    "currency": "Купон Биосферикума"
+   },
+   "sources": [
+    {
+     "title": "GameWith: купоны Биосферикума",
+     "url": "https://gamewith.ai/petitplanet/en/articles/omni-voucher",
+     "kind": "guide",
+     "date": "2026-12-19"
+    },
+    {
+     "title": "The Petit Planet Wiki: Биосферикум",
+     "url": "https://petitplanet.wiki/Omni-Gallery",
+     "kind": "wiki",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Сколько купонов даёт одно существо, источники не называют."
+  },
+  {
+   "id": "collections.size",
+   "module": "collections",
+   "title": "Размер коллекции",
+   "text": "В Аквариуме 221 вид: рыбы и прибрежные существа. В Натуралиуме 96 насекомых. Всего 317.",
+   "status": "confirmed",
+   "value": {
+    "aquarium": 221,
+    "insectarium": 96,
+    "total": 317
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: экспозиции Биосферикума",
+     "url": "https://miracleparade.com/gallery#omni-gallery",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "GameWith: Астровояж",
+     "url": "https://gamewith.ai/petitplanet/en/articles/starsea-voyage-guide",
+     "kind": "guide",
+     "date": "2026-12-21"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "collections.omnidex-ranks",
+   "module": "collections",
+   "title": "Ранги Универсопедии",
+   "text": "Каждая новая запись даёт очки, а очки поднимают ранг. Ступени: 800, 1800, 3000, 4200, 5800, 8000, 11000 и 14000 очков.",
+   "status": "reported",
+   "value": [
+    0,
+    800,
+    1800,
+    3000,
+    4200,
+    5800,
+    8000,
+    11000,
+    14000
+   ],
+   "sources": [
+    {
+     "title": "Miracle Parade: ранги Универсопедии",
+     "url": "https://miracleparade.com/gallery#omnidex-ranks",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "GameWith: Универсопедия",
+     "url": "https://gamewith.ai/petitplanet/en/articles/omnidex-guide",
+     "kind": "guide",
+     "date": "2026-12-05"
+    },
+    {
+     "title": "The Petit Planet Wiki: Универсопедия",
+     "url": "https://petitplanet.wiki/Omnidex",
+     "kind": "wiki",
+     "date": "2026-12-27"
+    }
+   ],
+   "note": "Что ранги растут от записей, согласны все. Числа даёт только Miracle Parade."
+  },
+  {
+   "id": "collections.stars",
+   "module": "collections",
+   "title": "Звёзды существа",
+   "text": "Звёзды зависят от размера внутри вида: одна у мелких, две у средних, три у крупных. Чем больше звёзд, тем выше цена и очки Универсопедии.",
+   "status": "confirmed",
+   "value": {
+    "max": 3
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: существа",
+     "url": "https://petitplanet.wiki/Creatures",
+     "kind": "wiki",
+     "date": "2026-12-27"
+    },
+    {
+     "title": "Miracle Parade: как устроена ловля",
+     "url": "https://miracleparade.com/gallery#how-catching-works",
+     "kind": "datamined",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "collections.star-chance",
+   "module": "collections",
+   "title": "Как часто попадаются три звезды",
+   "text": "По Miracle Parade, одна звезда выпадает в 87% поимок, две в 10%, три в 3%.",
+   "status": "reported",
+   "value": {
+    "1": 87,
+    "2": 10,
+    "3": 3
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: как устроена ловля",
+     "url": "https://miracleparade.com/gallery#how-catching-works",
+     "kind": "datamined",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "collections.star-score",
+   "module": "collections",
+   "title": "Очки за звёзды",
+   "text": "За обычную рыбу Miracle Parade даёт 5, 8 или 10 очков по звёздам, за редкую 10, 16 или 20, за звёздную 30, 48 или 60.",
+   "status": "disputed",
+   "value": {
+    "common": [
+     5,
+     8,
+     10
+    ],
+    "rare": [
+     10,
+     16,
+     20
+    ],
+    "stellar": [
+     30,
+     48,
+     60
+    ]
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: размеры и очки существ",
+     "url": "https://miracleparade.com/gallery#creature-sizes",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "The Petit Planet Wiki: существа",
+     "url": "https://petitplanet.wiki/Creatures",
+     "kind": "wiki",
+     "date": "2026-12-27"
+    }
+   ],
+   "note": "В журнале изменений вики для финальной беты другие числа: 5/13/23, 10/26/46 и 30/78/138. Приложение не считает точный ранг по звёздам."
+  },
+  {
+   "id": "collections.radiant",
+   "module": "collections",
+   "title": "Сияющие существа",
+   "text": "Самый крупный экземпляр вида светится и отмечен MAX. Это не отдельный вид. Как часто он попадается, неизвестно.",
+   "status": "confirmed",
+   "value": {
+    "chance": null
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: существа",
+     "url": "https://petitplanet.wiki/Creatures",
+     "kind": "wiki",
+     "date": "2026-12-27"
+    },
+    {
+     "title": "Miracle Parade: сияющие существа",
+     "url": "https://miracleparade.com/guides/radiant-creatures",
+     "kind": "guide",
+     "date": "2026-12-22"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "flowers.pair",
+   "module": "flowers",
+   "title": "Как скрестить цветы",
+   "text": "Посадите рядом два цветка одного вида и оставьте возле них пустую клетку. Поливайте каждый день. Новый цвет дают только определённые пары.",
+   "status": "confirmed",
+   "value": {
+    "same_species": true,
+    "free_tile": true
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "The Petit Planet Wiki: цветы",
+     "url": "https://petitplanet.wiki/Flower_Breeding",
+     "kind": "wiki",
+     "date": "2026-12-27"
+    },
+    {
+     "title": "All Things How: цветы",
+     "url": "https://allthings.how/petit-planet-flower-breeding/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "GameWith: цветы",
+     "url": "https://gamewith.ai/petitplanet/en/articles/flower-guide",
+     "kind": "guide",
+     "date": "2026-12-26"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "flowers.diagonal",
+   "module": "flowers",
+   "title": "Считается ли диагональ",
+   "text": "Источники спорят, работает ли пара по диагонали. Надёжнее сажать цветы бок о бок.",
+   "status": "disputed",
+   "value": null,
+   "sources": [
+    {
+     "title": "petitplanetgame.org: цветы",
+     "url": "https://petitplanetgame.org/flowers/",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "GamesHorizon: редкие цветы",
+     "url": "https://gameshorizon.com/guides/how-to-breed-rare-flowers-in-petit-planet/",
+     "kind": "guide",
+     "date": "2026-12-07"
+    },
+    {
+     "title": "Miracle Parade: скрещивание цветов",
+     "url": "https://miracleparade.com/guides/flower-breeding-cheat-sheet",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "Gamer Tag Mythras: цветы",
+     "url": "https://gamertagmythras.com/blog/petit-planet/petit-planet-flower-breeding",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": "GamesHorizon и Miracle Parade показывают диагональные схемы. petitplanetgame.org называет диагональ менее надёжной. Приложение ставит пары только бок о бок."
+  },
+  {
+   "id": "flowers.distance",
+   "module": "flowers",
+   "title": "На каком расстоянии растёт новый цветок",
+   "text": "Новый цветок появляется на свободной клетке вплотную к паре. Если все соседние клетки заняты, расти ему негде.",
+   "status": "confirmed",
+   "value": {
+    "tiles": 1
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "All Things How: цветы",
+     "url": "https://allthings.how/petit-planet-flower-breeding/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "GameWith: цветы",
+     "url": "https://gamewith.ai/petitplanet/en/articles/flower-guide",
+     "kind": "guide",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Miracle Parade: таблица скрещивания",
+     "url": "https://miracleparade.com/tools/flower-breeding",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "flowers.timing",
+   "module": "flowers",
+   "title": "Когда проверять клумбу",
+   "text": "Новый цветок может появиться с началом нового дня, в 06:00 по серверу. Это происходит не каждый день, пара может ждать несколько дней.",
+   "status": "confirmed",
+   "value": {
+    "hour": 6
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: цветы",
+     "url": "https://petitplanet.wiki/Flower_Breeding",
+     "kind": "wiki",
+     "date": "2026-12-27"
+    },
+    {
+     "title": "All Things How: цветы",
+     "url": "https://allthings.how/petit-planet-flower-breeding/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "GameWith: цветы",
+     "url": "https://gamewith.ai/petitplanet/en/articles/flower-guide",
+     "kind": "guide",
+     "date": "2026-12-26"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "flowers.watering",
+   "module": "flowers",
+   "title": "Полив цветов",
+   "text": "Для скрещивания поливайте оба цветка каждый день. Гости и соседи тоже могут полить, это повышает шанс нового цвета.",
+   "status": "confirmed",
+   "value": {
+    "daily": true,
+    "visitors_help": true
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "The Petit Planet Wiki: цветы",
+     "url": "https://petitplanet.wiki/Flower_Breeding",
+     "kind": "wiki",
+     "date": "2026-12-27"
+    },
+    {
+     "title": "GameWith: цветы",
+     "url": "https://gamewith.ai/petitplanet/en/articles/flower-guide",
+     "kind": "guide",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "All Things How: цветы",
+     "url": "https://allthings.how/petit-planet-flower-breeding/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    }
+   ],
+   "note": "Насколько растёт шанс, не опубликовано."
+  },
+  {
+   "id": "flowers.wither",
+   "module": "flowers",
+   "title": "Пропадёт ли цветок без полива",
+   "text": "Вики пишет, что цветы растут и без полива. GamesHorizon пишет, что после пропуска они вянут.",
+   "status": "disputed",
+   "value": null,
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: фермерство",
+     "url": "https://petitplanet.wiki/Farming",
+     "kind": "wiki",
+     "date": "2026-11-08"
+    },
+    {
+     "title": "GamesHorizon: редкие цветы",
+     "url": "https://gameshorizon.com/guides/how-to-breed-rare-flowers-in-petit-planet/",
+     "kind": "guide",
+     "date": "2026-12-07"
+    }
+   ],
+   "note": "Приложение напоминает о поливе ради скрещивания и не пугает потерей цветка."
+  },
+  {
+   "id": "flowers.chance",
+   "module": "flowers",
+   "title": "Шанс нового цвета",
+   "text": "Точный шанс нигде не опубликован. Чем больше подходящих пар и свободных клеток, тем больше попыток.",
+   "status": "unknown",
+   "value": null,
+   "sources": [
+    {
+     "title": "Miracle Parade: таблица скрещивания",
+     "url": "https://miracleparade.com/tools/flower-breeding",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "Gamer Tag Mythras: цветы",
+     "url": "https://gamertagmythras.com/blog/petit-planet/petit-planet-flower-breeding",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: цветы",
+     "url": "https://gamewith.ai/petitplanet/en/articles/flower-guide",
+     "kind": "guide",
+     "date": "2026-12-26"
+    }
+   ],
+   "note": "Приложение не показывает проценты для цветов."
+  },
+  {
+   "id": "flowers.copies",
+   "module": "flowers",
+   "title": "Копии родителей",
+   "text": "На свободной клетке часто вырастает цветок того же цвета, что один из родителей. Выкопайте его, чтобы освободить место.",
+   "status": "confirmed",
+   "value": {
+    "possible": true
+   },
+   "sources": [
+    {
+     "title": "All Things How: цветы",
+     "url": "https://allthings.how/petit-planet-flower-breeding/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Miracle Parade: скрещивание цветов",
+     "url": "https://miracleparade.com/guides/flower-breeding-cheat-sheet",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "petitplanetgame.org: цветы",
+     "url": "https://petitplanetgame.org/flowers/",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "flowers.daily-cap",
+   "module": "flowers",
+   "title": "Предел новых цветов за день",
+   "text": "Некоторые игроки говорят о пределе около 10 новых цветов в день на планету. Никто это не подтвердил.",
+   "status": "disputed",
+   "value": 10,
+   "sources": [
+    {
+     "title": "Miracle Parade: таблица скрещивания",
+     "url": "https://miracleparade.com/tools/flower-breeding",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": "Miracle Parade пишет, что сообщения игроков противоречат друг другу. Приложение этот предел не применяет."
+  },
+  {
+   "id": "flowers.obstacles",
+   "module": "flowers",
+   "title": "Дорожки, заборы, склоны и декор",
+   "text": "Неизвестно, мешают ли новому цветку дорожка, забор, склон или декор рядом. Известно только, что клетка должна быть пустой.",
+   "status": "unknown",
+   "value": null,
+   "sources": [
+    {
+     "title": "GameWith: цветы",
+     "url": "https://gamewith.ai/petitplanet/en/articles/flower-guide",
+     "kind": "guide",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Miracle Parade: таблица скрещивания",
+     "url": "https://miracleparade.com/tools/flower-breeding",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": "Приложение считает подходящей только голую землю без предметов."
+  },
+  {
+   "id": "flowers.reversion",
+   "module": "flowers",
+   "title": "Редкий цвет может пропасть",
+   "text": "После нескольких сборов редкий цветок снова становится обычным цветом своего вида. Первый куст нового цвета лучше не срывать.",
+   "status": "confirmed",
+   "value": {
+    "reverts": true
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    },
+    {
+     "title": "All Things How: цветы",
+     "url": "https://allthings.how/petit-planet-flower-breeding/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Gamer Tag Mythras: цветы",
+     "url": "https://gamertagmythras.com/blog/petit-planet/petit-planet-flower-breeding",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "flowers.reversion-count",
+   "module": "flowers",
+   "title": "Сколько раз можно срезать",
+   "text": "Игра не называет число. Игроки насчитали около 7 сборов для цветов второго шага и 5-6 для последних.",
+   "status": "reported",
+   "value": {
+    "second": 7,
+    "final": [
+     5,
+     6
+    ]
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: скрещивание цветов",
+     "url": "https://miracleparade.com/guides/flower-breeding-cheat-sheet",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "Gamer Tag Mythras: цветы",
+     "url": "https://gamertagmythras.com/blog/petit-planet/petit-planet-flower-breeding",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": "Это подсчёты игроков. Приложению стоит предупреждать раньше этих чисел."
+  },
+  {
+   "id": "flowers.seeds",
+   "module": "flowers",
+   "title": "Где взять цвета",
+   "text": "Семена дают только основные цвета. Редкие цвета получают скрещиванием. Растение любого цвета можно выкопать лопатой и пересадить, сорванный цветок посадить нельзя.",
+   "status": "confirmed",
+   "value": {
+    "seed_price": 2,
+    "rare_from_seed": false
+   },
+   "sources": [
+    {
+     "title": "All Things How: цветы",
+     "url": "https://allthings.how/petit-planet-flower-breeding/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "GameWith: цветы",
+     "url": "https://gamewith.ai/petitplanet/en/articles/flower-guide",
+     "kind": "guide",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "GAMES.GG: скрещивание цветов",
+     "url": "https://games.gg/petit-planet/guides/petit-planet-flower-breeding-how-to-breed-every-flower-color/",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "flowers.islet-colors",
+   "module": "flowers",
+   "title": "Цвет зависит от версии островка",
+   "text": "У островных цветов один основной цвет растёт на обычном островке, второй на богатом, третий на редком.",
+   "status": "reported",
+   "value": {
+    "normal": 1,
+    "abundant": 2,
+    "rare": 3
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: островки",
+     "url": "https://miracleparade.com/guides/islet-health-and-puzzles",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Есть исключения, например «Островок кувшинов» и «Островок снежного приюта»."
+  },
+  {
+   "id": "farm.plot-limit",
+   "module": "farm",
+   "title": "Сколько грядок можно держать",
+   "text": "На старте 35 грядок, предел 90. Новые грядки даёт Лука-древо, по 5 на 3, 6, 8, 11, 16, 18, 21, 22, 26, 27 и 29 уровнях. Навык фермерства число грядок не меняет.",
+   "status": "confirmed",
+   "value": {
+    "start": 35,
+    "max": 90,
+    "step": 5,
+    "arbor_levels": [
+     3,
+     6,
+     8,
+     11,
+     16,
+     18,
+     21,
+     22,
+     26,
+     27,
+     29
+    ]
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: обзор изменений к релизу",
+     "url": "https://www.hoyolab.com/article/47586862",
+     "kind": "official",
+     "date": "2026-11-28"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "All Things How: ферма",
+     "url": "https://allthings.how/petit-planet-farming/",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "The Petit Planet Wiki: Лука-древо",
+     "url": "https://petitplanet.wiki/Luca_Arbor",
+     "kind": "wiki",
+     "date": "2026-12-26"
+    }
+   ],
+   "note": "В бете предел был 75."
+  },
+  {
+   "id": "farm.growth",
+   "module": "farm",
+   "title": "Сколько растёт урожай",
+   "text": "Рис, перец, пшеница, чеснок и питахайя созревают за 1 день и дают один сбор. Остальные культуры растут 2 дня и дают 3 сбора.",
+   "status": "confirmed",
+   "value": {
+    "one_day": [
+     "Рис",
+     "Острый перчик",
+     "Пшеница",
+     "Чеснок",
+     "Питахайя"
+    ],
+    "other": {
+     "days": 2,
+     "harvests": 3
+    }
+   },
+   "sources": [
+    {
+     "title": "All Things How: ферма",
+     "url": "https://allthings.how/petit-planet-farming/",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "petitplanetgame.org: культуры",
+     "url": "https://petitplanetgame.org/crops/",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": "Вики пишет про срок от 1 до 3 дней, без списка. Miracle Parade называет однократными только пшеницу, рис и перец."
+  },
+  {
+   "id": "farm.watering",
+   "module": "farm",
+   "title": "Полив каждый день",
+   "text": "Поливайте грядки каждый день, пока урожай растёт. Без полива он вырастет невзрачным и будет стоить вдвое дешевле. Дождь и снег поливают сами.",
+   "status": "confirmed",
+   "value": {
+    "daily": true
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: фермерство",
+     "url": "https://petitplanet.wiki/Farming",
+     "kind": "wiki",
+     "date": "2026-11-08"
+    },
+    {
+     "title": "Miracle Parade: фермерство",
+     "url": "https://miracleparade.com/guides/farming",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "All Things How: Дневной рынок",
+     "url": "https://allthings.how/petit-planet-greenmarket/",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Про дождь и снег пишет Miracle Parade."
+  },
+  {
+   "id": "farm.ripe-stays",
+   "module": "farm",
+   "title": "Спелый урожай ждёт",
+   "text": "Спелый урожай не пропадает, его можно собрать позже.",
+   "status": "reported",
+   "value": {
+    "withers": false
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: сказочный урожай",
+     "url": "https://miracleparade.com/guides/how-to-grow-dreamcrown-crops",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "farm.plump",
+   "module": "farm",
+   "title": "Наливной урожай",
+   "text": "Посадите рядом одинаковые культуры и поливайте каждый день. Возможен с 1 уровня фермерства.",
+   "status": "confirmed",
+   "value": {
+    "skill": 1,
+    "neighbors": "same"
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "The Petit Planet Wiki: фермерство",
+     "url": "https://petitplanet.wiki/Farming",
+     "kind": "wiki",
+     "date": "2026-11-08"
+    },
+    {
+     "title": "GameWith: наливной урожай",
+     "url": "https://gamewith.ai/petitplanet/en/articles/giant-crops-guide",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: фермерство",
+     "url": "https://miracleparade.com/guides/farming",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "farm.strange",
+   "module": "farm",
+   "title": "Удивительный урожай",
+   "text": "Посадите рядом разные культуры, лучше в шахматном порядке, и поливайте каждый день. Возможен с 1 уровня фермерства.",
+   "status": "confirmed",
+   "value": {
+    "skill": 1,
+    "neighbors": "different"
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "The Petit Planet Wiki: фермерство",
+     "url": "https://petitplanet.wiki/Farming",
+     "kind": "wiki",
+     "date": "2026-11-08"
+    },
+    {
+     "title": "GameWith: удивительный урожай",
+     "url": "https://gamewith.ai/petitplanet/en/articles/mutated-crops-guide",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: фермерство",
+     "url": "https://miracleparade.com/guides/farming",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "farm.diagonal",
+   "module": "farm",
+   "title": "Считаются ли соседи по диагонали",
+   "text": "Для наливного и удивительного урожая Miracle Parade считает только четыре стороны. GameWith пишет, что диагональ тоже считается.",
+   "status": "disputed",
+   "value": {
+    "miracleparade": 4,
+    "gamewith": 8
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: фермерство",
+     "url": "https://miracleparade.com/guides/farming",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "GameWith: наливной урожай",
+     "url": "https://gamewith.ai/petitplanet/en/articles/giant-crops-guide",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": "Приложение считает четыре стороны: такая схема подходит под обе версии. Для сказочного урожая диагональ внутри квадрата 2 на 2 годится."
+  },
+  {
+   "id": "farm.odds",
+   "module": "farm",
+   "title": "Шанс наливного и удивительного урожая",
+   "text": "По Miracle Parade, у политой грядки шанс лучшего сорта 4%, с удобрением «Суперкачество» 15%. Если друг польёт дважды, 12%.",
+   "status": "reported",
+   "value": {
+    "watered": 4,
+    "quality_fertilizer": 15,
+    "friend_once": 8,
+    "friend_twice": 12
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: фермерство",
+     "url": "https://miracleparade.com/guides/farming",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Игра процентов не публикует."
+  },
+  {
+   "id": "farm.dreamcrown",
+   "module": "farm",
+   "title": "Сказочный урожай",
+   "text": "Нужен квадрат 2 на 2 одной культуры: спелый наливной, спелый удивительный и два новых ростка. Возможен с 6 уровня фермерства.",
+   "status": "confirmed",
+   "value": {
+    "skill": 6,
+    "square": [
+     2,
+     2
+    ],
+    "plump": 1,
+    "strange": 1,
+    "new": 2
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "The Petit Planet Wiki: фермерство",
+     "url": "https://petitplanet.wiki/Farming",
+     "kind": "wiki",
+     "date": "2026-11-08"
+    },
+    {
+     "title": "All Things How: сказочный урожай",
+     "url": "https://allthings.how/petit-planet-dreamcrown-crops/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Miracle Parade: сказочный урожай",
+     "url": "https://miracleparade.com/guides/how-to-grow-dreamcrown-crops",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "farm.dreamcrown-layout",
+   "module": "farm",
+   "title": "Лучшая схема для сказочного урожая",
+   "text": "Грядка 2 на 3: наливной и удивительный рядом в середине, по два ростка с двух сторон. Так пара работает сразу в двух квадратах.",
+   "status": "confirmed",
+   "value": {
+    "plots": 6,
+    "grid": [
+     "NN",
+     "PS",
+     "NN"
+    ]
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: фермерство",
+     "url": "https://petitplanet.wiki/Farming",
+     "kind": "wiki",
+     "date": "2026-11-08"
+    },
+    {
+     "title": "All Things How: сказочный урожай",
+     "url": "https://allthings.how/petit-planet-dreamcrown-crops/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Miracle Parade: сказочный урожай",
+     "url": "https://miracleparade.com/guides/how-to-grow-dreamcrown-crops",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "farm.dreamcrown-chance",
+   "module": "farm",
+   "title": "Шанс сказочного урожая",
+   "text": "Miracle Parade даёт 4% на росток, а с «Суперкачеством» 8%. petitplanetgame.org пишет примерно 20% в день на квадрат.",
+   "status": "disputed",
+   "value": {
+    "miracleparade": [
+     4,
+     8
+    ],
+    "petitplanetgame": 20
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: сказочный урожай",
+     "url": "https://miracleparade.com/guides/how-to-grow-dreamcrown-crops",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "petitplanetgame.org: планировщик фермы",
+     "url": "https://petitplanetgame.org/farm-planner/",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Приложение не обещает срок. Если нужен ориентир, берёт осторожную оценку Miracle Parade."
+  },
+  {
+   "id": "farm.parents",
+   "module": "farm",
+   "title": "Что станет с родителями",
+   "text": "Если сказочный урожай вырос, он займёт все четыре грядки, а наливной и удивительный исчезнут. Если не вырос, соберите только новые ростки и попробуйте снова.",
+   "status": "confirmed",
+   "value": {
+    "consumed_on_success": true,
+    "kept_on_failure": true
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: фермерство",
+     "url": "https://petitplanet.wiki/Farming",
+     "kind": "wiki",
+     "date": "2026-11-08"
+    },
+    {
+     "title": "All Things How: сказочный урожай",
+     "url": "https://allthings.how/petit-planet-dreamcrown-crops/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Miracle Parade: сказочный урожай",
+     "url": "https://miracleparade.com/guides/how-to-grow-dreamcrown-crops",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "farm.radiant",
+   "module": "farm",
+   "title": "Сияющий урожай",
+   "text": "После последнего задания фермерства, 12 уровня, сказочный урожай иногда вырастает сияющим. По Miracle Parade, шанс не меньше 10% от сказочного.",
+   "status": "confirmed",
+   "value": {
+    "skill": 12,
+    "chance_min": 10
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: обзор изменений к релизу",
+     "url": "https://www.hoyolab.com/article/47586862",
+     "kind": "official",
+     "date": "2026-11-28"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: фермерство",
+     "url": "https://miracleparade.com/guides/farming",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Уровень подтверждён официально, шанс даёт только Miracle Parade."
+  },
+  {
+   "id": "farm.radiant-colors",
+   "module": "farm",
+   "title": "Цвет сияющего урожая",
+   "text": "Растения нужного цвета рядом повышают шанс подходящей раскраски. Сколько их нужно, неизвестно.",
+   "status": "confirmed",
+   "value": {
+    "count": null
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "Miracle Parade: сказочный урожай",
+     "url": "https://miracleparade.com/guides/how-to-grow-dreamcrown-crops",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Miracle Parade считает цветы, деревья, кусты и другие культуры. Трава, горшки и мебель не помогают."
+  },
+  {
+   "id": "farm.fertilizers",
+   "module": "farm",
+   "title": "Три удобрения",
+   "text": "«Крупноплод» повышает шанс собрать больше. «Суперкачество» повышает шанс лучшего сорта. «Суперскорость» ускоряет рост. На грядку действует одно удобрение.",
+   "status": "confirmed",
+   "value": {
+    "Крупноплод": {
+     "skill": 2,
+     "effect": "больше урожая"
+    },
+    "Суперкачество": {
+     "skill": 3,
+     "effect": "лучше сорт"
+    },
+    "Суперскорость": {
+     "skill": 5,
+     "effect": "быстрее рост"
+    }
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: удобрения",
+     "url": "https://gamewith.ai/petitplanet/en/articles/fertilizer-and-composter",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: фермерство",
+     "url": "https://miracleparade.com/guides/farming",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "«Крупноплод» не действует на наливной и сказочный урожай, «Суперскорость» на культуры, которые растут один день."
+  },
+  {
+   "id": "farm.pests",
+   "module": "farm",
+   "title": "Вредители",
+   "text": "Вредители появляются на сухой земле и там, где много одинаковых культур рядом. Они портят сорт. Поливайте грядки, чередуйте культуры, а вредителей ловите сачком.",
+   "status": "confirmed",
+   "value": {
+    "tool": "сачок"
+   },
+   "sources": [
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, ферма и цветы",
+     "url": "https://tooltip.gg/petit-planet/tutorials/farming/",
+     "kind": "guide",
+     "date": null
+    },
+    {
+     "title": "GameWith: вредители",
+     "url": "https://gamewith.ai/petitplanet/en/articles/pests",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Miracle Parade: фермерство",
+     "url": "https://miracleparade.com/guides/farming",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "farm.levels",
+   "module": "farm",
+   "title": "Уровни фермерства",
+   "text": "Уровней двенадцать, они растут от заданий на сбор урожая. Сбор засчитывается, только если задание уже открыто, поэтому редкий урожай лучше придержать.",
+   "status": "confirmed",
+   "value": {
+    "max": 12
+   },
+   "sources": [
+    {
+     "title": "The Petit Planet Wiki: фермерство",
+     "url": "https://petitplanet.wiki/Farming",
+     "kind": "wiki",
+     "date": "2026-11-08"
+    },
+    {
+     "title": "All Things How: ферма",
+     "url": "https://allthings.how/petit-planet-farming/",
+     "kind": "guide",
+     "date": "2026-12-25"
+    },
+    {
+     "title": "Miracle Parade: фермерство",
+     "url": "https://miracleparade.com/guides/farming",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "All Things How: сказочный урожай",
+     "url": "https://allthings.how/petit-planet-dreamcrown-crops/",
+     "kind": "guide",
+     "date": "2026-12-22"
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "farm.prices",
+   "module": "farm",
+   "title": "Цены урожая по сортам",
+   "text": "Невзрачный стоит половину обычного, наливной и удивительный около двух цен, сказочный примерно в 12 раз дороже обычного. Помидор: 12, 24, 50 и 300 монеток.",
+   "status": "confirmed",
+   "value": {
+    "stunted": 0.5,
+    "plump": 2,
+    "strange": 2,
+    "dreamcrown": 12
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: фермерство",
+     "url": "https://miracleparade.com/guides/farming",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "All Things How: Дневной рынок",
+     "url": "https://allthings.how/petit-planet-greenmarket/",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "petitplanetgame.org: культуры",
+     "url": "https://petitplanetgame.org/crops/",
+     "kind": "guide",
+     "date": "2026-12-25"
+    }
+   ],
+   "note": "Совпадают и таблица Miracle Parade, и цены рынка на 25 декабря у All Things How."
+  },
+  {
+   "id": "farm.market-range",
+   "module": "farm",
+   "title": "Как меняется цена на рынке",
+   "text": "Цена на Дневном рынке бывает от половины до двойной обычной. Она падает, если вчера этой культуры собрали много, и растёт, если мало.",
+   "status": "confirmed",
+   "value": {
+    "min": 0.5,
+    "max": 2
+   },
+   "sources": [
+    {
+     "title": "Miracle Parade: цены Дневного рынка",
+     "url": "https://miracleparade.com/greennote#gn-selling",
+     "kind": "datamined",
+     "date": null
+    },
+    {
+     "title": "All Things How: Дневной рынок",
+     "url": "https://allthings.how/petit-planet-greenmarket/",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, дела на планете",
+     "url": "https://tooltip.gg/petit-planet/tutorials/life-activities/",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "farm.market-limit",
+   "module": "farm",
+   "title": "Сколько можно продать на рынке",
+   "text": "All Things How пишет, что каждой культуры можно продать до 50 штук. За какой срок обновляется этот счёт, не сказано.",
+   "status": "reported",
+   "value": 50,
+   "sources": [
+    {
+     "title": "All Things How: Дневной рынок",
+     "url": "https://allthings.how/petit-planet-greenmarket/",
+     "kind": "guide",
+     "date": "2026-12-29"
+    }
+   ],
+   "note": "Приложение напоминает о пределе 50, а остаток просит проверить на экране продажи."
+  },
+  {
+   "id": "farm.fresh-harvest",
+   "module": "farm",
+   "title": "Свежий урожай дороже",
+   "text": "Полную цену рынок даёт только за урожай текущей недели. Собранный раньше стоит дешевле, по GameWith вдвое.",
+   "status": "confirmed",
+   "value": {
+    "old_price": 0.5
+   },
+   "sources": [
+    {
+     "title": "GameWith: Дневной рынок",
+     "url": "https://gamewith.ai/petitplanet/en/articles/greenmarket-guide",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "All Things How: Дневной рынок",
+     "url": "https://allthings.how/petit-planet-greenmarket/",
+     "kind": "guide",
+     "date": "2026-12-29"
+    },
+    {
+     "title": "Miracle Parade: справка из самой игры",
+     "url": "https://miracleparade.com/guides/life-guide",
+     "kind": "guide",
+     "date": "2026-12-28"
+    }
+   ],
+   "note": "Скидка в половину есть только у GameWith."
+  },
+  {
+   "id": "farm.market-friends",
+   "module": "farm",
+   "title": "Рынок у друзей",
+   "text": "На других планетах культуры и цены могут отличаться. Урожай можно отвезти другу и продать там.",
+   "status": "confirmed",
+   "value": {
+    "visit": true
+   },
+   "sources": [
+    {
+     "title": "HoYoverse: первые монетки",
+     "url": "https://www.hoyolab.com/article/47736070",
+     "kind": "official",
+     "date": "2026-12-09"
+    },
+    {
+     "title": "HoYoverse: обзор изменений к релизу",
+     "url": "https://www.hoyolab.com/article/47586862",
+     "kind": "official",
+     "date": "2026-11-28"
+    },
+    {
+     "title": "GameWith: Дневной рынок",
+     "url": "https://gamewith.ai/petitplanet/en/articles/greenmarket-guide",
+     "kind": "guide",
+     "date": "2026-12-22"
+    },
+    {
+     "title": "Tooltip.gg: тексты обучения из игры, дела на планете",
+     "url": "https://tooltip.gg/petit-planet/tutorials/life-activities/",
+     "kind": "guide",
+     "date": null
+    }
+   ],
+   "note": ""
+  },
+  {
+   "id": "import.hoyolab-card",
+   "module": "import",
+   "title": "Карта планеты в HoYoLAB",
+   "text": "Карта планеты в HoYoLAB показывает профиль, соседей и сколько открыто в каждом разделе Универсопедии. Какие именно находки открыты, она не говорит.",
+   "status": "reported",
+   "value": {
+    "profile": true,
+    "neighbors": true,
+    "category_totals": true,
+    "individual_finds": false
+   },
+   "sources": [
+    {
+     "title": "petit-mcp: что откуда берётся",
+     "url": "https://github.com/Wolfsblvt/petit-mcp/blob/main/docs/source-coverage.md",
+     "kind": "community",
+     "date": "2026-12-30"
+    }
+   ],
+   "note": "Официальная страница открывается только после входа, поэтому описание взято у проекта petit-mcp."
+  },
+  {
+   "id": "import.no-api",
+   "module": "import",
+   "title": "Сумка и список находок",
+   "text": "Официального способа выгрузить сумку или список находок в проверенных источниках нет. Их нужно отмечать в приложении самому.",
+   "status": "unknown",
+   "value": null,
+   "sources": [
+    {
+     "title": "petit-mcp: что откуда берётся",
+     "url": "https://github.com/Wolfsblvt/petit-mcp/blob/main/docs/source-coverage.md",
+     "kind": "community",
+     "date": "2026-12-30"
+    }
+   ],
+   "note": "petit-mcp тоже берёт сумку только со слов игрока."
+  }
+ ]
+}

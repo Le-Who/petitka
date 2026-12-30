@@ -186,6 +186,14 @@ class Store:
             self.version += 1
             return {"status": "ok", "restored": restored, "kept": kept, "label": row[0]}
 
+    def change_of(self, kind: str, key: str) -> str | None:
+        """Последнее неотменённое изменение, которое создало текущую запись."""
+        with self._lock:
+            for change_id, steps in self._db.execute("SELECT id, steps FROM changes WHERE undone_at IS NULL ORDER BY rowid DESC"):
+                if any(step["kind"] == kind and step["key"] == key and step["after"] for step in json.loads(steps)):
+                    return change_id
+        return None
+
     def history(self, limit: int = 50) -> list[dict]:
         with self._lock:
             rows = self._db.execute("SELECT id, at, label, source, steps, undone_at FROM changes ORDER BY rowid DESC LIMIT ?",

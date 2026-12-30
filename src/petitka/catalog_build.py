@@ -282,6 +282,9 @@ def dishes(cooking: dict, details: dict[str, dict], items: dict[str, dict]) -> N
                 # Полный список годится, только если сходится с числом, которое называет сам источник.
                 if option.get("classKey") and len(found) == option.get("count") and set(listed) <= set(found):
                     fits += found
+                elif slot.get("grade") and found and len(found) < (option.get("count") or 0):
+                    # Источник посчитал всю группу без учёта сорта. Берём существ нужного сорта и отмечаем неточность.
+                    fits, exact = fits + found, False
                 else:
                     fits += listed
                     exact &= not option.get("partial") and len(listed) == (option.get("count") or len(listed))
