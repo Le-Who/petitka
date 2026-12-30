@@ -23,6 +23,7 @@ class IconCache:
         self.folder, self.cdn = folder, cdn
         self._client: httpx.Client | None = None
         self._lock = threading.Lock()
+        self._busy: dict[str, threading.Lock] = {}
         self._missing: set[str] = set()
 
     def path(self, name: str) -> Path | None:
@@ -45,23 +46,24 @@ class IconCache:
             return None
         if path.is_file():
             return path
+        with self._busy.setdefault(name, threading.Lock()):
+            if not path.is_file():
+                self._download(name, path)
+        return path if path.is_file() else None
+
+    def _download(self, name: str, path: Path) -> None:
         try:
             response = self._http().get(self.cdn + name)
         except httpx.HTTPError:
-            return None
+            return
         if response.status_code == 404:
             self._missing.add(name)
         if response.status_code != 200 or not response.headers.get("content-type", "").startswith("image/"):
-            return None
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
-        draft = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
+        draft = path.with_name(f"{path.name}.tmp")
         draft.write_bytes(response.content)
-        try:
-            draft.replace(path)
-        except PermissionError:
-            # Другое окно только что сохранило эту же картинку и читает её.
-            draft.unlink(missing_ok=True)
-        return path if path.is_file() else None
+        draft.replace(path)
 
     def missing(self, names: Iterable[str]) -> list[str]:
         have = {entry.name for entry in self.folder.iterdir()} if self.folder.is_dir() else set()

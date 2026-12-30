@@ -8,6 +8,7 @@ from dataclasses import asdict
 from functools import cache
 from pathlib import Path
 
+from .. import news
 from ..app import App
 from ..clock import SERVERS
 from ..plan import Card, adjust, pick
@@ -167,6 +168,21 @@ def resident(app: App, body: dict) -> dict:
     with app.store.change(f"{person['ru']}: {'живёт здесь' if body.get('home') else 'не живёт здесь'}") as change:
         change.merge("neighbor", person["id"], home=bool(body.get("home")))
     return {"change_id": change.id}
+
+
+@router.get("/news")
+def game_now(app: App, query: dict) -> dict:
+    planners = app.day().sections.values()
+    ripening = [timer for section in planners for timer in section.data.get("timers", ())]
+    return {"timers": sorted(news.timers(app.clock()) + ripening, key=lambda timer: timer["at"])[:5],
+            "codes": news.codes(app), "events": news.events(app), "updated": app.catalog.version}
+
+
+@router.post("/code")
+def use_code(app: App, body: dict) -> dict:
+    with app.store.change("Промокод") as change:
+        change.put("code", str(body["code"]), {"used": bool(body.get("used"))})
+    return {}
 
 
 @router.get("/facts")

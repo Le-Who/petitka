@@ -150,20 +150,32 @@ class Day:
 def pick(cards: Iterable[Card], minutes: float | None) -> tuple[list[Card], list[Card]]:
     """Делит карточки на «сейчас» и «потом» под выбранное время.
 
-    Сначала то, что сгорит сегодня, затем самое полезное на минуту. Без лимита показывается всё по пользе.
+    Сначала самое полезное на минуту, причём то, что сгорит сегодня, ценится выше. Разговор и подарок одному
+    соседу идут вместе: второй раз к нему не нужно возвращаться. Без лимита показывается всё по пользе.
     """
     ready = [card for card in cards if not card.done and not card.blocked]
     if minutes is None:
-        return sorted(ready, key=lambda c: (-c.daily, -c.value)), []
-    order = sorted(ready, key=lambda c: -(c.value * (1.6 if c.daily else 1)) / max(1.0, c.minutes))
+        return sorted(ready, key=_by_value), []
+    visits: dict[str, list[Card]] = {}
+    for card in ready:
+        visits.setdefault(f"visit:{card.person}" if card.person and card.kind in ("talk", "gift") else card.id, []).append(card)
+
+    def worth(group: list[Card]) -> float:
+        return sum(card.value * (1.6 if card.daily else 1) for card in group) / max(1.0, sum(card.minutes for card in group))
+
     now, later, left = [], [], minutes
-    for card in order:
-        if card.minutes <= left:
-            now.append(card)
-            left -= card.minutes
+    for group in sorted(visits.values(), key=worth, reverse=True):
+        spent = sum(card.minutes for card in group)
+        if spent <= left:
+            now += group
+            left -= spent
         else:
-            later.append(card)
-    return sorted(now, key=lambda c: (-c.daily, -c.value)), later
+            later += group
+    return sorted(now, key=_by_value), sorted(later, key=_by_value)
+
+
+def _by_value(card: Card) -> tuple:
+    return -card.daily, -card.value
 
 
 def adjust(app: App, change: Any, spend: dict[str, int], gain: dict[str, int]) -> None:

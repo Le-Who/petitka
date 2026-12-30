@@ -1,6 +1,6 @@
 // Оболочка: меню, страницы, всплывающие панели и сообщения.
 import { html, render, useState, useEffect, useRef, Icon, Button, Loading, Fail, cls, useApi, useRoute, bindOverlay, connect,
-  isCompact, act, Search, Item, Empty, get, listen, toast } from './kit.js'
+  isCompact, act, Search, Item, Empty, get, listen, toast, openPicker, openItem } from './kit.js'
 import { ItemCard } from './item.js'
 
 const PAGES = [
@@ -28,10 +28,14 @@ function Screen({ name, args }) {
   return PageView ? html`<${PageView} args=${args} key=${name} />` : html`<div class="page"><${Loading} /></div>`
 }
 
+/** Поиск по всему справочнику: Ctrl+K. */
+const findAnything = () => openPicker({ title: 'Поиск по игре', keep: true, onPick: item => openItem(item.id) })
+
 function Nav({ current, badges }) {
   const link = ([key, text, icon]) => html`<a href=${'#/' + key} key=${key} title=${text} aria-current=${current === key ? 'page' : null}>
     <${Icon} name=${icon} size="22px" /><span>${text}</span>${badges[key] > 0 && html`<span class="count">${badges[key]}</span>`}</a>`
   return html`<nav class="nav" aria-label="Разделы"><div class="nav-brand"><img src="/img/app.svg" alt="" /><span>Петитка</span></div>
+    <button type="button" class="nav-find" title="Найти предмет (Ctrl+K)" onClick=${findAnything}><${Icon} name="magnifying-glass" /><span>Найти в игре</span></button>
     ${PAGES.map(link)}<div class="nav-foot">${FOOT.map(link)}</div></nav>`
 }
 
@@ -64,7 +68,10 @@ function Overlay() {
       }
       setSheets(list => [...list, { id, kind, ...options }])
     })
-    const keys = event => event.key === 'Escape' && close()
+    const keys = event => {
+      if (event.key === 'Escape') close()
+      if (event.ctrlKey && event.code === 'KeyK' && !isCompact) { event.preventDefault(); findAnything() }
+    }
     addEventListener('keydown', keys)
     addEventListener('hashchange', () => setSheets([]))
     return () => removeEventListener('keydown', keys)

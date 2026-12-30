@@ -11,6 +11,7 @@
 | `src/petitka/catalog.py` | Справочник игры, поиск по-русски и по-английски |
 | `src/petitka/plan.py` | `Card`, `Section`, `Context`, `Day`: единый план и список покупок |
 | `src/petitka/stock.py` | `Stock`: общий счёт запасов. Один экземпляр нельзя пообещать дважды |
+| `src/petitka/news.py` | Таймеры, промокоды, события |
 | `src/petitka/clock.py` | Время сервера, сброс суток в 06:00, сезон, обновление рынка |
 | `src/petitka/web.py` | Сервер на 127.0.0.1, `Router`, `UserError`, `Download`, события |
 | `src/petitka/modules/*.py` | Разделы. Каждый даёт маршруты и свою часть плана |
@@ -67,6 +68,7 @@ def demo(app: App, change: Change) -> None: ...           # данные мод�
 | `done` | `2026-12-30\|gift:neighbor.11` | отметка игровых суток. Запись делает `App.complete()` |
 | `day` | `2026-12-30\|<имя>` | прочее на текущие сутки |
 | `draft` | свой id | черновик импорта |
+| `code` | промокод | `{"used": true}` |
 | `settings` | `app` | настройки, список в `app.py` |
 
 ## Интерфейс

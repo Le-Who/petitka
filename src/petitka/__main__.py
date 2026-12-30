@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     start_log(folder)
     windowed = not (args.browser or args.no_window) and sys.platform == "win32"
     if windowed:
-        from .desktop.instance import single_instance
+        from .desktop.instance import on_second_launch, single_instance
         if not single_instance():
             return 0
 
@@ -55,12 +55,14 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 app.desktop = Desktop(app, server.url)
                 app.capture = Capture(app.receive_capture, app.settings, lambda fields: app.save_settings(**fields),
-                                      lambda text: app.events.publish("notice", text=text, bad=True))
+                                      lambda text: app.desktop.notify("Снимок не получился", text))
                 app.capture.start()
                 app.desktop.run()
                 return 0
             except DesktopUnavailable as error:
-                app.desktop = None
+                app.capture.stop()
+                app.desktop = app.capture = None
+                on_second_launch(lambda: webbrowser.open(server.url))
                 logging.getLogger("petitka").warning("window unavailable, using the browser: %s", error)
                 args.browser = True
         if args.browser:
