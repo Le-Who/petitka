@@ -1,18 +1,21 @@
 """Огород глазами игрока: рост по дням, сбор, схемы под каждый сорт и план дня."""
 
 from datetime import UTC, datetime, timedelta
+from itertools import permutations, product
 
 import pytest
 
 from petitka.app import App
 from petitka.catalog import Catalog
-from petitka.layouts import Farmer, Grid, Planner, Request, Rules, crown_pairs
+from petitka.layouts import GOALS, MODES, Farmer, Planner, Request, Rules
 from petitka.modules import farm
+from petitka.plan import Section
 from petitka.web import UserError
 
 START = datetime(2026, 12, 30, 12, tzinfo=UTC)
 TOMATO, WHEAT = "crop.30220", "forage.30215"
 TOMATO_SEEDS, WHEAT_SEEDS = "item.30213", "item.30212"
+YIELD, QUALITY, SPEED = "item.20080", "item.20081", "item.20082"
 
 
 class Clock:
@@ -71,6 +74,34 @@ def layout(rules, goal, rows=4, cols=6, level=12, **more):
 
 def roles(step, *names):
     return [index for index, spot in enumerate(step["cells"]) if spot and spot["role"] in names]
+
+
+def parents(plump, strange, crop="tomato"):
+    """Спелые родители на своих клетках, в виде для генератора."""
+    grades = dict.fromkeys(plump, "plump") | dict.fromkeys(strange, "strange")
+    return {cell: {"crop": crop, "ripe": True, "grade": grade} for cell, grade in grades.items()}
+
+
+def grow_parent(app, key, cell, grade, crop="tomato"):
+    paint(app, key, "plant", [cell], crop=crop, age="ripe")
+    paint(app, key, "keep", [cell], grade=grade)
+
+
+def ripen(app, clock, key, days=2):
+    for _ in range(days):
+        farm.water_all(app, {"bed": key})
+        clock.sleep()
+
+
+def save(app, step=0, **query):
+    return farm.save_scheme(app, {"query": query, "step": step})["bed"]
+
+
+def update_catalog(app, crops):
+    """Справочник обновился, и список культур в нём другой."""
+    data = app.catalog.data
+    meta = data["meta"] | {"built_at": data["meta"]["built_at"] + "+"}
+    app.catalog = Catalog(data | {"meta": meta, "farm": crops}, "updated")
 
 
 # Грядки ----------------------------------------------------------------------------------------------
@@ -180,15 +211,56 @@ def test_bed_cannot_shrink_over_plants_and_respects_plot_limit(app):
         farm.save_bed(app, {"bed": key, "rows": 5, "cols": 5})
 
 
+def test_fertilizer_leaves_the_bag_and_returns_after_a_correction(app):
+    key = bed(app)
+    stock(app, item_20081=5)
+    paint(app, key, "plant", [0, 1], crop="tomato")
+    paint(app, key, "feed", [0, 1], item=QUALITY)
+    assert have(app, QUALITY) == 3
+    paint(app, key, "feed", [0], item=YIELD)
+    assert have(app, QUALITY) == 4 and have(app, YIELD) is None  # сколько было «Крупноплода», неизвестно
+
+
+def test_speed_on_the_second_day_does_not_ripen_at_once(app, clock):
+    key = bed(app)
+    paint(app, key, "plant", [0], crop="tomato")
+    clock.sleep()
+    paint(app, key, "feed", [0], item=SPEED)
+    assert not view(app)["cells"][0]["ripe"] and view(app)["cells"][0]["left"] == 1
+
+
+def test_crop_lost_by_an_update_comes_back_with_its_progress(app, clock):
+    key, crops = bed(app, 1, 3), app.catalog.data["farm"]
+    paint(app, key, "plant", [0, 1], crop="corn")
+    clock.sleep()
+    before = view(app)["cells"]
+    update_catalog(app, [crop for crop in crops if crop["key"] != "corn"])
+    paint(app, key, "plant", [2], crop="wheat")
+    with pytest.raises(UserError, match="растения"):
+        farm.save_bed(app, {"bed": key, "rows": 1, "cols": 1})
+    assert view(app)["plants"] == 1 and app.day().broken == []
+    update_catalog(app, crops)
+    assert view(app)["cells"][:2] == before[:2] and view(app)["plants"] == 3
+
+
+def test_new_crop_works_before_its_tables_arrive(app):
+    crops = app.catalog.data["farm"]
+    update_catalog(app, [crop | {"key": "yam", "ru": "Ямс", "en": "Yam"} if crop["key"] == "tomato" else crop for crop in crops])
+    key = bed(app)
+    paint(app, key, "plant", [0], crop="yam")
+    assert view(app)["cells"][0]["odds"]["regular"] == 92 and app.day().broken == []
+    assert farm.layout(app, {"goal": "radiant", "crop": "yam"})["steps"]
+
+
 def test_fertilizer_waters_and_speed_shortens_growth(app):
     key = bed(app)
     paint(app, key, "plant", [0], crop="tomato")
     paint(app, key, "plant", [1], crop="wheat")
-    paint(app, key, "feed", [0], item="item.20082")
+    paint(app, key, "feed", [0], item=SPEED)
     cell = view(app)["cells"][0]
     assert cell["wet"] and cell["need"] == 1
     with pytest.raises(UserError, match="один день"):
-        paint(app, key, "feed", [1], item="item.20082")
+        paint(app, key, "feed", [1], item=SPEED)
 
 
 # Схемы --------------------------------------------------------------------------------------------------
@@ -223,17 +295,47 @@ def test_dreamcrown_grows_parents_first_then_two_by_three(rules):
     assert bed["chance"][0]["any"] == ["15", "28"]
 
 
+def test_chess_admits_equal_neighbours_that_already_grow(rules):
+    tomato = {"crop": "tomato", "ripe": False, "grade": None}
+    step = layout(rules, "strange", 3, 4, crop="tomato", standing=dict.fromkeys((0, 1, 2, 3), tomato))["steps"][0]
+    assert any("уже растёт такая же культура" in text for text in step["why"])
+    assert not any("нет одинаковых" in text for text in step["why"])
+
+
 def test_standing_pair_stays_where_it_is(rules):
-    standing = {5: {"crop": "wheat", "ripe": True, "grade": "plump"}, 6: {"crop": "wheat", "ripe": True, "grade": "strange"}}
-    steps = layout(rules, "dreamcrown", 3, 4, standing=standing)["steps"]
+    steps = layout(rules, "dreamcrown", 3, 4, standing=parents([5], [6], "wheat"))["steps"]
     assert len(steps) == 1 and (roles(steps[0], "plump"), roles(steps[0], "strange")) == ([5], [6])
     assert roles(steps[0], "new") == [1, 2, 9, 10]
 
 
-def test_two_pairs_share_a_cross_when_space_is_tight():
-    grid = Grid(4, 4)
-    (cross,) = crown_pairs(grid, grid.full, set(), set(), 0, 2)
-    assert len(cross.new) == 8 and len(cross.plump) == len(cross.strange) == 2
+def promising(step):
+    """Ростки, у которых в одном квадрате 2 на 2 стоят наливной, удивительный и второй росток."""
+    cells, cols, found = step["cells"], step["cols"], set()
+    for corner in (top * cols + left for top in range(step["rows"] - 1) for left in range(cols - 1)):
+        square = [corner, corner + 1, corner + cols, corner + cols + 1]
+        if sorted(cells[spot]["role"] if cells[spot] else "" for spot in square) == ["new", "new", "plump", "strange"]:
+            found |= {spot for spot in square if cells[spot]["role"] == "new"}
+    return len(found)
+
+
+@pytest.mark.parametrize(
+    ("rows", "cols", "plump", "strange", "best"),
+    [(2, 2, 1, 1, 2), (2, 3, 1, 1, 4), (3, 3, 2, 1, 6), (3, 3, 1, 2, 6), (3, 4, 2, 2, 8), (4, 4, 2, 2, 8)],
+)
+def test_ready_parents_give_the_most_chances_wherever_they_grew(rules, rows, cols, plump, strange, best):
+    """best найден полным перебором. Родителей можно пересадить, поэтому место, где они выросли, ничего не решает."""
+    places = list(permutations(range(rows * cols), plump + strange))
+    for spots in places[:: len(places) // 25 + 1]:
+        standing = parents(spots[:plump], spots[plump:])
+        (step,) = layout(rules, "dreamcrown", rows, cols, standing=standing)["steps"]
+        assert promising(step) == len(roles(step, "new")) == step["chance"][0]["plants"] == best, spots
+
+
+def test_parents_in_the_corners_are_told_to_move(rules):
+    (step,) = layout(rules, "dreamcrown", 2, 3, standing=parents([0], [5]))["steps"]
+    assert "пересадите" in step["why"][0]
+    (step,) = layout(rules, "dreamcrown", 2, 3, standing=parents([1], [4]))["steps"]
+    assert "пересадите" not in step["why"][0]
 
 
 def test_low_level_says_what_opens_and_offers_something_now(rules):
@@ -243,9 +345,11 @@ def test_low_level_says_what_opens_and_offers_something_now(rules):
 
 
 def test_ready_pair_below_level_six_waits_while_the_rest_grows(rules):
-    standing = {5: {"crop": "wheat", "ripe": True, "grade": "plump"}, 6: {"crop": "wheat", "ripe": True, "grade": "strange"}}
-    now, later = layout(rules, "dreamcrown", 3, 4, level=5, standing=standing)["steps"]
+    pair, carrot = parents([5], [6], "wheat"), {"crop": "carrot", "ripe": False, "grade": None}
+    now, later = layout(rules, "dreamcrown", 3, 4, level=5, standing=pair)["steps"]
     assert now["plants"] == 10 and now["locked"] is None and later["locked"]
+    now, later = layout(rules, "dreamcrown", 3, 4, level=5, standing=pair | dict.fromkeys(range(4), carrot))["steps"]
+    assert now["plants"] == 6 and roles(now, "stay") == [0, 1, 2, 3, 5, 6]  # ради обычного урожая морковь не выкапываем
 
 
 def test_radiant_surrounds_the_bed_with_matching_colour(rules):
@@ -253,6 +357,59 @@ def test_radiant_surrounds_the_bed_with_matching_colour(rules):
     painted = roles(step, "color")
     assert painted and {step["cells"][spot]["crop"] for spot in painted} == {"eggplant"}  # пурпурный сорт любит фиолетовое
     assert any("18%" in text for text in step["why"])
+
+
+def test_colour_ring_is_drawn_only_where_it_helps(rules):
+    """Зелёные соседи усиливают сразу три раскраски пшеницы, поэтому доля нужной от них не растёт."""
+    step = layout(rules, "radiant", 5, 6, crop="wheat", variant="forage.121057")["steps"][-1]
+    assert not roles(step, "color") and any("цветные соседи не нужны" in text for text in step["why"])
+
+
+def test_ring_uses_a_crop_of_one_colour_and_keeps_the_dates_of_the_main_one(rules):
+    step = layout(rules, "radiant", 5, 6, crop="carrot", variant="crop.none")["steps"][-1]
+    ring = {step["cells"][spot]["crop"] for spot in roles(step, "color")}
+    assert ring and "melon" not in ring  # дыня и зелёная, и жёлтая
+    step = layout(rules, "radiant", 5, 6, crop="wheat", variant="forage.121058")["steps"][-1]
+    assert {step["cells"][spot]["crop"] for spot in roles(step, "color")} == {"tomato"}
+    assert (step["days"], step["waterings"], step["harvests"]) == (1, 1, 1)  # помидор вокруг растёт дольше
+
+
+def test_lone_plant_is_not_promised_a_rare_crop(rules):
+    for goal in ("plump", "strange"):
+        step = layout(rules, goal, crop="tomato", seeds=1)["steps"][0]
+        assert step["chance"] == [] and "без соседей" in step["why"][0]
+
+
+def test_pair_counts_only_plants_that_have_a_chance(rules):
+    step = layout(rules, "dreamcrown", 4, 6, crop="tomato")["steps"][0]
+    crops = {divmod(index, 6): spot["crop"] for index, spot in enumerate(step["cells"]) if spot}
+    beside = [
+        {crops.get(place) for place in ((row - 1, col), (row + 1, col), (row, col - 1), (row, col + 1))} - {None}
+        for (row, col), crop in crops.items()
+        if crop == "tomato"
+    ]
+    same, other = sum("tomato" in near for near in beside), sum(bool(near - {"tomato"}) for near in beside)
+    assert [(row["grade"], row["plants"]) for row in step["chance"]] == [("plump", same), ("strange", other)]
+
+
+@pytest.mark.parametrize("level", range(13))
+def test_every_level_gets_a_step_for_today_with_seeds_in_reach(rules, level):
+    for goal, mode in product(GOALS, MODES):
+        plan = layout(rules, goal, level=level, mode=mode)
+        step = plan["steps"][0]
+        assert step["plants"] and not step["locked"] and not step["later"]
+        assert all(rules.seed_level.get(row["item"]["id"], 1) <= max(1, level) for row in step["seeds"])
+        assert "даёт 1 сбор" not in plan["crop_why"]
+
+
+def test_recipes_get_seeds_for_the_sum_of_needs_and_hear_what_did_not_fit(rules):
+    needs = [("corn", 4, "Для супа."), ("corn", 5, "Для рагу."), ("tomato", 30, "Для пиццы.")]
+    wanted = [{"crop": crop, "grade": "regular", "qty": qty, "why": why} for crop, qty, why in needs]
+    farmer = Farmer(rules, level=12, wanted=wanted)
+    step = layout(rules, "regular", farmer=farmer, mode="recipes")["steps"][0]
+    assert {row["crop"]: row["qty"] for row in step["seeds"]} == {"corn": 3, "tomato": 10}  # каждая посадка даёт 3 сбора
+    step = layout(rules, "regular", 2, 5, farmer=farmer, mode="recipes")["steps"][0]
+    assert step["plants"] == 10 and any("не хватило: помидор" in text for text in step["why"])
 
 
 def test_modes_choose_different_crops_and_effort(rules):
@@ -282,7 +439,7 @@ def test_odds_come_from_the_tables(rules):
 
 
 def saved_scheme(app, **query):
-    return farm.save_scheme(app, {"query": {"goal": "plump", "crop": "wheat", "rows": 3, "cols": 3, **query}, "step": 0})["bed"]
+    return save(app, **{"goal": "plump", "crop": "wheat", "rows": 3, "cols": 3, **query})
 
 
 def card(app, kind):
@@ -299,6 +456,118 @@ def test_scheme_buys_seeds_then_plants_in_one_tap(app):
     farm.sow(app, {"bed": key})
     assert view(app)["plants"] == 9 and have(app, WHEAT_SEEDS) == 0
     assert card(app, "plant") is None and card(app, "water").title == "Полить: Грядка 1, 9 растений"
+
+
+def test_unknown_seeds_are_a_question_not_an_expense(app):
+    saved_scheme(app)
+    waiting = card(app, "plant")
+    assert waiting.spend == {} and waiting.blocked is None and any("неизвестно" in text for text in waiting.why)
+
+
+def test_other_crop_planted_by_hand_leaves_the_scheme(app):
+    key = saved_scheme(app)
+    paint(app, key, "plant", [0], crop="tomato")
+    farm.sow(app, {"bed": key})
+    assert view(app)["cells"][0]["crop"] == "tomato" and view(app)["plants"] == 9 and card(app, "plant") is None
+
+
+def test_one_bed_leads_from_seeds_to_dreamcrown(app, clock):
+    """Главный путь: пара растёт, остаётся на грядке, новые ростки встают рядом, первая попытка не удаётся."""
+    app.save_settings(farm_level=7)
+    key = save(app, goal="dreamcrown", crop="tomato", rows=4, cols=6)
+    farm.sow(app, {"bed": key})
+    ripen(app, clock, key)
+    farm.harvest(app, {"bed": key, "marks": {"7": "plump", "4": "strange"}, "keep": [7, 4]})
+    assert view(app)["pair"]["state"] == "here" and card(app, "plant") is None
+
+    save(app, goal="dreamcrown", bed=key)
+    before = view(app)
+    change = farm.sow(app, {"bed": key})["change_id"]
+    assert view(app)["plants"] == 24 and not view(app)["scheme"]["todo"]
+    app.store.undo(change)
+    assert view(app) == before
+    farm.sow(app, {"bed": key})
+
+    ripen(app, clock, key)
+    farm.harvest(app, {"bed": key})
+    assert view(app)["pair"]["state"] == "here" and not view(app)["scheme"]["todo"]
+    ripen(app, clock, key)
+    sprout = roles(app.store.data("bed", key)["scheme"], "new")[0]
+    farm.harvest(app, {"bed": key, "marks": {str(sprout): "dreamcrown"}})
+    assert have(app, "crop.30223") == 1
+    assert view(app)["pair"] is None and view(app)["scheme"] is None  # пара ушла в сказочный урожай
+
+
+def test_parents_from_two_beds_meet_on_one(app):
+    here, there = bed(app, 2, 3), bed(app, 2, 3)
+    grow_parent(app, here, 0, "plump")
+    grow_parent(app, there, 5, "strange")
+    assert [view(app, index)["pair"]["state"] for index in (0, 1)] == ["apart", "apart"]
+    save(app, goal="dreamcrown", bed=here)
+    change = farm.sow(app, {"bed": here})["change_id"]
+    assert [view(app, index)["plants"] for index in (0, 1)] == [6, 0]
+    app.store.undo(change)
+    assert [view(app, index)["plants"] for index in (0, 1)] == [1, 1]
+
+
+def test_ripe_plants_in_the_way_are_picked_first(app):
+    key = bed(app, 2, 3)
+    grow_parent(app, key, 1, "plump")
+    grow_parent(app, key, 4, "strange")
+    paint(app, key, "plant", [0], crop="carrot", age="ripe")
+    save(app, goal="dreamcrown", bed=key)
+    assert card(app, "plant") is None
+    with pytest.raises(UserError, match="соберите спелое"):
+        farm.sow(app, {"bed": key})
+    farm.harvest(app, {"bed": key})
+    farm.sow(app, {"bed": key})
+    assert view(app)["plants"] == 6 and {cell["crop"] for cell in view(app)["cells"]} == {"tomato"}
+
+
+def test_only_a_step_for_today_goes_to_the_bed(app):
+    key = bed(app, 3, 4)
+    query = {"goal": "dreamcrown", "crop": "wheat", "bed": key}
+    assert [step["later"] for step in farm.layout(app, query)["steps"]] == [False, True, True]  # место одно, шаги по очереди
+    with pytest.raises(UserError, match="нечего сажать"):
+        save(app, 1, **query)
+    app.save_settings(farm_level=5)
+    grow_parent(app, key, 5, "plump", "wheat")
+    grow_parent(app, key, 6, "strange", "wheat")
+    with pytest.raises(UserError, match="нечего сажать"):
+        save(app, 1, **query)
+
+
+def test_plot_limit_counts_every_bed(app):
+    for _ in range(2):
+        paint(app, bed(app, 5, 8), "plant", list(range(40)), crop="corn")
+    key = saved_scheme(app)
+    paint(app, bed(app), "plant", list(range(8)), crop="corn")
+    with pytest.raises(UserError, match="90"):
+        app.complete(card(app, "plant").id)
+    assert view(app, 2)["id"] == key and view(app, 2)["plants"] == 0
+    (step,) = farm.layout(app, {"goal": "plump", "crop": "tomato", "rows": 4, "cols": 6})["steps"]
+    assert step["plants"] == 2 and "35" in step["limit"]
+    paint(app, key, "plant", [0, 1], crop="corn")
+    plan = farm.layout(app, {"goal": "plump", "crop": "tomato", "rows": 4, "cols": 6})
+    assert plan["steps"] == [] and "90" in plan["full"]
+
+
+def test_today_shows_when_the_beds_ripen(app):
+    for crop in ("tomato", "tomato", "wheat"):
+        paint(app, bed(app), "plant", [0], crop=crop)
+    rows = app.day().sections["farm"].data["timers"]
+    assert {row["at"][:10]: row["title"] for row in rows} == {
+        "2026-12-31": "Созреет: У дома",
+        "2027-01-01": "Созреет: У дома и ещё 1 грядка",
+    }
+
+
+def test_scheme_reminds_of_fertilizer_only_on_the_day_of_planting(app, clock):
+    key = saved_scheme(app, crop="tomato")
+    farm.sow(app, {"bed": key})
+    assert any("«Суперкачество» × 9" in text for text in card(app, "water").why)
+    ripen(app, clock, key, 1)
+    assert not any("«Суперкачество»" in text for text in card(app, "water").why)
 
 
 def test_plan_marks_watering_and_harvest(app, clock):
@@ -321,6 +590,21 @@ def test_goal_dish_tells_what_to_grow(app):
     assert card(app, "plant").route == "/farm/plan/plump/wheat"
     plan = farm.layout(app, {"goal": "plump", "mode": "recipes"})
     assert plan["crop"]["key"] == "wheat" and "цель" in plan["crop_why"]
+
+
+def test_recipes_do_not_count_what_is_promised_to_others(app, monkeypatch):
+    """Вся пшеница обещана соседу, поэтому для блюда её надо вырастить."""
+
+    def promise(ctx, stock):
+        stock.claim(WHEAT, 6, "neighbors", "Просьба")
+        return Section()
+
+    monkeypatch.setattr(app.modules["neighbors"], "plan", promise)
+    stock(app, forage_30215=6)
+    with app.store.change("Цель") as change:
+        change.put("goal", "a", {"type": "dish", "id": "recipe.2010505", "qty": 3})  # «Солнечная лапша», 2 пшеницы на порцию
+    step = farm.layout(app, {"goal": "regular", "mode": "recipes"})["steps"][0]
+    assert [(row["crop"], row["qty"]) for row in step["seeds"]] == [("wheat", 6)]
 
 
 def test_plan_is_fast_with_a_full_farm(app):

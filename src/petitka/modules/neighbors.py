@@ -5,17 +5,18 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass, field
-from datetime import date, timedelta
-from functools import lru_cache
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from functools import cache, cached_property, lru_cache
 from itertools import combinations
 
 from ..app import App
 from ..catalog import Catalog
 from ..plan import Card, Context, Section, adjust
 from ..stock import Cover, Stock
-from ..store import Change, utc_now
+from ..store import Change, Record, utc_now
 from ..web import Router, UserError
+from ..words import count as counted
 from .today import facts, undone, where
 
 router = Router("neighbors")
@@ -26,6 +27,9 @@ CLOSE_BOND = 6  # с шестого уровня берём столбец «б�
 MOODS = {"loved": 100, "liked": 60, "neutral": 25}
 CARD_VALUES = {"loved": 80, "liked": 68, "neutral": 42}
 KINDS = ("talk", "gift", "request", "dinner")
+TREASURE = 4  # с этой редкости (особое и чудесное) план не раздаёт предметы сам
+MADE = "made"  # столбец «сделать подарок своими руками» рядом с предметами сумки
+NUMBERS = {"one": 1, "two": 2, "three": 3}
 
 # Имена в нужном падеже: кому, с кем, кого. Остальные соседи не склоняются.
 CASES = {
@@ -35,17 +39,7 @@ CASES = {
     "neighbor.1018": ("Тике", "Тикой", "Тики"),
     "neighbor.1019": ("Хэюю", "Хэюем", "Хэюя"),
 }
-# Где состоится первая встреча. Островок, зона, снежная ли это зона.
-MEETING = {
-    "neighbor.11": ("Островок импровизаций", "зона H83 Хэся", False),
-    "neighbor.12": ("Островок облачных снов", "снежная зона H84 Хэся", True),
-    "neighbor.1008": ("Островок рудных лабиринтов", "снежная зона H84 Хэся", True),
-    "neighbor.1011": ("Островок сумеречного взморья", "зона H83 Хэся", False),
-    "neighbor.1013": ("Островок лесного приюта", "зона T31 Тафиса", False),
-    "neighbor.1017": ("Островок перекрёстка путей", "зона T31 Тафиса", False),
-    "neighbor.1018": ("Островок спелых плодов", "зона T31 Тафиса", False),
-    "neighbor.1019": ("Островок старого дома", "снежная зона H84 Хэся", True),
-}
+# Кого не встречают на островке.
 MEETING_OTHER = {
     "neighbor.1009": "Придёт сам: задание появится, когда построена лавка Гленна.",
     "neighbor.1010": "Знакомится с вами в самом начале обучения.",
@@ -63,15 +57,16 @@ MEAL_GIFTS = {
     "neighbor.1018": (2247, 2245, 2249, 2251, 2244, 2253, 2252, 2246),
     "neighbor.1019": (2412, 2416, 2419, 2415, 2413, 2418, 2414, 2417),
 }
+# Полного списка тем в источниках нет, поэтому пары подбираются по видам блюд из игры и по главному продукту.
 THEMES = {
     "dish:dessert": "Десерты",
     "dish:drink": "Напитки",
     "dish:soup": "Супы",
     "dish:stew": "Рагу",
     "dish:grilled-dish": "Барбекю",
-    "dish:stir-fry": "Блюда со сковороды",
-    "dish:fried-food": "Жаркое во фритюре",
-    "dish:main-dish": "Основные блюда",
+    "dish:stir-fry": "Жареные овощи",
+    "dish:fried-food": "Жареное блюдо",
+    "dish:main-dish": "Основное блюдо",
     "ingredient:contains-fruit": "Блюда с фруктами",
     "ingredient:contains-seafood": "Блюда с морепродуктами",
     "ingredient:contains-tomato": "Блюда с помидорами",
@@ -125,6 +120,11 @@ def genitive(catalog: Catalog, key: str) -> str:
     return CASES[key][2] if key in CASES else catalog.name(key)
 
 
+def said(cell: dict | str | None, language: str = "ru") -> str:
+    """Текст ячейки справочника. Пока перевода нет, вместо двух языков там одна строка."""
+    return cell if isinstance(cell, str) else (cell or {}).get(language) or ""
+
+
 def people(catalog: Catalog) -> list[str]:
     return [key for key, person in catalog.neighbors.items() if person["role"] == "neighbor"]
 
@@ -147,15 +147,23 @@ class Taste:
 
 def traits(item: dict) -> tuple[set[str], set[str]]:
     """Признаки предмета и отдельно признаки, которые возможны, но в справочнике не указаны прямо."""
-    sure, maybe = set(item.get("tags") or ()), set()
-    if item["en"].endswith("Fertilizer"):
+    sure, maybe, english = set(item.get("tags") or ()), set(), item["en"].lower()
+    if english.endswith("fertilizer"):
         sure.add("tool:fertilizer")
+    if item.get("grows_on") not in (None, "Кактус"):
+        sure.add("forage:tree-fruit")
+    if item.get("cat") == "hat":
+        sure.add("clothing:headwear")
+    if item["kind"] in ("clothing", "forage") and ("glasses" in english or "monocle" in english):
+        sure.add("clothing:glasses")
+    if "flower" in item:
+        maybe |= {f"color:{word}" for word in english.split()}
     if "dish" in item:
         slots = item["dish"]["slots"]
         classes = {name for slot in slots for name in slot["classes"]}
         if "meat" in classes:
             sure.add("dish:meat-dish")
-        elif any(not slot["classes"] for slot in slots):
+        elif not slots or any(not slot["fits"] for slot in slots):
             maybe |= {"dish:meat-dish", "dish:vegetarian-dish"}
         elif not classes & ANIMAL_CLASSES and "ingredient:contains-seafood" not in sure:
             maybe.add("dish:vegetarian-dish")
@@ -191,7 +199,6 @@ class Gift:
     spend: dict[str, int]
     made: bool = False
     left: int = 0  # сколько останется в сумке
-    needs: list[dict] = field(default_factory=list)
 
 
 def giftable(item: dict, mood: str) -> bool:
@@ -201,11 +208,26 @@ def giftable(item: dict, mood: str) -> bool:
     return mood in ("loved", "liked") or item["kind"] in ("crop", "critter") or "dish" in item or bool(item.get("counts"))
 
 
+def worth(catalog: Catalog, item: str) -> float:
+    """Цена предмета. Готовое блюдо стоит не меньше нижней границы цены на рынке."""
+    entry = catalog.items[item]
+    return entry.get("sell") or entry.get("dish", {}).get("low") or 0
+
+
+def pricey(coins: float) -> float:
+    """Цена в очках пользы. Сверху ограничена, чтобы вкус всегда был важнее."""
+    return min(24.0, 3 * math.log2(1 + coins))
+
+
+@lru_cache(maxsize=10000)
+def rarity(catalog: Catalog, item: str) -> int:
+    return catalog.brief(item).get("rarity") or 1
+
+
 @lru_cache(maxsize=10000)
 def pity(catalog: Catalog, item: str) -> float:
     """Насколько жалко отдать предмет: цена и редкость."""
-    entry = catalog.brief(item)
-    return min(24.0, 3 * math.log2(1 + (entry.get("sell") or 0))) + 4 * max(0, (entry.get("rarity") or 1) - 2)
+    return pricey(worth(catalog, item)) + 4 * max(0, rarity(catalog, item) - 2)
 
 
 def score(catalog: Catalog, item: str, mood: str, free: int) -> float:
@@ -213,32 +235,29 @@ def score(catalog: Catalog, item: str, mood: str, free: int) -> float:
     return MOODS[mood] - pity(catalog, item) - (2 if free == 1 else 0)
 
 
-def goal_reserve(ctx: Context, stock: Stock) -> Counter:
-    """Что отложено для целей игрока: сам предмет цели и подходящие продукты для блюда."""
-    reserve: Counter = Counter()
+def treasure(catalog: Catalog, item: str, mood: str) -> bool:
+    """Особое и чудесное план сам не раздаёт, если это не любимая вещь соседа. Подарить такое может только игрок."""
+    return mood != "loved" and rarity(catalog, item) >= TREASURE
+
+
+def spare(ctx: Context, stock: Stock) -> Stock:
+    """Отдельный счёт свободного: без защиты, обещанного и отложенного для целей игрока."""
+    free = Stock(stock.free_counts(), {}, cache(stock.price))
     for kind in ("item", "critter", "crop", "flower", "dish"):
         for goal in ctx.goals(kind):
-            have = min(goal["qty"], stock.free(goal["id"]))
-            reserve[goal["id"]] = max(reserve[goal["id"]], have)
-            dish = ctx.catalog.item(goal["id"]).get("dish")
-            if dish and goal["qty"] > have:
-                reserve.update(stock.cover(dish["slots"], goal["qty"] - have).items)
-    return reserve
-
-
-def spare(stock: Stock, reserve: Counter) -> Stock:
-    """Отдельный счёт свободного: без защиты, обещанного и отложенного для целей."""
-    counts = {key: left for key, free in stock.free_counts().items() if (left := free - reserve[key]) > 0}
-    prices = {key: stock.price(key) for key in counts}
-    return Stock(counts, {}, prices.__getitem__)
+            left = goal["qty"] - free.claim(goal["id"], goal["qty"], "neighbors", "Цель")
+            if left and (dish := ctx.catalog.dishes.get(goal["id"])):
+                slots = [{**slot, "qty": slot["qty"] * left} for slot in dish["dish"]["slots"]]
+                free.take(fit(free, slots), "neighbors", "Цель")
+    return free
 
 
 def fit(stock: Stock, slots: list[dict]) -> Cover:
     """Как stock.cover, но быстрее: дороже, чем столько самых дешёвых продуктов, рецепту не понадобится."""
-    wanted = sum(slot["qty"] for slot in slots)
-    cheap = [
-        {**slot, "fits": sorted((key for key in slot["fits"] if stock.free(key)), key=stock.price)[:wanted]} for slot in slots
-    ]
+    wanted, cheap = sum(slot["qty"] for slot in slots), []
+    for slot in slots:
+        fits = [key for key in slot["fits"] if key in stock.counts and stock.free(key)]
+        cheap.append({**slot, "fits": sorted(fits, key=stock.price)[:wanted]})
     cover = stock.cover(cheap)
     cover.slots = [{**used, "fits": slot["fits"]} for used, slot in zip(cover.slots, slots, strict=True)]
     return cover
@@ -288,22 +307,28 @@ def assign(options: list[dict[str, float]], counts: dict[str, int]) -> list[str 
     return given
 
 
-def bag_options(ctx: Context, counts: dict[str, int], person: str) -> dict[str, tuple[Taste, float]]:
+def bag_options(catalog: Catalog, counts: dict[str, int], person: str) -> dict[str, Gift]:
     """Всё из свободной сумки, что можно подарить этому соседу с пользой."""
     out = {}
     for key, free in counts.items():
-        item = ctx.catalog.item(key)
-        if item is None:
+        if (item := catalog.item(key)) is None:
             continue
-        verdict = taste(ctx.catalog, person, key)
-        if verdict.mood in MOODS and giftable(item, verdict.mood) and (points := score(ctx.catalog, key, verdict.mood, free)) > 0:
-            out[key] = (verdict, points)
+        verdict = taste(catalog, person, key)
+        if verdict.mood in MOODS and giftable(item, verdict.mood) and (points := score(catalog, key, verdict.mood, free)) > 0:
+            out[key] = Gift(key, verdict, points, {key: 1})
     return out
 
 
 def recipe_of(catalog: Catalog, item: str) -> str | None:
     """Чей рецепт нужен, чтобы сделать предмет: блюдо само себе рецепт, у мебели это карта идей."""
     return item if item in catalog.dishes else catalog.made_by.get(item)
+
+
+def product_of(catalog: Catalog, recipe: str) -> str | None:
+    """Что получается по рецепту. None, если рецепта или вещи больше нет в справочнике."""
+    entry = catalog.item(recipe) or {}
+    item = recipe if "dish" in entry else (entry.get("makes") or {}).get("id")
+    return item if item in catalog.items else None
 
 
 def slots_of(catalog: Catalog, item: str) -> list[dict]:
@@ -327,46 +352,126 @@ def known_recipes(ctx: Context) -> set[str]:
     return {key for key, record in ctx.store.all("recipe").items() if record.data.get("known")}
 
 
-def made_gift(ctx: Context, stock: Stock, person: str, known: set[str]) -> Gift | None:
-    """Любимая или приятная вещь, которую можно сделать из свободных запасов по известному рецепту."""
-    best = None
-    for recipe in sorted(known):
-        entry = ctx.catalog.item(recipe) or {}
-        item = recipe if "dish" in entry else (entry.get("makes") or {}).get("id")
-        if item not in ctx.catalog.items:
-            continue
-        verdict = taste(ctx.catalog, person, item)
-        if verdict.mood not in ("loved", "liked"):
-            continue
-        cover = fit(stock, slots_of(ctx.catalog, item))
-        points = MOODS[verdict.mood] - min(24.0, 3 * math.log2(1 + cover.cost)) - 5
-        if cover.ok and (best is None or points > best.score):
-            best = Gift(item, verdict, points, dict(cover.items), made=True)
-    return best
+def made_gift(catalog: Catalog, item: str, verdict: Taste, cover: Cover) -> Gift:
+    """Подарок своими руками. Блюдо, которое можно дорого продать, дорогое и тогда, когда продукты дешёвые."""
+    points = MOODS[verdict.mood] - pricey(max(cover.cost, worth(catalog, item))) - 5
+    return Gift(item, verdict, points, dict(cover.items), made=True)
+
+
+def made_options(ctx: Context, stock: Stock, people: list[str]) -> dict[str, list[Gift]]:
+    """Что можно сделать каждому из свободных запасов по известным рецептам. Лучшее сверху."""
+    catalog, out = ctx.catalog, {person: [] for person in people}
+    for item in filter(None, (product_of(catalog, recipe) for recipe in sorted(known_recipes(ctx)))):
+        tastes = {person: taste(catalog, person, item) for person in people}
+        fans = {
+            person: verdict
+            for person, verdict in tastes.items()
+            if verdict.mood in ("loved", "liked") and not treasure(catalog, item, verdict.mood)
+        }
+        if fans and (cover := fit(stock, slots_of(catalog, item))).ok:
+            for person, verdict in fans.items():
+                out[person].append(made_gift(catalog, item, verdict, cover))
+    return {person: sorted(gifts, key=lambda gift: -gift.score) for person, gifts in out.items()}
+
+
+def total(gifts: dict[str, Gift]) -> float:
+    return sum(gift.score for gift in gifts.values())
+
+
+class Handout:
+    """Раздача подарков из одного запаса: предмет достаётся одному соседу, в том числе как продукт для чужого блюда."""
+
+    def __init__(self, ctx: Context, stock: Stock, people: list[str]):
+        self.catalog, self.tries, counts = ctx.catalog, 20, stock.free_counts()
+        # За один расчёт запасы в аргументах не меняются, поэтому одно и то же не считается дважды.
+        self.idea, self.cover, self.limited = cache(self.idea), cache(self.cover), cache(self.limited)
+        self.made, self.bag = made_options(ctx, stock, people), {}
+        for person in people:
+            options = bag_options(ctx.catalog, counts, person)
+            self.bag[person] = {key: gift for key, gift in options.items() if not treasure(ctx.catalog, key, gift.taste.mood)}
+
+    def limited(self, stock: Stock, limits: frozenset[tuple[str, int]]) -> Stock:
+        """Запас глазами соседа, чьё блюдо должно обойтись меньшим количеством спорных продуктов."""
+        counts = stock.free_counts()
+        return Stock({**counts, **{key: min(most, counts.get(key, 0)) for key, most in limits}}, {}, stock.price)
+
+    def cover(self, item: str, stock: Stock) -> Cover:
+        return fit(stock, slots_of(self.catalog, item))
+
+    def idea(self, person: str, stock: Stock) -> Gift | None:
+        """Лучшее, что ещё можно сделать соседу. Запас только убывает, поэтому прежняя оценка блюда вырасти не может."""
+        best = None
+        for gift in self.made[person]:
+            if best and best.score >= gift.score:
+                break
+            if any(stock.free(part) < qty for part, qty in gift.spend.items()):
+                cover = self.cover(gift.item, stock)
+                if not cover.ok:
+                    continue
+                gift = made_gift(self.catalog, gift.item, gift.taste, cover)
+            if best is None or gift.score > best.score:
+                best = gift
+        return best
+
+    def versions(self, gift: Gift, stock: Stock, others: Counter, short: str) -> list[Gift]:
+        """То же блюдо: не трогая выбранного для других, взяв из этого только спорный предмет short и самое дешёвое."""
+        out, counts = {}, Counter(stock.free_counts())
+        for wanted in (others, Counter({**others, short: 0}), Counter()):
+            cover = fit(Stock(counts - wanted, {}, stock.price), slots_of(self.catalog, gift.item))
+            if cover.ok:
+                out.setdefault(frozenset(cover.items.items()), made_gift(self.catalog, gift.item, gift.taste, cover))
+        return list(out.values())
+
+    def share(self, people: list[str], stock: Stock, limits: dict[str, dict[str, int]], floor: float = 0) -> dict[str, Gift]:
+        """Самая полезная раздача. Пусто, если лучше floor не получится.
+
+        Сначала каждый получает лучшее, как будто за продукты никто не спорит. Если одного предмета не хватает на всех,
+        сравниваются исходы: спорное блюдо готовим, а остальные выбирают заново, или берём в него на штуку меньше.
+        """
+        views = {key: self.limited(stock, frozenset(limits[key].items())) if key in limits else stock for key in people}
+        ideas = {person: self.idea(person, views[person]) for person in people}
+        counts = stock.free_counts()
+        rows = [{key: gift.score for key, gift in self.bag[person].items() if key in counts} for person in people]
+        for person, row in zip(people, rows, strict=True):
+            if ideas[person]:
+                row[MADE] = ideas[person].score
+        given = assign(rows, {**counts, MADE: len(people)})
+        gifts = {
+            person: ideas[person] if item == MADE else self.bag[person][item]
+            for person, item in zip(people, given, strict=True)
+            if item
+        }
+        if total(gifts) <= floor:
+            return {}
+        spent = sum((Counter(gift.spend) for gift in gifts.values()), Counter())
+        short = next((part for part, qty in spent.items() if qty > counts.get(part, 0)), None)
+        if short is None:
+            return gifts
+        cook = next(person for person, gift in gifts.items() if gift.made and short in gift.spend)
+        others, best = [person for person in people if person != cook], {}
+        for gift in self.versions(gifts[cook], views[cook], spent - Counter(gifts[cook].spend), short):
+            rest = Stock(Counter(counts) - Counter(gift.spend), {}, stock.price)
+            plan = {cook: gift, **self.share(others, rest, limits, max(floor, total(best)) - gift.score)}
+            best = max(best, plan, key=total)
+            self.tries -= 1
+            if self.tries < 0:
+                break
+        else:
+            fewer = {**limits.get(cook, {}), short: gifts[cook].spend[short] - 1}
+            best = self.share(people, stock, {**limits, cook: fewer}, max(floor, total(best))) or best
+        return best if total(best) > floor else {}
 
 
 def choose_gifts(ctx: Context, stock: Stock, waiting: list[str]) -> dict[str, Gift]:
-    """Подарки всем сразу. Один экземпляр достаётся одному соседу."""
-    if not waiting:
-        return {}
-    free = spare(stock, goal_reserve(ctx, stock))
-    options = [bag_options(ctx, free.counts, person) for person in waiting]
-    given = assign([{item: points for item, (_, points) in row.items()} for row in options], free.counts)
-    gifts, known = {}, known_recipes(ctx)
-    for person, item, row in zip(waiting, given, options, strict=True):
-        if item and row[item][0].mood != "neutral":
-            gifts[person] = Gift(item, *row[item], {item: 1})
-            free.claim(item, 1, "neighbors", "")
-    for person, item, row in zip(waiting, given, options, strict=True):
-        if person in gifts:
-            continue
-        gift = made_gift(ctx, free, person, known)
-        if gift is None and item and free.free(item):
-            gift = Gift(item, *row[item], {item: 1})
-        if gift:
-            gifts[person] = gift
+    """Подарки всем сразу. Первыми выбирают те, у кого доверие ещё растёт, остальные получают из остатка."""
+    gifts: dict[str, Gift] = {}
+    full = {person for person in waiting if ctx.store.data("neighbor", person).get("bond") == MAX_BOND}
+    for people in ([person for person in waiting if person not in full], [person for person in waiting if person in full]):
+        chosen = Handout(ctx, stock, people).share(people, stock, {}) if people else {}
+        for gift in chosen.values():
             for part, qty in gift.spend.items():
-                free.claim(part, qty, "neighbors", "")
+                stock.claim(part, qty, "neighbors", "Подарок")
+        gifts.update(chosen)
     for gift in gifts.values():
         gift.left = max(0, (ctx.counts.get(gift.item) or 0) - sum(other.spend.get(gift.item, 0) for other in gifts.values()))
     return gifts
@@ -376,41 +481,41 @@ def taste_words(ctx: Context, verdict: Taste) -> str:
     if verdict.mood == "loved":
         return "Из списка любимых подарков"
     if verdict.mood == "liked":
-        return "Нравится: " + ", ".join(phrase(ctx.catalog, tag) for tag in verdict.because)
-    return "Обычный подарок: любимого и приятного в свободных запасах нет"
+        return "Нравится: " + ", ".join(phrase(ctx.catalog, tag) for tag in verdict.because) if verdict.because else "Нравится"
+    return "Обычный подарок: приятнее ничего нет, либо оно отложено или редкое"
 
 
 def explain(ctx: Context, gift: Gift) -> list[str]:
-    """Почему именно этот подарок, короткими строками."""
-    item, why = ctx.catalog.items[gift.item], [taste_words(ctx, gift.taste)]
+    """Почему именно этот подарок, короткими строками. Если его ещё нужно сделать, это сказано первым."""
+    item, why = ctx.catalog.items[gift.item], taste_words(ctx, gift.taste)
     if gift.made:
-        why.append("Можно приготовить из свободных продуктов" if "dish" in item else "Можно изготовить из свободных материалов")
-    elif gift.left:
-        why.append(f"После всех подарков останется {gift.left}")
-    else:
-        why.append("Больше таких в сумке не останется")
-    if not gift.made and 0 < (item.get("sell") or 0) <= 20:
-        why.append(f"Недорогой: продаётся за {item['sell']}")
-    return why
+        first = "Сначала приготовьте это блюдо" if "dish" in item else "Сначала изготовьте эту вещь"
+        return [f"{first}: всё нужное уже есть", why]
+    lines = [why, f"После всех подарков останется {gift.left}" if gift.left else "Больше таких в сумке не останется"]
+    if 0 < (item.get("sell") or 0) <= 20:
+        lines.append(f"Недорогой: продаётся за {counted(item['sell'], 'монетку', 'монетки', 'монеток')}")
+    return lines
 
 
 def wanted(ctx: Context, stock: Stock, person: str) -> tuple[str, list[dict]]:
-    """Что раздобыть, если дарить нечего. Сначала простые любимые вещи, затем самый близкий известный рецепт."""
+    """Что раздобыть, если дарить нечего: любимую находку, продукты на самое близкое блюдо или вещь из магазина."""
     catalog, why = ctx.catalog, f"Подарок {dative(ctx.catalog, person)}"
     if not ctx.counts:
         return "Содержимое сумки пока неизвестно", []
-    if simple := next(
-        (key for key in catalog.neighbors[person]["loved"] if catalog.items[key]["kind"] in ("forage", "critter")), None
-    ):
-        return f"Нужна любимая вещь: {catalog.name(simple)}", [{"id": simple, "qty": 1, "why": why}]
-    best: tuple[int, str, Cover] | None = None
-    for recipe in sorted(known_recipes(ctx) & set(catalog.dishes)):
-        if taste(catalog, person, recipe).mood in ("loved", "liked"):
-            cover = fit(stock, slots_of(catalog, recipe))
-            if best is None or cover.missing < best[0]:
-                best = (cover.missing, recipe, cover)
-    if best:
-        return f"Не хватает продуктов на блюдо «{catalog.name(best[1])}»", needs_of(best[2], why)
+    loved = [item for key in catalog.neighbors[person]["loved"] if (item := catalog.item(key))]
+    places = {item["id"]: item.get("how") or "" for item in loved if item["kind"] in ("forage", "critter")}
+    thing = next((key for key, how in places.items() if not how.startswith("Можно")), None)
+    if thing is None:
+        dishes = sorted(known_recipes(ctx) & catalog.dishes.keys())
+        covers = {
+            key: fit(stock, slots_of(catalog, key)) for key in dishes if taste(catalog, person, key).mood in ("loved", "liked")
+        }
+        if covers:
+            near = min(covers, key=lambda key: covers[key].missing)
+            return f"Не хватает продуктов на блюдо «{catalog.name(near)}»", needs_of(covers[near], why)
+        thing = next((key for key, how in places.items() if how.startswith("Можно купить")), None)
+    if thing:
+        return f"Нужна любимая вещь: {catalog.name(thing)}", [{"id": thing, "qty": 1, "why": why}]
     return "В сумке нет подходящего подарка", []
 
 
@@ -418,23 +523,30 @@ def wanted(ctx: Context, stock: Stock, person: str) -> tuple[str, list[dict]]:
 
 
 def request_label(row: dict) -> str:
-    text, details = row["request"]["ru"], (row.get("details") or {}).get("ru") or ""
+    """Просьба понятными словами: в источнике только обрывок фразы."""
+    text, english, details = said(row["request"]), said(row["request"], "en"), said(row.get("details"))
     if details.casefold().startswith("фото"):
         return details[0].upper() + details[1:]
-    if "category" not in row and not details:
-        if "Islet" in row["request"]["en"]:
-            return f"Поездка: {text[0].lower()}{text[1:]}"
-        return f"Дерево: {text}" if "Tree" in row["request"]["en"] else f"Жест: {text.lower()}" if not text[0].isdigit() else text
-    return text
+    if details:
+        return text
+    if "Tree" in english or english.endswith("crops"):
+        return f"Посадить: {text}"
+    if "Islet" in english:
+        return "Поездка на островок" if english == "Islet" else f"Поездка: {text[0].lower()}{text[1:]}"
+    return text if row.get("category") else f"Жест: {text.lower()}"
+
+
+def request_qty(row: dict) -> int:
+    """Сколько вещей нужно отдать. 0: просят что-то сделать. У таких строк источник не поясняет, какие вещи подходят."""
+    first = said(row["request"], "en").split()[0]
+    return 0 if not said(row.get("details")) else int(first) if first.isdigit() else NUMBERS.get(first, 0)
 
 
 def request_fits(catalog: Catalog, row: dict) -> list[str]:
     """Какие предметы подходят под просьбу. Пусто, если просят не вещь."""
-    english, category = row["request"]["en"], (row.get("category") or {}).get("en") or ""
-    if not english[0].isdigit() or ("Tree" in english and not category):
+    english, category = said(row["request"], "en"), said(row.get("category"), "en")
+    if not request_qty(row):
         return []
-    if category == "Crop seed bags":
-        return [grade["item"] for crop in catalog.farm.values() for grade in crop["grades"]]
     if category.startswith("Flowers"):
         colour = category.partition("+ ")[2]
         return [key for key in catalog.flowers if not colour or catalog.items[key]["en"].casefold().startswith(colour.casefold())]
@@ -459,7 +571,7 @@ def request_fits(catalog: Catalog, row: dict) -> list[str]:
             and (kinds[category] in (item.get("tags") or ()) if category in kinds else item.get("cat") == "fish")
             and (not rare or (item.get("rarity") or 1) >= 3)
         ]
-    named = catalog.by_name((row.get("details") or {}).get("en") or "")
+    named = catalog.by_name(said(row["details"], "en"))
     return [named] if named else []
 
 
@@ -468,11 +580,8 @@ def requests_of(catalog: Catalog, person: str) -> dict[str, dict]:
     out = {}
     for row in catalog.table("neighbor-requests", "all"):
         if row["neighbor"][0]["ref"] == person:
-            number = re.match(r"\d+", row["request"]["en"])
-            out.setdefault(
-                request_label(row),
-                {"key": row["request"]["en"], "label": request_label(row), "qty": int(number[0]) if number else 0, "row": row},
-            )
+            key, label = said(row["request"], "en"), request_label(row)
+            out.setdefault(label, {"key": key, "label": label, "qty": request_qty(row), "row": row})
     return {entry["key"]: entry for entry in out.values()}
 
 
@@ -486,16 +595,19 @@ def request_card(ctx: Context, stock: Stock, person: str) -> Card | None:
     request = asked(ctx, person)
     if request is None or ctx.is_done(f"request:{person}"):
         return None
+    state, why = ctx.store.data("neighbor", person), "Выполненная просьба повышает доверие"
+    if idle := state.get("memo") or state.get("bond") == MAX_BOND:
+        why = "Шкала полна: доверие, скорее всего, пропадёт" if state.get("memo") else "Доверие уже наибольшее"
     card = Card(
         id=f"request:{person}",
         module="neighbors",
         kind="request",
         person=person,
         minutes=5,
-        value=66,
+        value=30 if idle else 66,
         title=f"Просьба {genitive(ctx.catalog, person)}: {request['label']}",
         route=f"neighbors/{person}",
-        why=["Выполненная просьба повышает доверие", "Другая награда в источниках не описана"],
+        why=[why, "Другая награда в источниках не описана"],
         facts=["neighbors.requests"],
     )
     if fits := request_fits(ctx.catalog, request["row"]):
@@ -515,28 +627,29 @@ def request_card(ctx: Context, stock: Stock, person: str) -> Card | None:
 
 
 def meals_open(ctx: Context) -> bool | None:
-    """Открыты ли ужины. None: уровень готовки неизвестен."""
-    marked = ctx.store.data("settings", "meals").get("open")
-    if marked is not None:
-        return marked
-    level = ctx.settings["chef_level"]
-    return None if level is None else level >= MEAL_CHEF
+    """Открыты ли ужины. None: уровень готовки неизвестен, и игрок ещё не ответил."""
+    marked, level = ctx.store.data("settings", "meals").get("open"), ctx.settings["chef_level"]
+    return marked if marked or level is None else level >= MEAL_CHEF
 
 
-def meals_held(ctx: Context) -> int:
-    """Ужины этой недели по отметкам. Неделя считается с понедельника: точный день сброса неизвестен."""
-    held = 0
-    for key in ctx.store.all("done"):
+def meals_held(ctx: Context) -> list[Record]:
+    """Отметки об ужинах этой недели. Неделя считается с понедельника: точный день сброса неизвестен."""
+    held = []
+    for key, record in ctx.store.all("done").items():
         day, _, card = key.partition("|")
         if card.startswith("dinner:"):
             year, week, _ = date.fromisoformat(day).isocalendar()
-            held += f"{year}-W{week:02d}" == ctx.clock.week
+            if f"{year}-W{week:02d}" == ctx.clock.week:
+                held.append(record)
     return held
 
 
 def meals_used(ctx: Context) -> int:
-    extra = ctx.store.data("day", f"{ctx.clock.week}|meals").get("extra", 0)
-    return max(0, min(WEEK_MEALS, meals_held(ctx) + extra))
+    """Сколько ужинов уже было. Поправка игрока относится только к отметкам, которые стояли в ту минуту."""
+    held, fixed = meals_held(ctx), ctx.store.get("day", f"{ctx.clock.week}|meals")
+    before = sum(record.observed_at <= fixed.observed_at for record in held) if fixed else 0
+    known = max(0, before + fixed.data["extra"]) if fixed else 0
+    return min(WEEK_MEALS, known + len(held) - before)
 
 
 def last_meals(ctx: Context) -> dict[str, str]:
@@ -574,37 +687,57 @@ class Choice:
     cost: float
 
 
-def dish_choices(ctx: Context, stock: Stock, person: str) -> dict[str, Choice]:
-    """Блюда, которые можно поставить на стол: готовые из сумки и те, чьи рецепты известны."""
-    out, known = {}, known_recipes(ctx)
-    for key, item in ctx.catalog.dishes.items():
-        ready = stock.free(key) > 0
-        if not ready and key not in known:
-            continue
-        if taste(ctx.catalog, person, key).mood in ("disliked", "unsure"):
-            continue
-        slots = [{"label": item["ru"], "qty": 1, "fits": [key]}] if ready else item["dish"]["slots"]
-        prices = [[stock.price(fit_id) for fit_id in slot["fits"] if stock.free(fit_id)] for slot in slots]
-        out[key] = Choice(ready, slots, sum(not row for row in prices), sum(min(row, default=0) for row in prices))
-    return out
+class Menu:
+    """Что можно поставить на стол: готовые блюда из сумки и те, чьи рецепты известны. Пара считается один раз на всех гостей."""
+
+    def __init__(self, ctx: Context, stock: Stock):
+        self.ctx, self.stock, self.covers = ctx, stock, {}
+
+    @cached_property
+    def choices(self) -> dict[str, Choice]:
+        """Самые доступные блюда сверху."""
+        out, known, stock = {}, known_recipes(self.ctx), self.stock
+        for key, item in self.ctx.catalog.dishes.items():
+            ready = stock.free(key) > 0
+            if not ready and key not in known:
+                continue
+            slots = [{"label": item["ru"], "qty": 1, "fits": [key]}] if ready else item["dish"]["slots"]
+            prices = [[stock.price(part) for part in slot["fits"] if part in stock.counts and stock.free(part)] for slot in slots]
+            out[key] = Choice(ready, slots, sum(not row for row in prices), sum(min(row, default=0) for row in prices))
+        return dict(sorted(out.items(), key=lambda row: (row[1].missing, row[1].cost, row[0])))
+
+    def cover(self, pair: tuple[str, str]) -> Cover:
+        if pair not in self.covers:
+            self.covers[pair] = fit(self.stock, [slot for key in pair for slot in self.choices[key].slots])
+        return self.covers[pair]
 
 
-def dinners(ctx: Context, stock: Stock, person: str) -> list[Dinner]:
+def dinners(menu: Menu, person: str) -> list[Dinner]:
     """Лучшая пара для каждой темы. Сначала то, что можно подать сейчас, затем где не хватает меньше."""
-    choices, out = dish_choices(ctx, stock, person), []
-    order = sorted(choices, key=lambda key: (choices[key].missing, choices[key].cost, key))
+    catalog, out = menu.ctx.catalog, []
+    order = [key for key in menu.choices if taste(catalog, person, key).mood not in ("disliked", "unsure")]
     for theme in THEMES:
-        fits = [key for key in order if theme in (ctx.catalog.items[key].get("tags") or ())][:5]
         best = None
-        for pair in combinations(fits, 2):
-            cover = fit(stock, [slot for key in pair for slot in choices[key].slots])
+        for pair in combinations([key for key in order if theme in (catalog.items[key].get("tags") or ())][:5], 2):
+            cover = menu.cover(pair)
             if best is None or (cover.missing, cover.cost) < (best.cover.missing, best.cover.cost):
-                best = Dinner(theme, list(pair), [key for key in pair if choices[key].ready], cover)
+                best = Dinner(theme, list(pair), [key for key in pair if menu.choices[key].ready], cover)
             if cover.ok:
                 break
         if best:
             out.append(best)
     return sorted(out, key=lambda dinner: (dinner.cover.missing, -len(dinner.ready), dinner.cover.cost))
+
+
+def invite(menu: Menu, order: list[str]) -> tuple[str, Dinner] | None:
+    """Кого позвать: первого, с кем можно поужинать сейчас, иначе первого, для кого вообще есть пара блюд."""
+    later = None
+    for person in order:
+        if found := dinners(menu, person):
+            if found[0].ok:
+                return person, found[0]
+            later = later or (person, found[0])
+    return later
 
 
 def guests(ctx: Context, residents: list[str]) -> list[str]:
@@ -628,7 +761,7 @@ def guest_reasons(ctx: Context, person: str) -> list[str]:
     state, seen = ctx.store.data("neighbor", person), last_meals(ctx).get(person)
     if state.get("memo"):
         return ["Шкала доверия полна: сначала лучше выполнить задание доверия"]
-    why = ["Ещё ни разу не ужинали вместе" if seen is None else f"Последний ужин был {short_date(seen)}"]
+    why = ["Ужин вместе ещё не отмечен" if seen is None else f"Последний ужин был {short_date(seen)}"]
     bond = state.get("bond")
     if bond == MAX_BOND:
         return [*why, "Доверие уже наибольшее, ужин ради подарка"]
@@ -656,7 +789,7 @@ def short_date(iso: str) -> str:
     return f"{day.day} {months[day.month - 1]}"
 
 
-def dinner_card(ctx: Context, stock: Stock, person: str, dinner: Dinner) -> Card:
+def dinner_card(ctx: Context, person: str, dinner: Dinner) -> Card:
     catalog, used = ctx.catalog, meals_used(ctx)
     title = f"Ужин с {instrumental(catalog, person)}: {THEMES[dinner.theme].lower()}"
     names = " и ".join(f"«{catalog.name(key)}»" for key in dinner.dishes)
@@ -668,7 +801,7 @@ def dinner_card(ctx: Context, stock: Stock, person: str, dinner: Dinner) -> Card
         title=title,
         minutes=12,
         value=72,
-        route="neighbors/dinner",
+        route=f"neighbors/dinner/{person}",
         items=[{"id": key, "qty": 1, "role": "ready" if key in dinner.ready else "cook"} for key in dinner.dishes],
         why=[
             f"На стол: {names}",
@@ -693,7 +826,7 @@ def dinner_card(ctx: Context, stock: Stock, person: str, dinner: Dinner) -> Card
 def perks_of(catalog: Catalog, person: str) -> list[dict]:
     rows = [row for row in catalog.table("friendship", "perks") if row["neighbor"][0]["ref"] == person]
     return sorted(
-        ({"level": row["level"], "name": row["perk"]["ru"], "effect": row["effect"]["ru"]} for row in rows),
+        ({"level": row["level"], "name": said(row["perk"]), "effect": said(row["effect"])} for row in rows),
         key=lambda row: row["level"],
     )
 
@@ -709,7 +842,7 @@ def memo_of(catalog: Catalog, person: str, level: int | None) -> str | None:
     """Задание, которое открывает уровень."""
     return next(
         (
-            plain_title(row["memo"]["ru"])
+            plain_title(said(row["memo"]))
             for row in catalog.table("bond-levels", "bond-memos")
             if row["level"] == level and row["neighbor"][0]["ref"] == person
         ),
@@ -761,8 +894,8 @@ def memo_card(ctx: Context, person: str, bond: int | None) -> Card:
     )
 
 
-def gift_card(ctx: Context, stock: Stock, person: str, bond: int | None, gift: Gift | None) -> Card:
-    catalog, to = ctx.catalog, dative(ctx.catalog, person)
+def gift_card(ctx: Context, stock: Stock, free: Stock, person: str, gift: Gift | None) -> Card:
+    catalog, to, bond = ctx.catalog, dative(ctx.catalog, person), ctx.store.data("neighbor", person).get("bond")
     card = Card(
         id=f"gift:{person}",
         module="neighbors",
@@ -777,9 +910,10 @@ def gift_card(ctx: Context, stock: Stock, person: str, bond: int | None, gift: G
         facts=["gifts.daily-limit"],
     )
     if gift is None:
-        card.blocked, card.needs = wanted(ctx, stock, person)
+        card.blocked, card.needs = wanted(ctx, free, person)
         return card
-    card.title = f"{'Сделать и подарить' if gift.made else 'Подарить'} {to}: {catalog.name(gift.item)}"
+    make = "" if not gift.made else "Приготовить и " if gift.item in catalog.dishes else "Изготовить и "
+    card.title = f"{make}{'подарить' if make else 'Подарить'} {to}: {catalog.name(gift.item)}"
     card.why, card.minutes = explain(ctx, gift), 5 if gift.made else 1.5
     card.value = 20 if bond == MAX_BOND else CARD_VALUES[gift.taste.mood]
     if bond == MAX_BOND:
@@ -788,6 +922,8 @@ def gift_card(ctx: Context, stock: Stock, person: str, bond: int | None, gift: G
         card.why.insert(0, "Сегодня день рождения")
         card.value += 10
     card.items = [{"id": gift.item, "qty": 1, "role": "cook" if gift.made else "give"}]
+    if gift.made:
+        card.items += [{"id": part, "qty": qty, "role": "spend"} for part, qty in gift.spend.items()]
     card.spend, card.facts = gift.spend, ["gifts.daily-limit", "gifts.reactions"]
     card.data = {"item": gift.item, "made": gift.made}
     for part, qty in gift.spend.items():
@@ -805,7 +941,8 @@ def plan(ctx: Context, stock: Stock) -> Section:
     state = {key: ctx.store.data("neighbor", key) for key in residents}
     cards += [card for key in residents if (card := request_card(ctx, stock, key))]
     waiting = [key for key in residents if not state[key].get("memo") and not ctx.is_done(f"gift:{key}")]
-    gifts = choose_gifts(ctx, stock, waiting)
+    free = spare(ctx, stock)
+    gifts = choose_gifts(ctx, free, waiting)
     for key in residents:
         bond = state[key].get("bond")
         if state[key].get("memo"):
@@ -814,14 +951,15 @@ def plan(ctx: Context, stock: Stock) -> Section:
         if not ctx.is_done(f"talk:{key}"):
             cards.append(talk_card(ctx, key, bond))
         if key in waiting:
-            cards.append(gift_card(ctx, stock, key, bond, gifts.get(key)))
-    table = spare(stock, goal_reserve(ctx, stock))
-    order = guests(ctx, residents)
+            cards.append(gift_card(ctx, stock, free, key, gifts.get(key)))
+    menu, order = Menu(ctx, free), guests(ctx, residents)
     today = any(card.startswith("dinner:") for card in ctx.done)
-    if order and meals_open(ctx) and meals_used(ctx) < WEEK_MEALS and not today and (found := dinners(ctx, table, order[0])):
-        cards.append(dinner_card(ctx, stock, order[0], found[0]))
-        stock.take(found[0].cover, "neighbors", cards[-1].title)
-    return Section(cards, {"gifts": gifts, "table": table, "guests": order})
+    if meals_open(ctx) and meals_used(ctx) < WEEK_MEALS and not today and (found := invite(menu, order)):
+        guest, dinner = found
+        order = [guest, *(key for key in order if key != guest)]
+        cards.append(dinner_card(ctx, guest, dinner))
+        stock.take(dinner.cover, "neighbors", cards[-1].title)
+    return Section(cards, {"gifts": gifts, "table": free, "menu": menu, "guests": order})
 
 
 def complete(app: App, change: Change, card: Card, extra: dict) -> None:
@@ -870,32 +1008,43 @@ def gift_view(ctx: Context, gift: Gift | None) -> dict | None:
 def today_view(app: App, ctx: Context, person: str) -> dict:
     """Что сделано с соседом сегодня и что предлагает план."""
     day = app.day()
-    card = day.card(f"gift:{person}")
+    gift, favour = day.card(f"gift:{person}"), day.card(f"request:{person}")
     request = asked(ctx, person)
     done = ctx.done.get(f"gift:{person}")
     return {
         "done": {kind: ctx.is_done(f"{kind}:{person}") for kind in KINDS},
         "gift": gift_view(ctx, day.sections["neighbors"].data["gifts"].get(person)),
-        "gift_blocked": card.blocked if card else None,
+        "gift_blocked": gift.blocked if gift else None,
         "given": done.data["title"] if done else None,
         "request": request["label"] if request else None,
-        "request_blocked": (row := day.card(f"request:{person}")) and row.blocked,
+        "request_blocked": favour.blocked if favour else None,
+        "request_ready": bool(favour and favour.items and not favour.blocked),
+        "request_why": favour.why if favour else [],
+        "seen": {card.kind: card.stamp for card in (gift, favour) if card},
         "birthday_today": is_birthday(ctx, person),
     }
 
 
 def meeting(ctx: Context, person: str) -> dict:
     """Как познакомиться и что нужно до третьего уровня."""
-    place = MEETING.get(person)
-    bond = ctx.store.data("neighbor", person).get("bond") or 0
-    first = f"Первая встреча: {place[0][0].lower()}{place[0][1:]}, {place[1]}" if place else MEETING_OTHER[person]
+    rows = ctx.catalog.table("islets", "encounters")
+    row = next((row for row in rows if any(who["ref"] == person for who in row["neighbor"])), None)
+    bond, snowy = ctx.store.data("neighbor", person).get("bond") or 0, False
+    first = MEETING_OTHER.get(person, "Место первой встречи в справочнике не указано.")
+    if row:
+        islet, snowy = said(row["islet"]).removeprefix("Встреча: "), said(row["zone"], "en").startswith("Season of Snowfall")
+        first = f"Первая встреча: {islet[0].lower()}{islet[1:]} ({said(row['zone'])})"
+    over = snowy and snow_until(ctx) is None
+    if over and bond < 2:
+        first += ". Снежный сезон закончился, когда он вернётся, неизвестно"
     steps = [{"text": first, "done": bond >= 1}]
     if again := memo_of(ctx.catalog, person, 2):
         steps.append({"text": f"2 уровень. {again}", "done": bond >= 2})
+    task = memo_of(ctx.catalog, person, 3)
     steps.append(
-        {"text": f"3 уровень. Задание «{memo_of(ctx.catalog, person, 3)}», затем приглашение на въезд", "done": bond >= 3}
+        {"text": f"3 уровень. {f'Задание «{task}», затем' if task else 'Затем'} приглашение на въезд", "done": bond >= 3}
     )
-    return {"steps": steps, "seasonal": bool(place and place[2])}
+    return {"steps": steps, "seasonal": snowy and not over}
 
 
 def dinner_view(ctx: Context, dinner: Dinner, person: str) -> dict:
@@ -924,8 +1073,8 @@ def dinner_view(ctx: Context, dinner: Dinner, person: str) -> dict:
 
 def snow_until(ctx: Context) -> str | None:
     """До какого дня встречаются снежные соседи. None, если сезон прошёл."""
-    until = facts()["facts"]["neighbors.seasonal"]["value"]["until"]
-    return until if ctx.clock.season == "winter" and ctx.clock.game_day.isoformat() <= until else None
+    end = datetime.fromisoformat(facts()["facts"]["time.snow-season"]["value"]["end"])
+    return end.date().isoformat() if ctx.clock.now < end else None
 
 
 @router.get("/list")
@@ -965,8 +1114,8 @@ def dinner(app: App, query: dict) -> dict:
         "recipes_known": bool(known_recipes(ctx)),
         "guests": [{**short_state(ctx, key), "why": guest_reasons(ctx, key)} for key in order],
         "guest": person,
-        "themes": [dinner_view(ctx, row, person) for row in dinners(ctx, data["table"], person)] if person else [],
-        "gifts": [app.catalog.brief(f"furniture.{number}") for number in MEAL_GIFTS[person]] if person else [],
+        "themes": [dinner_view(ctx, row, person) for row in dinners(data["menu"], person)] if person else [],
+        "gifts": [app.catalog.brief(f"furniture.{number}") for number in MEAL_GIFTS.get(person, ())],
     }
 
 
@@ -979,36 +1128,29 @@ def pastimes(ctx: Context, person: str) -> list[dict]:
     bond = ctx.store.data("neighbor", person).get("bond") or 0
     column, order, rows = "close" if bond >= CLOSE_BOND else "early", ("Очень часто", "Часто", "Иногда", "Редко"), []
     for row in ctx.catalog.table("neighbor-routines", person.replace(".", "-")):
-        often, hours = (row.get(column) or {}).get("ru"), row.get("hours")
-        timed = isinstance(hours, str)
+        often, hours = said(row.get(column)), said(row.get("hours"))
+        timed = ":00–" in hours
         if often in order and (not timed or active_now(hours, ctx.clock.hour)):
-            rows.append(
-                {
-                    "name": row["activity"]["ru"],
-                    "often": often,
-                    "hours": hours if timed else None,
-                    "weather": (row.get("likes") or {}).get("ru"),
-                    "avoids": (row.get("avoids") or {}).get("ru"),
-                }
-            )
+            weather = said(row.get("likes"))
+            rows.append({"name": said(row["activity"]), "often": often, "hours": hours if timed else None, "weather": weather})
     return sorted(rows, key=lambda row: (not row["hours"], order.index(row["often"])))[:5]
 
 
 def levels(ctx: Context, person: str) -> list[dict]:
     """Уровни доверия: что открывает каждый и какое задание к нему ведёт."""
     catalog, perks = ctx.catalog, perks_of(ctx.catalog, person)
-    best = next(row for row in catalog.table("bond-levels", "bff-gifts") if row["neighbor"][0]["ref"] == person)
+    best = next((row for row in catalog.table("bond-levels", "bff-gifts") if row["neighbor"][0]["ref"] == person), {})
+    last = [catalog.brief(entry["ref"]) for kind in ("outfit", "recipe") for entry in best.get(kind) or ()]
     out = []
     for row in catalog.table("neighbor-planner", "shared-talents"):
         own = [{"name": perk["name"], "text": perk["effect"]} for perk in perks if perk["level"] == row["level"]]
-        extra = [catalog.brief(entry["ref"]) for entry in (*best["outfit"], *best["recipe"])] if row["level"] == MAX_BOND else []
         out.append(
             {
                 "level": row["level"],
-                "name": row["talent"]["ru"],
-                "text": row["does"]["ru"],
+                "name": said(row["talent"]),
+                "text": said(row["does"]),
                 "own": own,
-                "items": extra,
+                "items": last if row["level"] == MAX_BOND else [],
                 "memo": memo_of(catalog, person, row["level"]),
             }
         )
@@ -1021,22 +1163,23 @@ def payoff(ctx: Context, person: str) -> str:
     if bond is None:
         return "Отметьте уровень доверия, и станет видно, что откроется дальше."
     if bond == MAX_BOND:
-        return "Все уровни пройдены. Разговоры и подарки теперь нужны только Цветку дружбы."
+        return "Все уровни пройдены. Теперь общение нужно только Цветку дружбы."
     if ahead := next((perk for perk in perks if perk["level"] > bond), None):
         return f"Стоит растить до {ahead['level']} уровня: откроется «{ahead['name']}»."
     opened = "Личные таланты уже открыты. " if perks else "Личных талантов в справочнике нет. "
     return opened + "Впереди общие награды, а на 8 уровне наряд лучшего друга и особый рецепт."
 
 
-def slot_rows(catalog: Catalog, cover: Cover) -> list[dict]:
-    """Строки рецепта. Одинаковые слоты складываются."""
+def slot_rows(catalog: Catalog, stock: Stock, cover: Cover) -> list[dict]:
+    """Строки рецепта. Одинаковые слоты складываются. have None: в сумке ничего из подходящего не отмечено."""
     rows: dict[str, dict] = {}
     for slot in cover.slots:
         label = slot["label"][0].upper() + slot["label"][1:]
         picture = next(iter(slot["use"]), slot["fits"][0] if slot["fits"] else slot["label"])
-        row = rows.setdefault(label, {"label": label, "need": 0, "have": 0, "item": catalog.brief(picture)})
+        row = rows.setdefault(label, {"label": label, "need": 0, "have": None, "item": catalog.brief(picture)})
         row["need"] += slot["qty"]
-        row["have"] += slot["qty"] - slot["missing"]
+        if any(stock.have(key) is not None for key in slot["fits"]):
+            row["have"] = (row["have"] or 0) + slot["qty"] - slot["missing"]
     return list(rows.values())
 
 
@@ -1066,45 +1209,44 @@ def make_view(ctx: Context, stock: Stock, person: str, item: str, known: set[str
         "note": note,
         "missing": cover.missing,
         "ok": cover.ok and recipe in known,
-        "slots": slot_rows(catalog, cover),
+        "slots": slot_rows(catalog, stock, cover),
     }
 
 
 def makes(ctx: Context, stock: Stock, person: str, chosen: str | None) -> list[dict]:
     """Что можно приготовить или изготовить в подарок: всё любимое и ближайшее из приятного."""
     catalog, known = ctx.catalog, known_recipes(ctx)
-    loved = [key for key in catalog.neighbors[person]["loved"] if recipe_of(catalog, key)]
-    liked = [
-        key
-        for recipe in known
-        if (key := recipe if recipe in catalog.dishes else (catalog.items[recipe].get("makes") or {}).get("id"))
-        and key in catalog.items
-        and taste(catalog, person, key).mood == "liked"
-    ]
+    loved = [key for key in catalog.neighbors[person]["loved"] if key in catalog.items and recipe_of(catalog, key)]
+    liked = [key for recipe in known if (key := product_of(catalog, recipe)) and taste(catalog, person, key).mood == "liked"]
     rows = [make_view(ctx, stock, person, key, known) for key in dict.fromkeys((*loved, *liked)) if key != chosen]
     rows.sort(key=lambda row: (not row["ok"], row["mood"] != "loved", not row["known"], row["missing"], row["item"]["ru"]))
     return rows[:4]
 
 
+def own_table(data: dict, person: str) -> Stock:
+    """Свободное для этого соседа: вместе с тем, что план отложил на подарок ему же."""
+    table, gift = data["table"], data["gifts"].get(person)
+    return Stock(Counter(table.free_counts()) + Counter(gift.spend), {}, table.price) if gift else table
+
+
 def alternatives(ctx: Context, day_stock: Stock, person: str, chosen: str | None) -> list[dict]:
     """Другие подарки из сумки, лучшие сверху. Защищённое не показывается, обещанное подписано."""
-    reserve, rows = goal_reserve(ctx, ctx.stock()), []
+    free, rows = spare(ctx, ctx.stock()), []
     own = f"Подарок {dative(ctx.catalog, person)}"
     promised = {row.item: row.why for row in day_stock.claims if row.why != own and not day_stock.free(row.item)}
-    options = sorted(bag_options(ctx, ctx.stock().free_counts(), person).items(), key=lambda row: -row[1][1])
-    for key, (verdict, _) in options:
+    options = bag_options(ctx.catalog, ctx.stock().free_counts(), person)
+    for key, gift in sorted(options.items(), key=lambda row: -row[1].score):
         if key == chosen:
             continue
-        why = (
-            f"Обещано: {promised[key]}"
-            if key in promised
-            else "Отложено для вашей цели"
-            if reserve[key] >= ctx.counts[key]
-            else "Обычный подарок"
-            if verdict.mood == "neutral"
-            else taste_words(ctx, verdict)
-        )
-        rows.append({"item": ctx.catalog.brief(key), "qty": ctx.counts[key], "mood": verdict.mood, "why": why})
+        if key in promised:
+            why = f"Обещано: {promised[key]}"
+        elif not free.free(key):
+            why = "Отложено для вашей цели"
+        elif treasure(ctx.catalog, key, gift.taste.mood):
+            why = "Редкая вещь, поэтому план её не предлагает"
+        else:
+            why = "Обычный подарок" if gift.taste.mood == "neutral" else taste_words(ctx, gift.taste)
+        rows.append({"item": ctx.catalog.brief(key), "qty": ctx.counts[key], "mood": gift.taste.mood, "why": why})
     return rows[:8]
 
 
@@ -1113,18 +1255,18 @@ def person_page(app: App, query: dict) -> dict:
     key = known_person(app, query)
     day, catalog = app.day(), app.catalog
     ctx, person = day.ctx, catalog.neighbors[key]
-    service, chosen = f"service.{person['slug']}", day.sections["neighbors"].data["gifts"].get(key)
+    data, service = day.sections["neighbors"].data, f"service.{person['slug']}"
+    chosen = data["gifts"].get(key)
     state = short_state(ctx, key)
     fact = facts()["facts"].get(service)
     companion = next((row for row in catalog.table("neighbor-planner", "neighbors") if row["neighbor"][0]["ref"] == key), {})
     liked = [
         {"item": catalog.brief(item), "qty": ctx.counts[item]}
-        for item, (verdict, _) in bag_options(ctx, ctx.stock().free_counts(), key).items()
-        if verdict.mood == "liked"
+        for item, gift in bag_options(catalog, ctx.stock().free_counts(), key).items()
+        if gift.taste.mood == "liked"
     ]
     return {
         **state,
-        "names": {"to": dative(catalog, key), "with": instrumental(catalog, key), "of": genitive(catalog, key)},
         "she": person["pronouns"] == "she",
         "about": person.get("about"),
         "role": person["facts"].get("Role"),
@@ -1138,14 +1280,17 @@ def person_page(app: App, query: dict) -> dict:
         if fact and fact["status"] != "unknown"
         else None,
         "loved": [
-            {"item": catalog.brief(item), "qty": ctx.counts.get(item), "where": where(app, item)} for item in person["loved"]
+            {"item": catalog.brief(item), "qty": ctx.counts.get(item), "where": where(app, item)}
+            for item in person["loved"]
+            if item in catalog.items
         ],
         "liked": [phrase(catalog, tag) for tag in person["liked_tags"]],
         "liked_have": liked[:12],
         "disliked": [phrase(catalog, tag) for tag in person["disliked_tags"]]
-        + [catalog.name(item) for item in person["disliked"]],
+        + [catalog.name(item) for item in person["disliked"] if item in catalog.items],
+        "bag_known": bool(ctx.counts),
         "alternatives": alternatives(ctx, day.stock, key, chosen.item if chosen else None),
-        "makes": makes(ctx, day.sections["neighbors"].data["table"], key, chosen.item if chosen else None),
+        "makes": makes(ctx, own_table(data, key), key, chosen.item if chosen else None),
         "pastimes": pastimes(ctx, key),
         "hour": ctx.clock.hour,
         "requests": [
@@ -1153,9 +1298,9 @@ def person_page(app: App, query: dict) -> dict:
             for row in requests_of(catalog, key).values()
         ],
         "skills": {
-            "expert": (companion.get("expert") or {}).get("ru"),
-            "enthusiast": (companion.get("enthusiast") or {}).get("ru"),
-            "weak": (companion.get("weak") or {}).get("ru"),
+            "expert": said(companion.get("expert")),
+            "enthusiast": said(companion.get("enthusiast")),
+            "weak": said(companion.get("weak")),
         },
     }
 
@@ -1195,46 +1340,46 @@ def set_memo(app: App, body: dict) -> dict:
     return {"change_id": change.id}
 
 
+def entry(card_id: str, title: str, spend: dict[str, int], **more: object) -> dict:
+    """Запись об одном сделанном деле. В more приходит номер изменения, если отметку снимают вместе с ним."""
+    kind, _, person = card_id.partition(":")
+    record = {"module": "neighbors", "kind": kind, "title": title, "person": person, "spend": spend, "gain": {}}
+    return {**record, "at": utc_now(), **more}
+
+
 def mark(app: App, card_id: str, title: str, spend: dict[str, int], **more: object) -> str:
     """Отметка действия, которое игрок выбрал сам, а не взял из плана."""
-    clock, (kind, _, person) = app.clock(), card_id.partition(":")
-    key = f"{clock.game_day.isoformat()}|{card_id}"
+    key = f"{app.clock().game_day.isoformat()}|{card_id}"
     if app.store.get("done", key):
         raise UserError("Это уже отмечено.")
     with app.store.change(title, "action") as change:
-        change.put(
-            "done",
-            key,
-            {
-                "module": "neighbors",
-                "kind": kind,
-                "title": title,
-                "person": person,
-                "spend": spend,
-                "gain": {},
-                "at": utc_now(),
-                "change": change.id,
-                **more,
-            },
-        )
+        change.put("done", key, entry(card_id, title, spend, change=change.id, **more))
         adjust(app, change, spend, {})
     return change.id
+
+
+def talk_title(app: App, person: str) -> str:
+    return f"Поговорить с {instrumental(app.catalog, person)}"
 
 
 @router.post("/talk")
 def talk(app: App, body: dict) -> dict:
     key = known_person(app, body)
-    return {"change_id": mark(app, f"talk:{key}", f"Поговорить с {instrumental(app.catalog, key)}", {})}
+    return {"change_id": mark(app, f"talk:{key}", talk_title(app, key), {})}
 
 
 @router.post("/talk_all")
 def talk_all(app: App, body: dict) -> dict:
-    """Отдельная отметка на каждого, чтобы любую можно было снять."""
+    """Все разговоры одним изменением. Номера изменения в отметках нет, поэтому каждую можно снять отдельно."""
     ctx = app.day().ctx
-    left = [key for key in residents_of(ctx) if not ctx.is_done(f"talk:{key}")]
-    for key in left:
-        talk(app, {"id": key})
-    return {"count": len(left)}
+    waiting = [key for key in residents_of(ctx) if not ctx.store.data("neighbor", key).get("memo")]
+    left = [key for key in waiting if not ctx.is_done(f"talk:{key}")]
+    if not left:
+        raise UserError("Все разговоры уже отмечены.")
+    with app.store.change("Разговоры с соседями", "action") as change:
+        for key in left:
+            change.put("done", f"{ctx.clock.game_day.isoformat()}|talk:{key}", entry(f"talk:{key}", talk_title(app, key), {}))
+    return {"change_id": change.id, "count": len(left)}
 
 
 @router.post("/gift")
@@ -1248,7 +1393,9 @@ def give(app: App, body: dict) -> dict:
         raise UserError(f"{app.catalog.name(key)} вернёт этот подарок: такое не по вкусу.")
     spend = {item_id: 1}
     if body.get("made"):
-        cover = fit(app.day().sections["neighbors"].data["table"], slots_of(app.catalog, item_id))
+        if recipe_of(app.catalog, item_id) is None:
+            raise UserError("Рецепта этой вещи нет в справочнике.")
+        cover = fit(own_table(app.day().sections["neighbors"].data, key), slots_of(app.catalog, item_id))
         if not cover.ok:
             raise UserError("Материалов уже не хватает. Посмотрите на обновлённый список.")
         spend = dict(cover.items)
@@ -1279,7 +1426,7 @@ def meal(app: App, body: dict) -> dict:
         raise UserError("На ужин можно позвать только того, кто живёт на планете.")
     if meals_used(app.day().ctx) >= WEEK_MEALS:
         raise UserError("Оба ужина этой недели уже отмечены. Если это не так, поправьте счётчик.")
-    found = next((row for row in dinners(app.day().ctx, data["table"], key) if row.theme == theme), None) if theme else None
+    found = next((row for row in dinners(data["menu"], key) if row.theme == theme), None) if theme else None
     if theme and (found is None or not found.ok):
         raise UserError("Продуктов на эту пару уже не хватает.")
     title = f"Ужин с {instrumental(app.catalog, key)}" + (f": {THEMES[theme].lower()}" if found else "")
@@ -1294,7 +1441,7 @@ def meal_count(app: App, body: dict) -> dict:
     if not isinstance(count, int) or not 0 <= count <= WEEK_MEALS:
         raise UserError("За неделю бывает не больше двух ужинов.")
     with app.store.change(f"Ужинов на этой неделе: {count}") as change:
-        change.put("day", f"{ctx.clock.week}|meals", {"extra": count - meals_held(ctx)})
+        change.put("day", f"{ctx.clock.week}|meals", {"extra": count - len(meals_held(ctx))})
     return {"change_id": change.id}
 
 
@@ -1337,30 +1484,10 @@ def demo(app: App, change: Change) -> None:
         if key in app.catalog.dishes:
             change.put("recipe", key, {"known": True})
     change.merge("settings", "app", chef_level=MEAL_CHEF)
-    change.put(
-        "done",
-        f"{today.isoformat()}|talk:neighbor.1010",
-        {
-            "module": "neighbors",
-            "kind": "talk",
-            "title": "Поговорить с Юньго",
-            "person": "neighbor.1010",
-            "spend": {},
-            "gain": {},
-            "at": utc_now(),
-        },
-    )
-    change.put(
-        "done",
-        f"{(today - timedelta(days=1)).isoformat()}|dinner:neighbor.1013",
-        {
-            "module": "neighbors",
-            "kind": "dinner",
-            "title": "Ужин с Мсафири",
-            "person": "neighbor.1013",
-            "spend": {},
-            "gain": {},
-            "at": utc_now(),
-        },
-    )
+    yesterday = today - timedelta(days=1)
+    for day, card_id, title in (
+        (today, "talk:neighbor.1010", "Поговорить с Юньго"),
+        (yesterday, "dinner:neighbor.1013", "Ужин с Мсафири"),
+    ):
+        change.put("done", f"{day.isoformat()}|{card_id}", entry(card_id, title, {}))
     change.put("day", f"{today.isoformat()}|ask:neighbor.1018", {"request": "2 Mangoes"})

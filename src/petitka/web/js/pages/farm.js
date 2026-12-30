@@ -7,6 +7,7 @@ const GOALS = [['plump', 'Наливной'], ['strange', 'Удивительн�
 const MODES = [['collection', 'Коллекция'], ['profit', 'Прибыль'], ['recipes', 'Для рецептов'], ['easy', 'Меньше действий']]
 const AGES = [['today', 'Сегодня'], ['yesterday', 'Вчера'], ['ripe', 'Уже спелое']]
 const TOOLS = [['look', 'Подробнее', 'cursor-click'], ['water', 'Полить', 'drop'], ['plant', 'Посадить', 'plant'], ['feed', 'Удобрить', 'flask'], ['dig', 'Выкопать', 'shovel'], ['block', 'Занятая клетка', 'prohibit']]
+const CROWNS = ['dreamcrown', 'radiant']
 const QUALITY = 'item.20081'
 const FEEDS = { 'item.20080': 'Больше штук с грядки. Для наливного и сказочного бесполезно', 'item.20081': 'Выше шанс лучшего сорта', 'item.20082': 'Растёт быстрее. Не для культур на один день' }
 const plants = n => count(n, 'растение', 'растения', 'растений')
@@ -59,18 +60,18 @@ function Plot({ rows, cols, size = 72, label, cell, onStroke, single }) {
     })}</div>`
 }
 
-function bedCell(cell, ghost, index, cols) {
-  const place = `Ряд ${Math.floor(index / cols) + 1}, место ${index % cols + 1}`
+function bedCell(cell, scheme, index, cols) {
+  const place = `Ряд ${Math.floor(index / cols) + 1}, место ${index % cols + 1}`, ghost = scheme?.ghosts[index], leaves = scheme?.leave.includes(index)
   if (!cell) return { look: ghost && 'ghost', label: `${place}: ${ghost ? 'по схеме ' + ghost.ru.toLowerCase() : 'пусто'}`, body: ghost && html`<${Art} item=${ghost} />` }
-  if (!cell.crop) return { look: cell.part == null ? 'block' : 'part', label: `${place}: ${cell.part == null ? 'занято' : 'занято сказочным растением'}`, body: cell.part != null && html`<${Icon} name="crown-simple" />` }
+  if (!cell.crop) return { look: cell.part == null ? 'block' : 'part', label: `${place}: ${cell.lost ? 'растение, которого нет в справочнике' : cell.part == null ? 'занято' : 'занято сказочным растением'}`, body: cell.part != null && html`<${Icon} name="crown-simple" />` }
   const state = cell.ripe ? (cell.keep ? 'спелое, оставлено' : 'созрело') : `ещё ${days(cell.left)}, ${cell.dry ? 'не полито' : 'полито'}`
   return {
     look: [cell.ripe ? 'ripe' : 'young', !cell.ripe && cell.wet && 'wet', cell.keep && 'keep', cell.missed.length > 0 && 'weak'],
-    label: `${place}: ${(cell.grade ? cell.item.ru : cell.name).toLowerCase()}, ${state}`,
+    label: `${place}: ${(cell.grade ? cell.item.ru : cell.name).toLowerCase()}, ${state}${leaves ? ', по схеме выкопать отсюда' : ''}`,
     body: html`<${Art} item=${cell.item} />
       ${!cell.ripe && html`<span class="farm-pips">${Array.from({ length: cell.need }, (_, step) => html`<i class=${step < cell.stage && 'on'}></i>`)}</span>`}
-      ${cell.keep && html`<span class="farm-mark"><${Icon} name="push-pin" /></span>`}
-      ${cell.dry && html`<span class="farm-mark dry"><${Icon} name="drop-half" /></span>`}`,
+      ${(leaves || cell.keep) && html`<span class="farm-mark"><${Icon} name=${leaves ? 'shovel' : 'push-pin'} /></span>`}
+      ${cell.dry && !leaves && html`<span class="farm-mark dry"><${Icon} name="drop-half" /></span>`}`,
   }
 }
 
@@ -83,10 +84,10 @@ function Beds() {
     if (!data.beds.length) return html`<${Card}><${Empty} icon="farm" title="Грядок пока нет" action=${html`<div class="row wrap">
       <${Button} kind="main" icon="plus" onClick=${() => bedSheet()}>Добавить грядку<//><${Button} icon="magic-wand" onClick=${() => go('/farm/plan')}>Подобрать схему<//></div>`}>
       Задайте размер, как в игре, и отметьте, что где растёт. Дальше Петитка сама напомнит про полив и сбор.<//><//>`
-    const urgent = bed => bed.ripe ? 'harvest' : bed.dry ? 'water' : bed.scheme?.left && bed.scheme.ready ? 'sow' : null
+    const urgent = bed => bed.ripe ? 'harvest' : bed.dry ? 'water' : bed.scheme?.ready ? 'sow' : null
     const first = data.beds.find(urgent)
     return html`<div class="farm-summary row wrap">
-        <${Badge} icon="plant">Растений: ${data.plots} из ${data.plot_limit}<//><${Fact} id="farm.plot-limit" short />
+        <${Badge} icon="plant">${plants(data.plots)}<//><${Fact} id="farm.plot-limit" short />
         <button type="button" class="farm-level" onClick=${() => levelSheet(data)}><${Icon} name="star" />${data.level == null ? 'Уровень фермерства не указан' : `Фермерство: ${data.level} уровень`}<${Icon} name="pencil-simple" /></button>
         ${data.next_level && html`<span class="small muted grow">До ${data.next_level.level} уровня: ${data.next_level.goal.toLowerCase()}</span>`}
         <div class="farm-add"><${Button} small icon="plus" onClick=${() => bedSheet()}>Грядка<//></div></div>
@@ -102,35 +103,41 @@ function status(bed) {
   if (bed.dry) parts.push(`не полито ${bed.dry}`)
   if (!bed.ripe && !bed.dry && bed.next) parts.push(`полито, урожай через ${days(bed.next)}`)
   if (bed.kept && !parts.length) parts.push(`оставлено ${bed.kept}`)
-  return parts.join(', ') || (bed.scheme?.left ? 'ждёт посадки по схеме' : bed.plants ? 'всё в порядке' : 'пустая грядка')
+  return parts.join(', ') || (bed.scheme?.ready ? 'ждёт посадки по схеме' : bed.plants ? 'всё в порядке' : 'пустая грядка')
 }
 
 function Bed({ bed, data, main, edit, setEdit }) {
+  const [past, setPast] = useState([]) // правки кистью, отменяются по одной с последней
   const tool = edit?.tool || 'look'
   const stroke = cells => {
     if (tool === 'look') return openSheet(`${bed.name}: клетка`, () => html`<${CellCard} bed=${bed.id} index=${cells[0]} />`)
     if (tool === 'plant' && !edit.crop) return
     act('/farm/paint', { bed: bed.id, tool, cells, crop: edit.crop, age: edit.age || 'today', item: edit.item || QUALITY }, null)
+      .then(answer => answer && setPast(old => [...old, answer.change_id]))
   }
+  const undo = () => { act('/today/undo', { change_id: past.at(-1) }, null); setPast(past.slice(0, -1)) }
   const kind = name => main === name ? 'main' : 'soft'
   return html`<article class=${cls('card', bed.cols > 7 && 'farm-wide')}>
     <div class="card-head"><div class="grow"><h2>${bed.name}</h2><span class="small muted">${status(bed)}</span></div>
       <div class="farm-bed-tools">${!bed.scheme && html`<${Button} kind="ghost" small icon="magic-wand" onClick=${() => go(`/farm/plan/plump/auto/${bed.id}`)}>Схема<//>`}
-      <${Button} kind=${edit ? 'soft' : 'ghost'} small icon=${edit ? 'check' : 'paint-brush'} onClick=${() => setEdit(edit ? null : { tool: bed.plants ? 'water' : 'plant' })}>${edit ? 'Готово' : 'По клеткам'}<//>
+      <${Button} kind=${edit ? 'soft' : 'ghost'} small icon=${edit ? 'check' : 'paint-brush'} onClick=${() => { setPast([]); setEdit(edit ? null : { tool: bed.plants ? 'water' : 'plant' }) }}>${edit ? 'Готово' : 'По клеткам'}<//>
       <${Button} kind="ghost" small icon="pencil-simple" title=${'Изменить грядку: ' + bed.name} onClick=${() => bedSheet(bed)} /></div></div>
     <${Plot} rows=${bed.rows} cols=${bed.cols} label=${bed.name} single=${tool === 'look'} onStroke=${stroke}
-      cell=${index => bedCell(bed.cells[index], bed.scheme?.ghosts[index], index, bed.cols)} />
-    ${(bed.ripe > 0 || bed.dry > 0 || (bed.scheme?.left > 0 && bed.scheme.ready)) && html`<div class="row wrap">
+      cell=${index => bedCell(bed.cells[index], bed.scheme, index, bed.cols)} />
+    ${(bed.ripe > 0 || bed.dry > 0 || bed.scheme?.ready) && html`<div class="row wrap">
       ${bed.ripe > 0 && html`<${Button} kind=${kind('harvest')} icon="basket" onClick=${() => harvestSheet(bed.id)}>Собрать готовое<//>`}
       ${bed.dry > 0 && html`<${Button} kind=${kind('water')} icon="drop" onClick=${() => act('/farm/water', { bed: bed.id }, 'Полито')}>Полить всё<//>`}
-      ${bed.scheme?.left > 0 && bed.scheme.ready && html`<${Button} kind=${kind('sow')} icon="plant" onClick=${() => act('/farm/sow', { bed: bed.id }, 'Посажено')}>Посадить по схеме<//>`}
+      ${bed.scheme?.ready && html`<${Button} kind=${kind('sow')} icon=${bed.scheme.sows ? 'plant' : 'shovel'} onClick=${() => act('/farm/sow', { bed: bed.id }, 'Отмечено по схеме')}>${bed.scheme.sows ? 'Посадить по схеме' : 'Пересадить по схеме'}<//>`}
     </div>`}
-    ${edit && html`<${Brushes} edit=${edit} setEdit=${setEdit} crops=${data.crops} fertilizers=${data.fertilizers} />`}
-    ${bed.pair && html`<div class="farm-tip"><${Icon} name="crown-simple" size="22px" /><span class="grow">Наливной и удивительный (${bed.pair.name}) стоят спелыми. ${bed.pair.open ? 'Можно растить сказочный.' : 'Пара пригодится на 6 уровне фермерства.'}</span>
-      ${bed.pair.open && bed.scheme?.goal !== 'dreamcrown' && html`<${Button} small onClick=${() => go(`/farm/plan/dreamcrown/${bed.pair.crop}/${bed.id}`)}>Схема<//>`}</div>`}
-    ${bed.scheme && html`<div class="row small"><${Icon} name="magic-wand" /><span class="grow muted">${bed.scheme.title}${!bed.scheme.ready && bed.scheme.left ? '. Сначала вырастите родителей' : bed.scheme.moves ? '. Пересадите родителей на места по схеме' : ''}</span>
+    ${edit && html`<${Brushes} edit=${edit} setEdit=${setEdit} crops=${data.crops} fertilizers=${data.fertilizers} undo=${past.length > 0 && undo} />`}
+    ${bed.pair && !CROWNS.includes(bed.scheme?.goal) && html`<div class="farm-tip"><${Icon} name="crown-simple" size="22px" /><span class="grow">${pairText(bed.pair)}</span>
+      ${bed.pair.open && html`<${Button} small onClick=${() => go(`/farm/plan/dreamcrown/${bed.pair.crop}/${bed.id}`)}>Схема<//>`}</div>`}
+    ${bed.scheme && html`<div class="row small"><${Icon} name="magic-wand" /><span class="grow muted">${[bed.scheme.title, bed.scheme.wait || bed.scheme.todo].filter(Boolean).join('. ')}</span>
       <${Button} kind="ghost" small icon="x" title="Убрать схему" onClick=${() => act('/farm/scheme/remove', { bed: bed.id }, 'Схема убрана')} /></div>`}</article>`
 }
+
+const pairText = ({ name, state, lacks, open }) => state === 'half' ? `Один родитель сказочного сорта (${name}) уже вырос. Нужен ещё ${lacks}.`
+  : `Наливной и удивительный (${name}) ${state === 'here' ? 'стоят спелыми' : 'созрели на разных грядках'}. ${open ? 'Можно растить сказочный.' : 'Пара пригодится на 6 уровне фермерства.'}`
 
 const CropStrip = ({ crops, value, onPick, auto }) => html`<div class="farm-strip" role="group" aria-label="Культура">
   ${auto && html`<button type="button" class=${cls('farm-crop', !value && 'on')} aria-pressed=${!value} title="Подобрать культуру" onClick=${() => onPick(null)}><${Icon} name="magic-wand" size="24px" /><span>Любая</span></button>`}
@@ -138,8 +145,9 @@ const CropStrip = ({ crops, value, onPick, auto }) => html`<div class="farm-stri
     title=${`${crop.item.ru}. Семян: ${crop.seeds ?? 'неизвестно'}`} onClick=${() => onPick(crop.key)}><${Art} item=${crop.item} size=${34} /><span>${crop.item.ru}</span>
     ${crop.seeds > 0 && html`<b>${crop.seeds}</b>`}</button>`)}</div>`
 
-function Brushes({ edit, setEdit, crops, fertilizers }) {
-  return html`<div class="farm-brushes"><div class="row wrap" role="group" aria-label="Что сделать с клеткой">${TOOLS.map(([key, text, icon]) => html`<${Chip} key=${key} on=${edit.tool === key} icon=${icon} onClick=${() => setEdit({ ...edit, tool: key })}>${text}<//>`)}</div>
+function Brushes({ edit, setEdit, crops, fertilizers, undo }) {
+  return html`<div class="farm-brushes"><div class="row wrap" role="group" aria-label="Что сделать с клеткой">${TOOLS.map(([key, text, icon]) => html`<${Chip} key=${key} on=${edit.tool === key} icon=${icon} onClick=${() => setEdit({ ...edit, tool: key })}>${text}<//>`)}
+      <${Button} kind="ghost" small icon="arrow-counter-clockwise" disabled=${!undo} onClick=${undo}>Отменить<//></div>
     ${edit.tool === 'plant' && html`<${CropStrip} crops=${crops} value=${edit.crop} onPick=${crop => setEdit({ ...edit, crop })} />
       <div class="row wrap small"><span>Когда посажено:</span><${Segments} label="Когда посажено" value=${edit.age || 'today'} options=${AGES} onChange=${age => setEdit({ ...edit, age })} /></div>`}
     ${edit.tool === 'feed' && html`<div class="row wrap" role="group" aria-label="Удобрение">${fertilizers.map(item => html`<${Chip} key=${item.id} on=${(edit.item || QUALITY) === item.id} title=${FEEDS[item.id]} onClick=${() => setEdit({ ...edit, item: item.id })}>
@@ -155,7 +163,7 @@ function CellCard({ bed: id, index }) {
     const paint = (tool, more, text = 'Готово') => act('/farm/paint', { bed: id, tool, cells: [index], ...more }, text)
     if (!bed) return html`<${Empty} title="Этой грядки уже нет" />`
     if (cell && !cell.crop) return html`<${Empty} icon=${cell.part == null ? 'prohibit' : 'crown-simple'} title=${cell.part == null ? 'Клетка занята' : 'Здесь сказочное растение'}
-      action=${cell.part == null && html`<${Button} onClick=${() => paint('block')}>Освободить<//>`}>${cell.part == null ? 'Схемы её обходят.' : 'Оно занимает четыре клетки.'}<//>`
+      action=${cell.part == null && html`<${Button} onClick=${() => paint('block')}>Освободить<//>`}>${cell.lost ? 'Этой культуры нет в новом справочнике. Отметка сохранится и вернётся вместе с ней.' : cell.part == null ? 'Схемы её обходят.' : 'Оно занимает четыре клетки.'}<//>`
     if (!cell) return html`<h3>Что здесь растёт</h3><${CropStrip} crops=${data.crops} value=${crop} onPick=${setCrop} />
       <${Labeled} label="Когда посажено"><${Segments} label="Когда посажено" value=${when} options=${AGES} onChange=${setWhen} /><//>
       <div class="row wrap"><${Button} kind="main" icon="plant" disabled=${!crop} onClick=${() => paint('plant', { crop, age: when }, 'Посажено')}>Посадить<//>
@@ -266,10 +274,10 @@ function Lab({ args }) {
 function LabForm({ data, args: [goal, crop, bed] }) {
   const known = data.beds.find(row => row.id === bed)
   const [want, set] = useState({ goal: GOALS.some(([key]) => key === goal) ? goal : 'plump', crop: data.crops.some(row => row.key === crop) ? crop : null, bed: known?.id || null,
-    mode: 'collection', rows: 4, cols: 6, seeds: null, blocked: [], stay: true, variant: null })
+    mode: 'collection', rows: 4, cols: 6, seeds: null, blocked: [], stay: null, variant: null })
   const change = fields => set(old => ({ ...old, ...fields }))
   const plan = { goal: want.goal, mode: want.mode, crop: want.crop || '', seeds: want.seeds || '', variant: want.goal === 'radiant' && want.variant || '',
-    ...want.bed ? { bed: want.bed, stay: want.stay ? '1' : '0' } : { rows: want.rows, cols: want.cols, blocked: want.blocked.join(',') } }
+    ...want.bed ? { bed: want.bed, stay: want.stay == null ? '' : want.stay ? '1' : '0' } : { rows: want.rows, cols: want.cols, blocked: want.blocked.join(',') } }
   const answer = useApi('/farm/layout?' + new URLSearchParams(plan))
   const place = data.beds.find(row => row.id === want.bed)
   const art = grade => (data.crops.find(row => row.key === (want.crop || answer.data?.crop.key)) || data.crops[0]).grades.find(row => row.grade === grade).item
@@ -280,8 +288,8 @@ function LabForm({ data, args: [goal, crop, bed] }) {
         <${Art} item=${art(key)} size=${38} /><span>${text}</span></button>`)}</div></div>
       <div class="stack"><h3>Культура</h3><${CropStrip} crops=${data.crops} value=${want.crop} auto onPick=${key => change({ crop: key, variant: null })} /></div>
       <div class="stack"><h3>Что важнее</h3><div class="row wrap" style="gap:6px">${MODES.map(([key, text]) => html`<${Chip} key=${key} on=${want.mode === key} onClick=${() => change({ mode: key })}>${text}<//>`)}</div></div>
-      <div class="stack"><h3>Где</h3><div class="row wrap" style="gap:6px"><${Chip} on=${!want.bed} icon="plus" onClick=${() => change({ bed: null })}>Новая<//>${data.beds.map(row => html`<${Chip} key=${row.id} on=${want.bed === row.id} onClick=${() => change({ bed: row.id })}>${row.name}<//>`)}</div>
-        ${place ? place.plants > 0 && html`<${Switch} on=${want.stay} onChange=${stay => change({ stay })}>Оставить всё, что растёт<//>`
+      <div class="stack"><h3>Где</h3><div class="row wrap" style="gap:6px"><${Chip} on=${!want.bed} icon="plus" onClick=${() => change({ bed: null, stay: null })}>Новая<//>${data.beds.map(row => html`<${Chip} key=${row.id} on=${want.bed === row.id} onClick=${() => change({ bed: row.id, stay: null })}>${row.name}<//>`)}</div>
+        ${place ? place.plants > 0 && html`<${Switch} on=${want.stay ?? answer.data?.stay ?? true} onChange=${stay => change({ stay })}>Оставить всё, что растёт<//>`
           : html`<div class="row wrap"><${Stepper} value=${want.rows} min=${1} max=${16} onChange=${rows => resize({ rows })} label="Рядов" /><span class="muted">на</span><${Stepper} value=${want.cols} min=${1} max=${16} onChange=${cols => resize({ cols })} label="Мест в ряду" /></div>`}</div>
       <div class="stack"><h3>Сколько сажать</h3><div class="row wrap"><${Chip} on=${!want.seeds} onClick=${() => change({ seeds: null })}>Сколько нужно<//><${Stepper} value=${want.seeds} min=${1} max=${90} onChange=${seeds => change({ seeds })} label="Сколько семян" /></div></div>
       <div class="row between wrap"><h3>Уровень фермерства</h3><${Stepper} value=${data.level} max=${12} onChange=${level => act('/farm/level', { level }, null)} label="Уровень фермерства" /></div></aside>
@@ -295,7 +303,7 @@ function Result({ result, want, plan, place, onBlock, onVariant }) {
       <ul class="farm-path">${locked.path.map(row => html`<li key=${row.level}><b>${row.level} уровень</b><span>${row.goal}</span></li>`)}</ul><p class="small">Ниже то, что полезно сделать уже сейчас.</p></div>`}
     ${result.level == null && html`<div class="farm-tip"><${Icon} name="info" size="22px" /><span>Уровень фермерства не указан, поэтому схема показана без учёта ограничений.</span></div>`}
     ${result.variants.length > 0 && html`<div class="card"><h3>Какая раскраска нужна</h3><div class="tiles" style="--tile:104px">${result.variants.map(row => html`<${Item} key=${row.item.id} item=${row.item} picked=${want.variant === row.item.id} mark=${row.have && 'check'} onClick=${() => onVariant(row.item.id)} />`)}</div></div>`}
-    ${!steps.length && html`<${Card}><${Empty} icon="farm" title="На грядке нет места">Соберите урожай или разрешите занять клетки, выключив «Оставить всё, что растёт».<//><//>`}
+    ${!steps.length && html`<${Card}><${Empty} icon="farm" title="Сажать некуда">${result.full}<//><//>`}
     ${steps.map((step, index) => html`<${Step} key=${index} step=${step} index=${index} total=${steps.length} plan=${plan} place=${place} onBlock=${onBlock} />`)}`
 }
 
@@ -320,16 +328,17 @@ function Step({ step, index, total, plan, place, onBlock }) {
         <span class="grow small"><b>${row.item.ru}</b> × ${row.count}<br /><span class="muted">${row.text}</span></span></div>`)}
         ${!place && html`<span class="small muted">Нажмите на клетку, если там камень или дорожка.</span>`}</div></div>
     ${step.plants > 0 && html`<dl class="farm-numbers">
-      <div><dt>Полив</dt><dd>${count(step.waterings, 'раз', 'раза', 'раз')}</dd><span>по разу в день до сбора</span></div>
+      <div><dt>Полив</dt><dd>${count(step.waterings, 'раз', 'раза', 'раз')}</dd><span>${step.waterings > 1 ? 'по разу в день до сбора' : 'в день посадки'}</span></div>
       <div><dt>До урожая</dt><dd>${days(step.days)}</dd><span>${step.harvests > 1 ? `одна посадка даёт ${count(step.harvests, 'сбор', 'сбора', 'сборов')}` : 'один сбор, потом новые семена'}</span></div>
       ${step.harvest && html`<div><dt>Урожай</dt><dd>${step.harvest[0]}–${step.harvest[1]}</dd><span>${step.harvests > 1 ? 'за все сборы' : 'за сбор'}, около ${num(step.money)} монеток</span></div>`}
-      ${step.chance.map(row => html`<div key=${row.grade} class="wide"><dt>${row.name}: хотя бы один за сбор</dt><dd>${row.any[0]}–${row.any[1]}%</dd><span>${plants(row.plants)}, у каждого ${row.each[0]}%, а ${row.with} ${row.each[1]}%</span></div>`)}</dl>`}
+      ${step.chance.map(row => html`<div key=${row.grade} class="wide"><dt>${row.name}: хотя бы один за сбор</dt><dd>${row.any[0]}–${row.any[1]}%</dd><span>${plants(row.plants)}, у каждого ${row.equal ? '' : 'в среднем '}${row.each[0]}%, а ${row.with} ${row.each[1]}%</span></div>`)}</dl>`}
+    ${step.limit && html`<div class="farm-tip"><${Icon} name="info" size="22px" /><span class="grow">${step.limit}</span><${Fact} id="farm.plot-limit" short /></div>`}
     ${step.seeds.length > 0 && html`<div class="stack"><h3>Семена</h3>${step.seeds.map(row => html`<${ItemRow} key=${row.item.id} item=${row.item} qty=${row.qty} note=${seedNote(row)}>
         ${row.buy > 0 && row.cost != null ? html`<${Badge} tone="sun" icon="coins">${num(row.cost)}<//>` : row.buy === 0 && html`<${Badge} tone="leaf" icon="check">Хватает<//>`}<//>`)}
       ${cost > 0 && step.seeds.length > 1 && html`<div class="row between"><span class="muted">Докупить семян</span><b>${num(cost)} монеток</b></div>`}</div>`}
-    ${step.fertilizer && html`<${ItemRow} item=${step.fertilizer} note=${`${step.fertilizer.have == null ? 'Сколько есть, неизвестно' : `В сумке: ${step.fertilizer.have}`}. Вносят вместе с водой, один раз за урожай`} />`}
+    ${step.fertilizer && html`<${ItemRow} item=${step.fertilizer} qty=${step.fertilizer.need} note=${`${step.fertilizer.have == null ? 'Сколько есть, неизвестно' : `В сумке: ${step.fertilizer.have}`}. Вносят вместе с водой, один раз за урожай`} />`}
     <div class="stack"><h3>Почему так</h3><${Why} items=${step.note ? [...step.why, step.note] : step.why} /><div class="row wrap small muted"><span>Правила и источники:</span>${step.facts.map(id => html`<${Fact} key=${id} id=${id} short />`)}</div></div>
-    ${step.later && !step.locked && html`<p class="small muted">Когда пара созреет, на её грядке появится кнопка для этой схемы.</p>`}
+    ${step.later && !step.locked && html`<p class="small muted">Когда закончите прошлый шаг, на грядке появится подсказка с этой схемой.</p>`}
     ${step.plants > 0 && !step.later && !step.locked && html`<div class="row wrap"><${Button} kind=${index === 0 ? 'main' : 'soft'} icon="check" onClick=${save}>${place ? `Сохранить на грядке «${place.name}»` : 'Сохранить как новую грядку'}<//></div>`}</article>`
 }
 
@@ -351,8 +360,8 @@ function Rare() {
         <div class="grow stack tight"><span class="small muted">Следующая цель</span><h2>${data.aim.item.ru}</h2><span>${data.aim.why}</span></div>
         <${Button} kind="main" icon="magic-wand" onClick=${() => go(['/farm/plan', data.aim.goal, data.aim.crop, data.aim.bed].filter(Boolean).join('/'))}>Показать схему<//></article>`
       : html`<${Card}><${Empty} icon="trophy" title="Доступные сорта собраны">Следующие откроются с новым уровнем фермерства.<//><//>`}
-    <${Section} title="Коллекция" note=${`Собрано ${data.found} из ${data.total}. Слева направо: наливной, удивительный, сказочный и четыре сияющих. Нажмите, чтобы отметить или защитить.`}>
-      <div class="farm-rare">${data.rows.map(row => html`<article class="card" key=${row.key}><div class="row"><${Art} item=${row.item} size=${30} /><h3 class="grow">${row.item.ru}</h3><span class="small muted">${row.grades.filter(entry => entry.have).length} из ${row.grades.length}</span></div>
+    <${Section} title="Коллекция" note=${`${data.known ? `Собрано ${data.found} из ${data.total}` : 'Пока ничего не отмечено'}. Слева направо: наливной, удивительный, сказочный и четыре сияющих. Название видно при наведении. Нажмите, чтобы отметить или защитить.`}>
+      <div class="farm-rare">${data.rows.map(row => html`<article class="card" key=${row.key}><div class="row"><${Art} item=${row.item} size=${30} /><h3 class="grow">${row.item.ru}</h3>${row.grades.some(entry => entry.known || entry.have) && html`<span class="small muted">${row.grades.filter(entry => entry.have).length} из ${row.grades.length}</span>`}</div>
           <div class="farm-rare-row">${[...row.grades].sort((a, b) => ORDER.indexOf(a.grade) - ORDER.indexOf(b.grade)).map(entry => html`<${Item} key=${entry.item.id} item=${entry.item} name=${false} off=${!entry.have} qty=${entry.qty > 0 ? entry.qty : undefined}
             mark=${entry.locked ? 'lock-simple' : entry.have && 'check'} onClick=${() => rareSheet(entry.item.id)} />`)}</div></article>`)}</div><//>`}<//>`
 }

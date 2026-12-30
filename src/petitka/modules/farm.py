@@ -5,30 +5,65 @@ from __future__ import annotations
 import json
 import uuid
 from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
 from ..app import App
 from ..catalog import Catalog
-from ..layouts import CROWNS, GOALS, MAX_SIDE, MODES, PLOT_LIMIT, SPEED, Farmer, Planner, Request, Rules, plants, words
+from ..layouts import (
+    CROWNS,
+    GOALS,
+    MAX_SIDE,
+    MODES,
+    PARENTS,
+    PLOT_LIMIT,
+    QUALITY,
+    SOWN,
+    SPEED,
+    YIELD,
+    Farmer,
+    Planner,
+    Request,
+    Rules,
+    plants,
+)
 from ..plan import Card, Context, Section, adjust
 from ..stock import Stock
 from ..store import Change
 from ..web import Router, UserError
+from ..words import count
 
 router = Router("farm")
-RARE = ("plump", "strange", *CROWNS)
+RARE = (*PARENTS, *CROWNS)
 GRADES = {"stunted": "Невзрачный", "regular": "Обычный", **{key: GOALS[key] for key in RARE}}
 AGES = {"today": 0, "yesterday": 1, "ripe": None}
-TOOLS = ("water", "plant", "dig", "block", "keep", "ripe", "wait", "feed")
+LABELS = {
+    "water": "Полито",
+    "plant": "Посажено",
+    "dig": "Убрано с грядки",
+    "block": "Занятые клетки",
+    "keep": "Оставить на грядке",
+    "ripe": "Уже созрело",
+    "wait": "Ещё растёт",
+    "feed": "Удобрено",
+}
+FEEDS = (QUALITY, YIELD, SPEED)
 WHERE = "/farm"
 Cells = list[dict | None]
+Place = tuple[str, int]  # грядка и клетка
 
 
 @lru_cache(maxsize=2)
 def rules(catalog: Catalog) -> Rules:
     return Rules(catalog)
+
+
+def crops_of(app: App) -> dict[str, dict]:
+    """Культуры, для которых в справочнике есть всё нужное."""
+    return rules(app.catalog).farm
 
 
 # Состояние грядки -------------------------------------------------------------------------------------
@@ -67,20 +102,25 @@ def likely_grade(catalog: Catalog, cell: dict, today: date) -> str:
     """Самый вероятный сорт, если игрок его не отметил."""
     if cell.get("grade"):
         return cell["grade"]
-    stages = catalog.farm[cell["crop"]]["stages"]
+    stages = rules(catalog).farm[cell["crop"]]["stages"]
     odds = rules(catalog).odds(cell["crop"], max(0, stages - len(missed(cell, today))))
     return "stunted" if odds["stunted"] > odds["regular"] else "regular"
 
 
-def regrow_days(app: App, crop: str) -> int:
-    """Сколько дней до следующего сбора. Источники молчат, поэтому берём срок первого роста или поправку игрока."""
-    return app.store.data("farm", "regrow").get(crop) or app.catalog.farm[crop]["days"]
+def growth_days(app: App, crop: str, cut: int = 0) -> int:
+    """Срок роста. О росте после сбора источники молчат, поэтому берём срок первого роста или поправку игрока."""
+    return cut and app.store.data("farm", "regrow").get(crop) or crops_of(app)[crop]["days"]
+
+
+def lasting(app: App, cell: dict) -> bool:
+    """Даст ли растение ещё один урожай после ближайшего сбора."""
+    return cell["cut"] + 1 < crops_of(app)[cell["crop"]]["harvests"]
 
 
 def after_harvest(app: App, cell: dict, grade: str, today: date) -> dict | None:
-    if grade in CROWNS or cell["cut"] + 1 >= app.catalog.farm[cell["crop"]]["harvests"]:
+    if grade in CROWNS or not lasting(app, cell):
         return None
-    return new_cell(cell["crop"], regrow_days(app, cell["crop"]), today, cut=cell["cut"] + 1)
+    return new_cell(cell["crop"], growth_days(app, cell["crop"], cell["cut"] + 1), today, cut=cell["cut"] + 1)
 
 
 def crown_square(bed: dict, index: int) -> list[int]:
@@ -99,13 +139,10 @@ def crown_square(bed: dict, index: int) -> list[int]:
     return []
 
 
-def ready_pair(bed: dict, today: date) -> str | None:
-    """Культура, у которой на грядке стоят спелые наливной и удивительный."""
-    grown: dict[str, set] = {}
-    for cell in bed["cells"]:
-        if ripe(cell, today) and cell.get("grade"):
-            grown.setdefault(cell["crop"], set()).add(cell["grade"])
-    return next((crop for crop, grades in grown.items() if {"plump", "strange"} <= grades), None)
+def next_ripe(bed: dict, today: date) -> int | None:
+    """Через сколько дней созреет ближайшее растение."""
+    left = [cell["need"] - age(cell, today) for cell in bed["cells"] if planted(cell) and not ripe(cell, today)]
+    return min(left, default=None)
 
 
 def gatherable(bed: dict, today: date) -> list[int]:
@@ -113,54 +150,96 @@ def gatherable(bed: dict, today: date) -> list[int]:
     return [index for index, cell in enumerate(bed["cells"]) if ripe(cell, today) and not cell.get("keep")]
 
 
-def to_plant(bed: dict) -> dict[int, dict]:
-    """Клетки схемы, которые ещё пусты: номер → культура."""
-    spots = (bed.get("scheme") or {}).get("cells") or []
+# Схема на грядке ----------------------------------------------------------------------------------------------
+
+
+@dataclass
+class Work:
+    """Что отделяет грядку от её схемы."""
+
+    dig: list[int] = field(default_factory=list)  # выкопать: стоит на чужом месте
+    move: dict[int, Place] = field(default_factory=dict)  # пересадить: куда → откуда
+    plant: dict[int, str] = field(default_factory=dict)  # посадить: клетка → культура
+    wait: str | None = None  # почему начинать рано
+
+    @property
+    def ready(self) -> bool:
+        return not self.wait and bool(self.dig or self.move or self.plant)
+
+
+def scheme_spots(bed: dict) -> dict[int, dict]:
+    return {index: spot for index, spot in enumerate((bed.get("scheme") or {}).get("cells") or []) if spot and spot.get("crop")}
+
+
+def in_place(bed: dict, today: date) -> set[int]:
+    """Клетки, где родители уже стоят так, как просит схема."""
     return {
-        index: spot
-        for index, spot in enumerate(spots)
-        if spot and spot.get("crop") and spot["role"] in ("grow", "mate", "new", "color") and bed["cells"][index] is None
+        index
+        for index, spot in scheme_spots(bed).items()
+        if spot["role"] in PARENTS and parent_kind(bed["cells"][index], today) == (spot["crop"], spot["role"])
     }
 
 
-def moves(app: App, bed: dict, today: date) -> dict[int, int]:
-    """Кого из спелых родителей пересадить на место по схеме: куда → откуда."""
-    spots = (bed.get("scheme") or {}).get("cells") or []
-    places = {index: spot for index, spot in enumerate(spots) if spot and spot["role"] in ("plump", "strange")}
-    out: dict[int, int] = {}
-    for index, spot in places.items():
-        if bed["cells"][index] is not None:
+def parent_kind(cell: dict | None, today: date) -> tuple[str, str] | None:
+    """Культура и сорт спелого родителя."""
+    return (cell["crop"], cell["grade"]) if ripe(cell, today) and cell.get("grade") in PARENTS else None
+
+
+def free_parents(app: App, today: date) -> dict[Place, tuple[str, str]]:
+    """Спелые наливные и удивительные, которые не заняты в схеме своей грядки."""
+    return {
+        (key, index): kind
+        for key, bed in all_beds(app).items()
+        for index, cell in enumerate(bed["cells"])
+        if (kind := parent_kind(cell, today)) and index not in in_place(bed, today)
+    }
+
+
+def scheme_work(app: App, key: str, bed: dict, today: date) -> Work:
+    """Сравнивает грядку со схемой. Редкое и то, что игрок решил оставить, никогда не выкапывается."""
+    work, spots, cells, done = Work(), scheme_spots(bed), bed["cells"], in_place(bed, today)
+    waiting = {index: spot for index, spot in spots.items() if spot["role"] in PARENTS and index not in done}
+    lacking, crowded, unpicked = [], False, False
+    if waiting:
+        # Сначала родители с этой грядки, причём те, что стоят на чужом месте схемы.
+        spare = sorted(free_parents(app, today).items(), key=lambda row: (row[0][0] != key, row[0][1] not in spots))
+        for index, spot in waiting.items():
+            if source := next((at for at, kind in spare if kind == (spot["crop"], spot["role"])), None):
+                work.move[index] = source
+                spare = [row for row in spare if row[0] != source]
+            else:
+                lacking.append("наливной" if spot["role"] == "plump" else "удивительный")
+    leaving = {index for place, index in work.move.values() if place == key}
+    for index, spot in spots.items():
+        cell = None if index in leaving else cells[index]
+        if index in done or planted(cell) and spot["role"] in SOWN and cell["crop"] == spot["crop"]:
             continue
-        source = next(
-            (
-                other
-                for other, cell in enumerate(bed["cells"])
-                if other not in out.values()
-                and ripe(cell, today)
-                and cell["crop"] == spot["crop"]
-                and cell.get("grade") == spot["role"]
-                and not (other in places and places[other]["role"] == spot["role"])
-            ),
-            None,
-        )
-        if source is not None:
-            out[index] = source
-    return out
+        if cell and (not planted(cell) or cell.get("keep") or cell.get("grade") in RARE):
+            crowded |= index in waiting
+            continue
+        if ripe(cell, today):
+            unpicked = True
+        elif cell:
+            work.dig.append(index)
+        if spot["role"] in SOWN:
+            work.plant[index] = spot["crop"]
+    swap_places(work, key, spots, cells)
+    if lacking:
+        work.wait = f"Сначала вырастите родителей: нужен {' и '.join(dict.fromkeys(lacking))}."
+    elif crowded:
+        work.wait = "Место родителя занято. Подберите схему заново."
+    elif unpicked:
+        work.wait = "Сначала соберите спелое: оно стоит на местах схемы."
+    return work
 
 
-def parents_ready(app: App, bed: dict, today: date) -> bool:
-    """Все ли родители схемы стоят на грядке. Для обычных схем всегда да."""
-    spots = (bed.get("scheme") or {}).get("cells") or []
-    waiting = moves(app, bed, today)
-    return all(
-        index in waiting or (ripe(bed["cells"][index], today) and bed["cells"][index].get("grade") == spot["role"])
-        for index, spot in enumerate(spots)
-        if spot and spot["role"] in ("plump", "strange")
-    )
-
-
-def seed_counts(catalog: Catalog, bed: dict) -> Counter:
-    return Counter(catalog.farm[spot["crop"]]["seed"]["id"] for spot in to_plant(bed).values())
+def swap_places(work: Work, key: str, spots: dict[int, dict], cells: Cells) -> None:
+    """Растение с места родителя уходит туда, где родитель стоял, если схема не ждёт там другого."""
+    for target, (place, source) in list(work.move.items()):
+        if target in work.dig and place == key and (source not in spots or work.plant.get(source) == cells[target]["crop"]):
+            work.dig.remove(target)
+            work.plant.pop(source, None)
+            work.move[source] = (key, target)
 
 
 # Чтение -------------------------------------------------------------------------------------------------
@@ -169,13 +248,11 @@ def seed_counts(catalog: Catalog, bed: dict) -> Counter:
 def cell_view(app: App, cell: dict | None, today: date) -> dict | None:
     if not cell or not planted(cell):
         return cell
-    catalog, done = app.catalog, ripe(cell, today)
+    catalog, done, info = app.catalog, ripe(cell, today), crops_of(app)[cell["crop"]]
     passed = age(cell, today)
     grade = cell.get("grade")
     skipped = missed(cell, today)
-    odds = rules(catalog).odds(
-        cell["crop"], max(0, catalog.farm[cell["crop"]]["stages"] - len(skipped)), quality=cell.get("feed") == "item.20081"
-    )
+    odds = rules(catalog).odds(cell["crop"], max(0, info["stages"] - len(skipped)), quality=cell.get("feed") == QUALITY)
     return {
         "crop": cell["crop"],
         "item": catalog.brief(
@@ -183,7 +260,7 @@ def cell_view(app: App, cell: dict | None, today: date) -> dict | None:
             if grade != "radiant"
             else cell.get("item") or rules(catalog).grade_item(cell["crop"], "radiant")
         ),
-        "name": catalog.farm[cell["crop"]]["ru"],
+        "name": info["ru"],
         "ripe": done,
         "dry": dry(cell, today),
         "wet": today.isoformat() in cell["wet"],
@@ -197,67 +274,124 @@ def cell_view(app: App, cell: dict | None, today: date) -> dict | None:
         "missed": skipped,
         "regrown": cell["cut"] > 0,
         "cut": cell["cut"],
-        "harvests": catalog.farm[cell["crop"]]["harvests"],
+        "harvests": info["harvests"],
         "likely": likely_grade(catalog, cell, today) if done else None,
         "odds": odds,
         "part": cell.get("part"),
     }
 
 
-def bed_view(app: App, key: str, bed: dict, today: date) -> dict:
+def bed_view(app: App, key: str, bed: dict, today: date, pair: dict | None) -> dict:
     cells = bed["cells"]
-    waiting = to_plant(bed)
-    pair = ready_pair(bed, today)
-    level = app.settings()["farm_level"]
-    left = [cell["need"] - age(cell, today) for cell in cells if planted(cell) and not ripe(cell, today)]
-    scheme = bed.get("scheme")
     return {
         "id": key,
         "name": bed["name"],
         "rows": bed["rows"],
         "cols": bed["cols"],
         "cells": [cell_view(app, cell, today) for cell in cells],
-        "plants": sum(planted(cell) for cell in cells),
+        "plants": growing([bed]),
         "dry": sum(dry(cell, today) for cell in cells),
         "ripe": len(gatherable(bed, today)),
         "kept": sum(1 for cell in cells if ripe(cell, today) and cell.get("keep")),
-        "next": min(left) if left else None,
-        "scheme": {
-            **{name: scheme[name] for name in ("title", "goal", "crop")},
-            "left": len(waiting),
-            "moves": len(moves(app, bed, today)),
-            "ready": parents_ready(app, bed, today),
-            "ghosts": {
-                str(index): app.catalog.brief(rules(app.catalog).grade_item(spot["crop"], "regular"))
-                for index, spot in waiting.items()
-            },
-        }
-        if scheme
-        else None,
-        "pair": {"crop": pair, "name": app.catalog.farm[pair]["ru"].lower(), "open": level is None or level >= 6}
-        if pair
-        else None,
+        "next": next_ripe(bed, today),
+        "scheme": scheme_view(app, key, bed, today) if bed.get("scheme") else None,
+        "pair": pair,
     }
 
 
-def known_part(app: App, bed: dict) -> dict:
-    """Культура могла исчезнуть из нового справочника. Клетка с ней считается пустой, схема с ней забывается."""
-    known = app.catalog.farm
-    bed = {**bed, "cells": [None if planted(cell) and cell["crop"] not in known else cell for cell in bed["cells"]]}
-    if any(spot and spot.get("crop") not in (None, *known) for spot in (bed.get("scheme") or {}).get("cells") or ()):
-        del bed["scheme"]
-    return bed
+def scheme_view(app: App, key: str, bed: dict, today: date) -> dict:
+    work, spots, book = scheme_work(app, key, bed, today), scheme_spots(bed), rules(app.catalog)
+    ghosts = {index: book.grade_item(crop, "regular") for index, crop in work.plant.items() if bed["cells"][index] is None}
+    ghosts |= {index: book.grade_item(spots[index]["crop"], spots[index]["role"]) for index in work.move if index in spots}
+    ghosts |= {
+        index: spot["flower"]
+        for index, spot in enumerate(bed["scheme"]["cells"])
+        if spot and spot.get("flower") and bed["cells"][index] is None
+    }
+    return {
+        "title": bed["scheme"]["title"],
+        "goal": bed["scheme"]["goal"],
+        "ready": work.ready,
+        "wait": work.wait,
+        "todo": chores(app, key, work, spots),
+        "sows": bool(work.plant),
+        "ghosts": {str(index): app.catalog.brief(item) for index, item in ghosts.items()},
+        "leave": [*work.dig, *(index for place, index in work.move.values() if place == key)],
+    }
+
+
+def chores(app: App, key: str, work: Work, spots: dict[int, dict]) -> str:
+    """Что осталось сделать по схеме, одной строкой."""
+    homes = Counter(place for index, (place, _) in work.move.items() if index in spots and spots[index]["role"] in PARENTS)
+    swapped = len(work.move) - homes.total()
+    parts = [
+        f"выкопать {len(work.dig)}" if work.dig else "",
+        f"пересадить родителей: {homes[key]}" if homes[key] else "",
+        *(f"взять родителей с грядки «{all_beds(app)[place]['name']}»: {homes[place]}" for place in homes if place != key),
+        f"на их прежние места перенести {plants(swapped)}" if swapped else "",
+        f"посадить {len(work.plant)}" if work.plant else "",
+    ]
+    text = ", ".join(part for part in parts if part)
+    return text[:1].upper() + text[1:]
+
+
+def grown_pairs(app: App, plots: dict[str, dict], today: date) -> dict[str, dict]:
+    """Грядки, с которых можно продолжить путь к сказочному.
+
+    here: пара стоит здесь, apart: второй родитель на другой грядке, half: второго ещё нет.
+    """
+    level, out, spare = app.settings()["farm_level"], {}, set(free_parents(app, today).values())
+    for key, bed in plots.items():
+        here = {kind for cell in bed["cells"] if (kind := parent_kind(cell, today))}
+        options = []
+        for crop, grade in here:
+            other = "strange" if grade == "plump" else "plump"
+            state = "here" if (crop, other) in here else "apart" if (crop, other) in spare else "half"
+            options.append((("here", "apart", "half").index(state), crop, state, other))
+        if not options:
+            continue
+        _, crop, state, other = min(options)
+        if state == "half" and (bed.get("scheme") or {}).get("goal") in ("pair", other):
+            continue  # второго родителя здесь уже растят
+        out[key] = {
+            "crop": crop,
+            "name": crops_of(app)[crop]["ru"].lower(),
+            "state": state,
+            "lacks": GOALS[other].lower(),
+            "open": level is None or level >= 6,
+        }
+    return out
+
+
+def known(app: App, bed: dict) -> dict:
+    """После обновления справочника культура может пропасть. Клетка тогда занята, а отметка о растении хранится внутри."""
+    farm = crops_of(app)
+
+    def fit(cell: dict | None) -> dict | None:
+        cell = (cell or {}).get("lost") or cell
+        return {"block": True, "lost": cell} if planted(cell) and cell["crop"] not in farm else cell
+
+    out = {**bed, "cells": [fit(cell) for cell in bed["cells"]]}
+    if scheme := bed.get("scheme"):
+        fits = [spot if not planted(spot) or spot["crop"] in farm else None for spot in scheme["cells"]]
+        out["scheme"] = {**scheme, "cells": fits}
+    return out
+
+
+def growing(beds: Iterable[dict]) -> int:
+    return sum(planted(cell) for bed in beds for cell in bed["cells"])
 
 
 def all_beds(app: App) -> dict[str, dict]:
     rows = sorted(app.store.all("bed").items(), key=lambda row: (row[1].data.get("order", 0), row[0]))
-    return {key: known_part(app, record.data) for key, record in rows}
+    return {key: known(app, record.data) for key, record in rows}
 
 
 @router.get("/state")
 def state(app: App, query: dict) -> dict:
     today = app.clock().game_day
     plots = all_beds(app)
+    pairs = grown_pairs(app, plots, today)
     level = app.settings()["farm_level"]
     book = rules(app.catalog)
     counts = app.day().ctx.counts
@@ -271,60 +405,42 @@ def state(app: App, query: dict) -> dict:
             "price": info["seed_price"],
             "grades": [{"grade": row["grade"], "item": app.catalog.brief(row["item"])} for row in info["grades"]],
         }
-        for key, info in app.catalog.farm.items()
+        for key, info in book.farm.items()
     ]
     crops.sort(key=lambda row: (not row["seeds"], row["price"] is None, row["item"]["ru"]))
     following = book.levels.get((level or 0) + 1) if level is not None else None
     return {
-        "beds": [bed_view(app, key, bed, today) for key, bed in plots.items()],
+        "beds": [bed_view(app, key, bed, today, pairs.get(key)) for key, bed in plots.items()],
         "crops": crops,
         "level": level,
         "next_level": {"level": following["level"], "goal": following["goal"]["ru"], "perk": following["perk"]["ru"]}
         if following
         else None,
-        "plots": sum(planted(cell) for bed in plots.values() for cell in bed["cells"]),
-        "plot_limit": PLOT_LIMIT,
+        "plots": growing(plots.values()),
         "grades": GRADES,
-        "season": app.clock().season,
-        "fertilizers": [
-            {**app.catalog.brief(row_id), "have": counts.get(row_id)} for row_id in ("item.20081", "item.20080", "item.20082")
-        ],
+        "fertilizers": [{**app.catalog.brief(item), "have": counts.get(item)} for item in FEEDS],
     }
 
 
 def wanted(app: App) -> list[dict]:
-    """Чего с огорода не хватает целям: блюдам и целям на урожай."""
-    ctx, book, out = app.day().ctx, rules(app.catalog), []
-    stock = ctx.stock()
-    for goal in ctx.goals("dish"):
-        dish = app.catalog.dishes.get(goal["id"])
-        if dish is None:
-            continue
-        cover = stock.cover(dish["dish"]["slots"], goal["qty"])
-        stock.take(cover, "farm", dish["ru"])
-        for slot in cover.slots:
-            fits = [book.items[item] for item in slot["fits"] if item in book.items]
-            if slot["missing"] and fits:
-                order = list(GRADES)
-                crop, grade = min(
-                    fits,
-                    key=lambda fit: (
-                        order.index(fit[1]) if fit[1] != "stunted" else 1,
-                        not ctx.counts.get(app.catalog.farm[fit[0]]["seed"]["id"]),
-                        app.catalog.farm[fit[0]]["seed_price"] is None,
-                    ),
-                )
-                out.append(
-                    {
-                        "crop": crop,
-                        "grade": "regular" if grade == "stunted" else grade,
-                        "qty": slot["missing"],
-                        "why": f"Нужно для блюда «{dish['ru']}», не хватает {slot['missing']}.",
-                    }
-                )
-    for goal in ctx.goals("crop"):
-        if goal["id"] in book.items and (left := goal["qty"] - ctx.counts.get(goal["id"], 0)) > 0:
+    """Чего с огорода не хватает целям и карточкам других разделов. Обещанное им общий план уже вычел."""
+    day, book, out = app.day(), rules(app.catalog), []
+
+    def ease(fit: tuple[str, str]) -> tuple:
+        """Обычный сорт раньше редкого, затем культура, семена которой есть или продаются."""
+        info = book.farm[fit[0]]
+        return max(1, list(GRADES).index(fit[1])), not day.ctx.counts.get(info["seed"]["id"]), info["seed_price"] is None
+
+    for card in day.cards:
+        for need in card.needs if card.module != "farm" and not card.done else ():
+            if fits := [book.items[item] for item in need.get("fits") or [need.get("id")] if item in book.items]:
+                crop, grade = min(fits, key=ease)
+                why = f"{need.get('why') or card.title}, не хватает {need['qty']}."
+                out.append({"crop": crop, "grade": "regular" if grade == "stunted" else grade, "qty": need["qty"], "why": why})
+    for goal in day.ctx.goals("crop"):
+        if goal["id"] in book.items and (left := goal["qty"] - day.ctx.counts.get(goal["id"], 0)) > 0:
             crop, grade = book.items[goal["id"]]
+            grade = "regular" if grade == "stunted" else grade
             out.append({"crop": crop, "grade": grade, "qty": left, "why": f"Это ваша цель: ещё {left}."})
     return out
 
@@ -356,24 +472,41 @@ def number(query: dict, name: str, low: int, high: int, default: int | None) -> 
 
 def layout_request(app: App, query: dict) -> Request:
     goal, mode, crop = query.get("goal") or "plump", query.get("mode") or "collection", query.get("crop") or None
-    if goal not in GOALS or mode not in MODES or (crop and crop not in app.catalog.farm):
+    if goal not in GOALS or mode not in MODES or (crop and crop not in crops_of(app)):
         raise UserError("Такой схемы нет.")
-    seeds = number(query, "seeds", 1, PLOT_LIMIT, None)
-    if query.get("bed"):
-        bed, today = require_bed(app, query["bed"]), app.clock().game_day
-        stay_all = query.get("stay") != "0"
+    key, today = query.get("bed") or None, app.clock().game_day
+    away = Counter(kind for (place, _), kind in free_parents(app, today).items() if place != key)
+    common = {
+        "goal": goal,
+        "mode": mode,
+        "crop": crop,
+        "seeds": number(query, "seeds", 1, PLOT_LIMIT, None),
+        "variant": query.get("variant") or None,
+        "away": {name: (away[name, "plump"], away[name, "strange"]) for name, _ in away},
+        "elsewhere": growing(bed for place, bed in all_beds(app).items() if place != key),
+    }
+    if key:
+        bed = require_bed(app, key)
         standing = {
-            index: {"crop": cell["crop"], "ripe": ripe(cell, today), "grade": cell.get("grade")}
+            index: {
+                "crop": cell["crop"],
+                "ripe": ripe(cell, today),
+                "grade": cell.get("grade"),
+                "keep": cell.get("keep"),
+                "lasts": not ripe(cell, today) or lasting(app, cell),
+                "age": age(cell, today),
+            }
             for index, cell in enumerate(bed["cells"])
-            if planted(cell) and (stay_all or cell.get("keep") or cell.get("grade") in RARE)
+            if planted(cell)
         }
         blocked = frozenset(index for index, cell in enumerate(bed["cells"]) if cell and not planted(cell))
-        return Request(goal, bed["rows"], bed["cols"], mode, crop, seeds, query.get("variant") or None, blocked, standing)
+        stay = {"1": True, "0": False}.get(query.get("stay"))
+        return Request(rows=bed["rows"], cols=bed["cols"], blocked=blocked, standing=standing, stay=stay, marked=True, **common)
     rows, cols = number(query, "rows", 1, MAX_SIDE, 4), number(query, "cols", 1, MAX_SIDE, 6)
     blocked = frozenset(
         int(spot) for spot in str(query.get("blocked") or "").split(",") if spot.isdigit() and int(spot) < rows * cols
     )
-    return Request(goal, rows, cols, mode, crop, seeds, query.get("variant") or None, blocked)
+    return Request(rows=rows, cols=cols, blocked=blocked, **common)
 
 
 @router.get("/layout")
@@ -387,7 +520,7 @@ def rare(app: App, query: dict) -> dict:
     """Какие сорта уже собраны и к какому идти дальше."""
     book, player, ctx = rules(app.catalog), farmer(app), app.day().ctx
     rows, found, total = [], 0, 0
-    for key, crop in app.catalog.farm.items():
+    for key, crop in book.farm.items():
         grades = []
         for entry in crop["grades"]:
             if entry["grade"] not in RARE:
@@ -406,27 +539,29 @@ def rare(app: App, query: dict) -> dict:
                 }
             )
         rows.append({"key": key, "item": app.catalog.brief(book.grade_item(key, "regular")), "grades": grades})
-    return {"rows": rows, "found": found, "total": total, "level": player.level, "aim": next_aim(app, player)}
+    known = any(entry["known"] or entry["have"] for row in rows for entry in row["grades"])
+    return {"rows": rows, "found": found, "total": total, "known": known, "level": player.level, "aim": next_aim(app, player)}
 
 
 def next_aim(app: App, player: Farmer) -> dict | None:
     """Следующий редкий сорт: готовая пара важнее всего, затем самый доступный из несобранных."""
-    level, today = player.level or 0, app.clock().game_day
+    level, farm = player.level or 0, crops_of(app)
     if player.level is None or level >= 6:
-        for key, bed in all_beds(app).items():
-            if crop := ready_pair(bed, today):
-                return aim_view(app, "dreamcrown", crop, key, "Пара уже стоит на грядке: осталось посадить рядом четыре ростка.")
+        pairs = grown_pairs(app, all_beds(app), app.clock().game_day)
+        for state in ("here", "apart"):
+            if found := next((row for row in pairs.items() if row[1]["state"] == state), None):
+                why = "Пара родителей уже выросла: осталось посадить рядом новые ростки."
+                return aim_view(app, "dreamcrown", found[1]["crop"], found[0], why)
     order = [("strange", 1), ("plump", 1), ("dreamcrown", 6), ("radiant", 12)]
     if level == 4:  # для пятого уровня нужно собрать наливные
         order[:2] = order[1::-1]
     for grade, need in order:
         if player.level is not None and level < need:
             continue
-        crops = [crop for crop in app.catalog.farm if player.can_get(crop) and player.missing(crop, grade)]
-        if crops:
-            crop = max(crops, key=lambda key: ((player.seeds(key) or 0) > 0, -app.catalog.farm[key]["days"]))
+        if crops := [crop for crop in farm if player.can_get(crop) and player.missing(crop, grade)]:
+            crop = max(crops, key=lambda key: ((player.seeds(key) or 0) > 0, -farm[key]["days"]))
             why = {
-                "strange": "Удивительный проще всего: хватит двух культур в шахматном порядке.",
+                "strange": "В шахматном порядке шанс на удивительный сорт есть сразу у двух культур.",
                 "plump": "Наливной растёт в сплошном блоке одной культуры.",
                 "dreamcrown": "Нужна пара из наливного и удивительного, схема проведёт по шагам.",
                 "radiant": "Уровень уже позволяет: сказочный иногда вырастает сияющим.",
@@ -452,7 +587,7 @@ def require_bed(app: App, key: Any) -> dict:
     record = app.store.get("bed", str(key))
     if record is None:
         raise UserError("Этой грядки уже нет.")
-    return json.loads(json.dumps(known_part(app, record.data)))
+    return json.loads(json.dumps(known(app, record.data)))
 
 
 def spots(body: dict, bed: dict) -> list[int]:
@@ -468,7 +603,7 @@ def resized(bed: dict, rows: int, cols: int) -> Cells:
         row, col = divmod(index, bed["cols"])
         if row < rows and col < cols:
             cells[row * cols + col] = cell
-        elif planted(cell):
+        elif planted(cell) or (cell or {}).get("lost"):
             raise UserError("За новым краем есть растения. Сначала соберите или выкопайте их.")
     return cells
 
@@ -506,63 +641,65 @@ def remove_bed(app: App, body: dict) -> dict:
 
 
 def water(bed: dict, cells: list[int], today: date) -> int:
-    count = 0
-    for index in cells:
-        if dry(bed["cells"][index], today):
-            bed["cells"][index]["wet"].append(today.isoformat())
-            count += 1
-    return count
+    thirsty = [bed["cells"][index] for index in cells if dry(bed["cells"][index], today)]
+    for cell in thirsty:
+        cell["wet"].append(today.isoformat())
+    return len(thirsty)
 
 
-def plant_cells(app: App, change: Change, bed: dict, crops: dict[int, str], today: date, days: int | None = 0) -> int:
-    """Сажает в пустые клетки. Семена списываются, только если посадка сделана сегодня."""
-    fresh = {index: crop for index, crop in crops.items() if bed["cells"][index] is None}
-    growing = sum(planted(cell) for plot in all_beds(app).values() for cell in plot["cells"])
-    if growing + len(fresh) > PLOT_LIMIT:
-        raise UserError(f"Больше {PLOT_LIMIT} растений в игре держать нельзя. Сейчас отмечено {growing}.")
-    for index, crop in fresh.items():
-        bed["cells"][index] = new_cell(crop, app.catalog.farm[crop]["days"], today, days)
-    if days == 0:
-        adjust(app, change, Counter(app.catalog.farm[crop]["seed"]["id"] for crop in fresh.values()), {})
-    return len(fresh)
+def plant_cells(app: App, key: str, bed: dict, crops: dict[int, str], today: date, days: int | None = 0) -> None:
+    """Сажает культуры в пустые клетки."""
+    total = len(crops) + growing((all_beds(app) | {key: bed}).values())
+    if total > PLOT_LIMIT:
+        raise UserError(f"Больше {PLOT_LIMIT} растений в игре держать нельзя, а получится {total}.")
+    for index, crop in crops.items():
+        bed["cells"][index] = new_cell(crop, growth_days(app, crop), today, days)
+
+
+def spend_seeds(app: App, change: Change, crops: dict[int, str]) -> None:
+    adjust(app, change, Counter(crops_of(app)[crop]["seed"]["id"] for crop in crops.values()), {})
 
 
 @router.post("/paint")
 def paint(app: App, body: dict) -> dict:
     """Одно действие над несколькими клетками: инструмент и список клеток."""
-    bed, today, tool = require_bed(app, body.get("bed")), app.clock().game_day, body.get("tool")
+    key, today, tool = str(body.get("bed")), app.clock().game_day, body.get("tool")
+    bed = require_bed(app, key)
     cells = spots(body, bed)
-    if tool not in TOOLS:
+    if tool not in LABELS:
         raise UserError("Такого инструмента нет.")
-    labels = {
-        "water": "Полито",
-        "plant": "Посажено",
-        "dig": "Убрано с грядки",
-        "block": "Занятые клетки",
-        "keep": "Оставить на грядке",
-        "ripe": "Уже созрело",
-        "wait": "Ещё растёт",
-        "feed": "Удобрено",
-    }
-    with app.store.change(f"{labels[tool]}: {bed['name']}", "action") as change:
+    with app.store.change(f"{LABELS[tool]}: {bed['name']}", "action") as change:
         if tool == "water":
             touched = water(bed, cells, today)
         elif tool == "plant":
-            if body.get("crop") not in app.catalog.farm or body.get("age", "today") not in AGES:
+            crop, when = body.get("crop"), body.get("age", "today")
+            if crop not in crops_of(app) or when not in AGES:
                 raise UserError("Выберите культуру.")
-            touched = plant_cells(
-                app, change, bed, {index: body["crop"] for index in cells}, today, AGES[body.get("age", "today")]
-            )
+            touched = plant_by_hand(app, change, key, bed, cells, crop, today, AGES[when])
         else:
             touched = retouch(app, change, bed, cells, tool, body, today)
         if not touched:
             raise UserError("Для этих клеток действие не подходит.")
-        change.put("bed", str(body["bed"]), bed)
+        change.put("bed", key, bed)
     return {"change_id": change.id, "count": touched}
 
 
+def plant_by_hand(
+    app: App, change: Change, key: str, bed: dict, cells: list[int], crop: str, today: date, days: int | None
+) -> int:
+    """Семена списываются, только если посадка сделана сегодня. Клетка с другой культурой больше не ждёт схемы."""
+    fresh = {index: crop for index in cells if bed["cells"][index] is None}
+    plant_cells(app, key, bed, fresh, today, days)
+    if days == 0:
+        spend_seeds(app, change, fresh)
+    for index in fresh.keys() & scheme_spots(bed).keys():
+        if bed["scheme"]["cells"][index]["crop"] != crop:
+            bed["scheme"]["cells"][index] = None
+    return len(fresh)
+
+
 def retouch(app: App, change: Change, bed: dict, cells: list[int], tool: str, body: dict, today: date) -> int:
-    count = 0
+    touched, spent, returned = 0, Counter(), Counter()
     for index in cells:
         cell = bed["cells"][index]
         if tool == "block" and not planted(cell) and "part" not in (cell or {}):
@@ -583,22 +720,26 @@ def retouch(app: App, change: Change, bed: dict, cells: list[int], tool: str, bo
             cell["need"] = age(cell, today) + 1
             if cell["cut"]:
                 change.merge("farm", "regrow", **{cell["crop"]: cell["need"]})
-        elif tool == "feed" and body.get("item") in ("item.20080", "item.20081", "item.20082") and not ripe(cell, today):
+        elif tool == "feed" and body.get("item") in FEEDS and body["item"] != cell.get("feed") and not ripe(cell, today):
+            spent[body["item"]] += 1
+            if cell.get("feed"):  # два удобрения сразу игра не даёт, значит прежняя отметка была ошибкой
+                returned[cell["feed"]] += 1
             feed(app, cell, body["item"], today)
         else:
             continue
-        count += 1
-    return count
+        touched += 1
+    adjust(app, change, spent, returned)
+    return touched
 
 
 def feed(app: App, cell: dict, item: str, today: date) -> None:
     """Удобрение идёт вместе с водой, поэтому клетка становится политой. На грядке действует одно удобрение."""
-    if item == SPEED and app.catalog.farm[cell["crop"]]["days"] == 1:
+    if item == SPEED and crops_of(app)[cell["crop"]]["days"] == 1:
         raise UserError("«Суперскорость» не действует на культуры, которые растут один день.")
     if cell.get("feed") == SPEED:
-        cell["need"] += 1
-    if item == SPEED:
-        cell["need"] = max(1, cell["need"] - 1)
+        cell["need"] = min(cell["need"] + 1, growth_days(app, cell["crop"], cell["cut"]))
+    if item == SPEED:  # раньше завтрашнего дня урожай не созреет
+        cell["need"] = max(age(cell, today) + 1, cell["need"] - 1)
     cell["feed"] = item
     if today.isoformat() not in cell["wet"]:
         cell["wet"].append(today.isoformat())
@@ -674,6 +815,8 @@ def gather(app: App, change: Change, key: str, extra: dict) -> None:
         for spot in crown_parts(bed, index):
             bed["cells"][spot] = None
         bed["cells"][index] = after_harvest(app, cell, cell["grade"], today)
+    if any(book.items[item][1] in CROWNS for item in got) and (bed.get("scheme") or {}).get("goal") in CROWNS:
+        del bed["scheme"]  # родители ушли в сказочный урожай, по этой схеме больше сажать нечего
     change.put("bed", key, bed)
     store_crops(app, change, got, extra.get("counts"))
 
@@ -697,8 +840,14 @@ def store_crops(app: App, change: Change, got: Counter, counts: dict | None) -> 
         qty, before = known.get(item, least), app.store.get("stock", item)
         sure = min(before.confidence if before else 0.5, 1.0 if item in known else 0.6)
         if qty and before:  # урожай прибавляется к запасу, а не пересчитывает его
-            change.put("stock", item, {"qty": before.data["qty"] + qty}, observed_at=before.observed_at, source=before.source,
-                       confidence=sure)
+            change.put(
+                "stock",
+                item,
+                {"qty": before.data["qty"] + qty},
+                observed_at=before.observed_at,
+                source=before.source,
+                confidence=sure,
+            )
         elif qty:
             change.put("stock", item, {"qty": qty}, confidence=sure)
         if not app.store.data("collect", item).get("caught"):
@@ -709,7 +858,7 @@ def store_crops(app: App, change: Change, got: Counter, counts: dict | None) -> 
 
 @router.post("/sow")
 def sow(app: App, body: dict) -> dict:
-    """«Посадить по схеме»: пустые клетки схемы засажены сегодня."""
+    """«Посадить по схеме»: игрок сделал на грядке всё, чего не хватало до схемы."""
     key = str(body.get("bed"))
     bed = require_bed(app, key)
     card = next(
@@ -718,26 +867,31 @@ def sow(app: App, body: dict) -> dict:
     if card is not None and not card.blocked:
         return {"change_id": app.complete(card.id)}
     with app.store.change(f"Посадка: {bed['name']}", "action") as change:
-        sow_scheme(app, change, key, spend=True)
+        spend_seeds(app, change, follow_scheme(app, change, key).plant)
     return {"change_id": change.id}
 
 
-def sow_scheme(app: App, change: Change, key: str, spend: bool) -> None:
+def follow_scheme(app: App, change: Change, key: str) -> Work:
+    """Выкапывает лишнее, пересаживает родителей и сажает недостающее. Семена списывает тот, кто вызвал."""
     bed, today = require_bed(app, key), app.clock().game_day
-    for target, source in moves(app, bed, today).items():
-        bed["cells"][target], bed["cells"][source] = bed["cells"][source], None
-    crops = {index: spot["crop"] for index, spot in to_plant(bed).items()}
-    if not crops:
-        raise UserError("По схеме всё уже посажено.")
-    for index, spot in enumerate(bed["scheme"]["cells"]):
-        if spot and spot["role"] in ("plump", "strange") and planted(bed["cells"][index]):
-            bed["cells"][index]["keep"] = True
-    if spend:
-        plant_cells(app, change, bed, crops, today)
-    else:  # семена уже списала карточка плана
-        for index, crop in crops.items():
-            bed["cells"][index] = new_cell(crop, app.catalog.farm[crop]["days"], today)
+    work = scheme_work(app, key, bed, today)
+    if not work.ready:
+        raise UserError(work.wait or "По схеме всё уже посажено.")
+    beds = {key: bed} | {place: require_bed(app, place) for place, _ in work.move.values() if place != key}
+    moved = {target: beds[place]["cells"][index] for target, (place, index) in work.move.items()}
+    for place, index in work.move.values():
+        beds[place]["cells"][index] = None
+    for index in work.dig:
+        bed["cells"][index] = None
+    for index, cell in moved.items():
+        bed["cells"][index] = cell
+    for index in in_place(bed, today):
+        bed["cells"][index]["keep"] = True
+    for place, changed in beds.items():
+        change.put("bed", place, changed)
+    plant_cells(app, key, bed, work.plant, today)
     change.put("bed", key, bed)
+    return work
 
 
 @router.post("/scheme")
@@ -746,20 +900,20 @@ def save_scheme(app: App, body: dict) -> dict:
     query = body.get("query") or {}
     request = layout_request(app, query)
     steps = Planner(farmer(app), request).plan()["steps"]
-    step = number(body, "step", 0, len(steps) - 1, 0) if steps else None
-    if step is None or not steps[step]["plants"]:
+    step = steps[number(body, "step", 0, len(steps) - 1, 0)] if steps else None
+    if step is None or not step["plants"] or step["later"] or step["locked"]:
         raise UserError("В этой схеме пока нечего сажать.")
     key = query.get("bed") or uuid.uuid4().hex[:8]
     bed = require_bed(app, key) if query.get("bed") else new_bed(app, "", request.rows, request.cols)
     for index in request.blocked:
         bed["cells"][index] = bed["cells"][index] or {"block": True}
     bed["scheme"] = {
-        "title": steps[step]["title"],
-        "goal": request.goal,
-        "crop": steps[step]["seeds"][0]["crop"],
-        "cells": [spot if spot and spot["role"] not in ("block", "stay") else None for spot in steps[step]["cells"]],
+        "title": step["title"],
+        "goal": step["goal"],
+        "feed": step["fertilizer"]["id"] if step["fertilizer"] else None,
+        "cells": [spot if spot and spot["role"] not in ("block", "stay") else None for spot in step["cells"]],
     }
-    with app.store.change(f"Схема: {bed['scheme']['title']}") as change:
+    with app.store.change(f"Схема: {step['title']}") as change:
         change.put("bed", key, bed)
     return {"change_id": change.id, "bed": key}
 
@@ -793,15 +947,29 @@ def set_level(app: App, body: dict) -> dict:
 
 
 def plan(ctx: Context, stock: Stock) -> Section:
-    app, today, cards = ctx.app, ctx.clock.game_day, []
-    for key, bed in all_beds(app).items():
-        for card in (water_card(app, bed, today), harvest_card(app, bed, today), plant_card(app, bed, stock, today)):
+    app, today, cards, plots = ctx.app, ctx.clock.game_day, [], all_beds(ctx.app)
+    for key, bed in plots.items():
+        for card in (water_card(app, bed, today), harvest_card(app, bed, today), plant_card(app, key, bed, stock, today)):
             if card is not None:
                 card.id = free_id(ctx, f"{card.kind}:{key}")
                 card.data["bed"] = key
                 cards.append(card)
-    cards += goal_cards(ctx, stock, today)
-    return Section(cards)
+    cards += goal_cards(ctx, stock, plots)
+    return Section(cards, {"timers": timers(ctx, plots, today)})
+
+
+def timers(ctx: Context, plots: dict[str, dict], today: date) -> list[dict]:
+    """Когда созреет ближайший урожай. Грядки с одним сроком стоят в одной строке."""
+    waiting: dict[int, list[str]] = {}
+    for bed in plots.values():
+        if (left := next_ripe(bed, today)) is not None:
+            waiting.setdefault(left, []).append(bed["name"])
+    rows = []
+    for left, names in waiting.items():
+        others = f" и ещё {count(len(names) - 1, 'грядка', 'грядки', 'грядок')}" if len(names) > 1 else ""
+        ripens = ctx.clock.day_start + timedelta(days=left)
+        rows.append({"icon": "plant", "at": ripens.isoformat(), "title": f"Созреет: {names[0]}{others}"})
+    return rows
 
 
 def free_id(ctx: Context, base: str) -> str:
@@ -815,7 +983,7 @@ def free_id(ctx: Context, base: str) -> str:
 
 def crop_names(app: App, bed: dict, cells: list[int]) -> str:
     counts = Counter(bed["cells"][index]["crop"] for index in cells)
-    return ", ".join(f"{app.catalog.farm[crop]['ru'].lower()} × {count}" for crop, count in counts.most_common())
+    return ", ".join(f"{crops_of(app)[crop]['ru'].lower()} × {amount}" for crop, amount in counts.most_common())
 
 
 def water_card(app: App, bed: dict, today: date) -> Card | None:
@@ -825,10 +993,13 @@ def water_card(app: App, bed: dict, today: date) -> Card | None:
     last = sum(bed["cells"][index]["need"] - age(bed["cells"][index], today) == 1 for index in cells)
     why = [
         f"Растёт: {crop_names(app, bed, cells)}.",
-        "Без полива урожай выйдет невзрачным и вдвое дешевле. Если сегодня дождь или снег, грядки уже политы.",
+        "Без полива урожай может выйти невзрачным, он вдвое дешевле. Если сегодня дождь или снег, грядки уже политы.",
     ]
     if last:
         why.append(f"Завтра созреет: {plants(last)}.")
+    if hungry := unfed(bed, cells, today):
+        name = app.catalog.name(bed["scheme"]["feed"])
+        why.append(f"По схеме вместе с водой нужно {name[0].lower()}{name[1:]} × {hungry}.")
     return Card(
         id="",
         module="farm",
@@ -844,11 +1015,18 @@ def water_card(app: App, bed: dict, today: date) -> Card | None:
     )
 
 
+def unfed(bed: dict, cells: list[int], today: date) -> int:
+    """Сколько сегодняшних посадок схемы ждут удобрения. Оно одно на урожай, поэтому позже не напоминаем."""
+    spots = scheme_spots(bed) if (bed.get("scheme") or {}).get("feed") else {}
+    fresh = [index for index in cells if index in spots and spots[index]["role"] in ("grow", "mate", "new")]
+    return sum(not bed["cells"][index].get("feed") and age(bed["cells"][index], today) == 0 for index in fresh)
+
+
 def crop_items(app: App, bed: dict, cells: list[int]) -> list[dict]:
     counts = Counter(bed["cells"][index]["crop"] for index in cells)
     return [
-        {"id": rules(app.catalog).grade_item(crop, "regular"), "qty": count, "role": "crop"}
-        for crop, count in counts.most_common()
+        {"id": rules(app.catalog).grade_item(crop, "regular"), "qty": amount, "role": "crop"}
+        for crop, amount in counts.most_common()
     ]
 
 
@@ -856,11 +1034,11 @@ def harvest_card(app: App, bed: dict, today: date) -> Card | None:
     cells = gatherable(bed, today)
     if not cells:
         return None
-    again = sum(bed["cells"][index]["cut"] + 1 < app.catalog.farm[bed["cells"][index]["crop"]]["harvests"] for index in cells)
+    again = sum(lasting(app, bed["cells"][index]) for index in cells)
     why = [f"Созрело: {crop_names(app, bed, cells)}."]
     if again:
         why.append(
-            f"{words(again, 'растение даст', 'растения дадут', 'растений дадут')} ещё урожай, новый рост начнётся после сбора."
+            f"{count(again, 'растение даст', 'растения дадут', 'растений дадут')} ещё урожай, новый рост начнётся после сбора."
         )
     why.append("Крупные и необычные растения отметьте на экране огорода, тогда в сумку попадёт верный сорт.")
     return Card(
@@ -878,56 +1056,58 @@ def harvest_card(app: App, bed: dict, today: date) -> Card | None:
     )
 
 
-def plant_card(app: App, bed: dict, stock: Stock, today: date) -> Card | None:
-    left = to_plant(bed)
-    if not left or not parents_ready(app, bed, today):
+def plant_card(app: App, key: str, bed: dict, stock: Stock, today: date) -> Card | None:
+    work = scheme_work(app, key, bed, today)
+    if not work.ready:
         return None
-    scheme, needs, short, unknown = bed["scheme"], [], [], []
-    seeds = seed_counts(app.catalog, bed)
+    seeds, needs, short, unknown = Counter(crops_of(app)[crop]["seed"]["id"] for crop in work.plant.values()), [], [], []
     for seed, qty in seeds.items():
-        name = app.catalog.name(seed)
-        got = stock.claim(seed, qty, "farm", f"Схема «{scheme['title']}»")
-        if stock.have(seed) is None:
-            unknown.append(name)
+        name, known = app.catalog.name(seed), stock.have(seed) is not None
+        got = stock.claim(seed, qty, "farm", f"Схема «{bed['scheme']['title']}»")
         if got < qty:
-            needs.append({"id": seed, "qty": qty - got, "why": f"Посадка: {bed['name']}"})
-            if stock.have(seed) is not None:
-                short.append(f"{name} × {qty - got}")
-    why = [f"Схема: {scheme['title']}."]
-    if places := len(moves(app, bed, today)):
-        why.append(f"Сначала пересадите родителей на места по схеме: {places}.")
+            why = f"Посадка: {bed['name']}" + ("" if known else ", если семян нет в сумке")
+            needs.append({"id": seed, "qty": qty - got, "why": why})
+            (short if known else unknown).append(f"{name} × {qty - got}")
+    spots = scheme_spots(bed)
+    why = [f"Схема: {bed['scheme']['title']}."]
+    if work.dig or work.move:
+        why.append(f"{chores(app, key, work, spots)}.")
     if unknown:
-        why.append(f"Сколько у вас семян, неизвестно: {', '.join(unknown)}. Проверьте сумку.")
+        why.append(f"Сколько у вас семян, неизвестно. Проверьте сумку: {', '.join(unknown)}.")
+    parents = [
+        {"id": rules(app.catalog).grade_item(spots[index]["crop"], spots[index]["role"]), "qty": 1, "role": "parent"}
+        for index in work.move
+        if index in spots and spots[index]["role"] in PARENTS
+    ]
     return Card(
         id="",
         module="farm",
         kind="plant",
-        title=f"Посадить: {bed['name']}, {plants(len(left))}",
+        title=f"Посадить: {bed['name']}, {plants(len(work.plant))}" if seeds else f"Пересадить по схеме: {bed['name']}",
         why=why,
-        minutes=round(2 + len(left) / 10, 1),
+        minutes=round(2 + (len(work.plant) + len(work.dig) + len(work.move)) / 10, 1),
         value=64,
         route=WHERE,
-        items=[{"id": seed, "qty": qty, "role": "seed"} for seed, qty in seeds.items()],
-        spend=dict(seeds),
+        items=[{"id": seed, "qty": qty, "role": "seed"} for seed, qty in seeds.items()] or parents,
+        spend={seed: qty for seed, qty in seeds.items() if stock.have(seed) is not None},
         needs=needs,
         blocked=f"Не хватает: {', '.join(short)}" if short else None,
         facts=["farm.growth"],
     )
 
 
-def goal_cards(ctx: Context, stock: Stock, today: date) -> list[Card]:
+def goal_cards(ctx: Context, stock: Stock, plots: dict[str, dict]) -> list[Card]:
     """Цель на урожай, которой ещё нет ни на грядке, ни в сумке."""
-    app, book, cards = ctx.app, rules(ctx.catalog), []
-    plots = all_beds(app).values()
-    growing = {cell["crop"] for bed in plots for cell in bed["cells"] if planted(cell)} | {
-        spot["crop"] for bed in plots for spot in to_plant(bed).values()
+    book, cards = rules(ctx.catalog), []
+    started = {cell["crop"] for bed in plots.values() for cell in bed["cells"] if planted(cell)} | {
+        spot["crop"] for bed in plots.values() for spot in scheme_spots(bed).values()
     }
     for goal in ctx.goals("crop"):
         if goal["id"] not in book.items:
             continue
         crop, grade = book.items[goal["id"]]
         left = goal["qty"] - (stock.have(goal["id"]) or 0)
-        if left <= 0 or crop in growing:
+        if left <= 0 or crop in started:
             continue
         aim = "regular" if grade == "stunted" else grade
         cards.append(
@@ -953,8 +1133,8 @@ def complete(app: App, change: Change, card: Card, extra: dict) -> None:
         return
     if card.kind == "harvest":
         gather(app, change, key, extra)
-    elif card.kind == "plant":
-        sow_scheme(app, change, key, spend=False)
+    elif card.kind == "plant":  # известные семена уже списала карточка
+        follow_scheme(app, change, key)
     else:
         bed = require_bed(app, key)
         water(bed, list(range(len(bed["cells"]))), app.clock().game_day)
@@ -969,7 +1149,7 @@ def demo(app: App, change: Change) -> None:
     yesterday = (today - timedelta(days=1)).isoformat()
 
     def plant(crop: str, days: int | None, grade: str | None = None, cut: int = 0) -> dict:
-        cell = new_cell(crop, app.catalog.farm[crop]["days"], today, days, cut)
+        cell = new_cell(crop, crops_of(app)[crop]["days"], today, days, cut)
         return (
             cell
             | {"seen": cell["from"], "wet": [yesterday, (today - timedelta(days=2)).isoformat()]}
@@ -1019,7 +1199,7 @@ def demo(app: App, change: Change) -> None:
             "cols": 5,
             "cells": [None] * 10,
             "order": 3,
-            "scheme": {"title": "Шахматный порядок: дыня и помидор", "goal": "strange", "crop": "melon", "cells": cells},
+            "scheme": {"title": "Шахматный порядок: дыня и помидор", "goal": "strange", "feed": QUALITY, "cells": cells},
         },
     )
     for crop, grades in {

@@ -1,5 +1,5 @@
 // Соседи: кто живёт на планете, что с кем сделать сегодня, подарки, доверие и совместные ужины.
-import { html, useState, useEffect, useRef, useApi, Load, Page, Section, Card, Button, Chip, Icon, Badge, Why, Fact, Empty, Switch, Item, ItemRow, Person, Art, Out,
+import { html, useState, useEffect, useRef, useApi, Load, Page, Section, Card, Button, Chip, Icon, Badge, Why, Fact, Switch, Item, ItemRow, Person, Art, Out,
   act, go, openSheet, openPicker, cls, count, num, date } from '../kit.js'
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -17,20 +17,18 @@ const Bond = ({ person, large }) => html`<div class=${cls('neighbors-bond', larg
     onClick=${() => level !== person.bond && act('/neighbors/bond', { id: person.id, bond: level }, `${person.ru}: уровень ${level}`)}>${level <= person.bond ? FULL : html`<${Icon} name="heart" />`}</button>`)}
   <span class="strong">${person.bond ?? '?'}</span></div>`
 
-/** Отмечает или снимает одно действие дня. */
-function toggle(person, kind) {
+/** Отмечает карточку плана ровно в том виде, в каком она сейчас на экране. */
+const finish = ({ id, today }, kind, text) => act('/today/done', { id: `${kind}:${id}`, seen: today.seen[kind] }, text)
+
+/** Отмечает или снимает одно действие дня. dine открывает ужин с этим соседом. */
+function toggle(person, kind, dine = id => go('/neighbors/dinner/' + id)) {
   const { today, id } = person
   if (today.done[kind]) return act('/neighbors/unmark', { id, what: kind }, 'Отметка снята')
   if (kind === 'talk') return act('/neighbors/talk', { id }, 'Разговор отмечен')
-  if (kind === 'dinner') return toDinner()
-  if (kind === 'gift') return today.gift ? act('/today/done', { id: 'gift:' + id }, 'Подарок отмечен') : go('/neighbors/' + id)
+  if (kind === 'dinner') return dine(id)
+  if (kind === 'gift') return today.gift ? finish(person, 'gift', 'Подарок отмечен') : go('/neighbors/' + id)
   if (!today.request) return askRequest(person)
-  return today.request_blocked ? go('/neighbors/' + id) : act('/today/done', { id: 'request:' + id }, 'Просьба выполнена')
-}
-
-function toDinner() {
-  const place = document.querySelector('.neighbors-dinner')
-  return place ? place.scrollIntoView({ block: 'start' }) : go('/neighbors/dinner')
+  return today.request_blocked ? go('/neighbors/' + id) : finish(person, 'request', 'Просьба выполнена')
 }
 
 const askRequest = person => openSheet(`О чём просит ${person.ru}`, close => html`<${Requests} id=${person.id} close=${close} />`)
@@ -43,8 +41,8 @@ function Requests({ id, close }) {
       <${Icon} name=${row.fits ? 'package' : 'hand-tap'} /><span class="grow">${row.label}</span><${Icon} name="caret-right" /></button>`)}</div>`}<//>`
 }
 
-const Steps = ({ person }) => html`<div class="neighbors-steps">${STEPS.map(([kind, icon, text]) => html`<button type="button" key=${kind} class=${cls(person.today.done[kind] && 'on')}
-  aria-pressed=${person.today.done[kind]} title=${person.today.done[kind] ? 'Снять отметку' : text} onClick=${() => toggle(person, kind)}>
+const Steps = ({ person, dine }) => html`<div class="neighbors-steps">${STEPS.map(([kind, icon, text]) => html`<button type="button" key=${kind} class=${cls(person.today.done[kind] && 'on')}
+  aria-pressed=${person.today.done[kind]} title=${person.today.done[kind] ? 'Снять отметку' : text} onClick=${() => toggle(person, kind, dine)}>
   <${Icon} name=${person.today.done[kind] ? 'check' : icon} size="20px" /><span>${text}</span></button>`)}</div>`
 
 function Suggestion({ person }) {
@@ -57,18 +55,18 @@ function Suggestion({ person }) {
     <${Button} small href=${'#/neighbors/' + person.id}>Подобрать<//></div>`
   const { item, made, why, mood } = today.gift
   return html`<div class="neighbors-offer"><${Item} item=${item} name=${false} mark=${MOOD[mood][1]} />
-    <a class="grow neighbors-text" href=${'#/neighbors/' + person.id}><div class="strong">${item.ru}</div><div class="muted small">${made ? why[1] : why[0]}</div></a>
-    <${Button} small kind="leaf" onClick=${() => toggle(person, 'gift')}>${made ? 'Сделала' : 'Подарила'}<//></div>`
+    <a class="grow neighbors-text" href=${'#/neighbors/' + person.id}><div class="strong">${item.ru}</div><div class="muted small">${why[0]}</div></a>
+    <${Button} small kind="leaf" onClick=${() => toggle(person, 'gift')}>${made ? 'Готово' : 'Подарено'}<//></div>`
 }
 
-const Resident = ({ person }) => html`<article class="card neighbors-card">
+const Resident = ({ person, dine }) => html`<article class="card neighbors-card">
   <div class="row"><a href=${'#/neighbors/' + person.id} aria-label=${person.ru}><${Person} person=${person} size=${64} /></a>
     <div class="grow"><div class="row between"><a class="neighbors-name" href=${'#/neighbors/' + person.id}>${person.ru}</a>${person.today.birthday_today && html`<${Badge} tone="sun" icon="cake">день рождения<//>`}</div>
       <${Bond} person=${person} /></div></div>
   <${Suggestion} person=${person} />
   ${person.today.request && !person.today.done.request && html`<button type="button" class="neighbors-line" onClick=${() => go('/neighbors/' + person.id)}><${Icon} name="clipboard-text" /><span class="grow">Просит: ${person.today.request}</span>
-    ${person.today.request_blocked ? html`<${Badge} tone="berry">не хватает<//>` : html`<${Badge} tone="leaf">всё есть<//>`}</button>`}
-  <${Steps} person=${person} /></article>`
+    ${person.today.request_blocked ? html`<${Badge} tone="berry">не хватает<//>` : person.today.request_ready && html`<${Badge} tone="leaf">всё есть<//>`}</button>`}
+  <${Steps} person=${person} dine=${dine} /></article>`
 
 const Stranger = ({ person }) => html`<article class="card flat neighbors-card">
   <div class="row"><a href=${'#/neighbors/' + person.id} aria-label=${person.ru}><${Person} person=${person} size=${52} /></a><div class="grow"><a class="neighbors-name" href=${'#/neighbors/' + person.id}>${person.ru}</a>
@@ -87,9 +85,9 @@ const Roster = ({ data, edit }) => {
       onClick=${() => { edit(true); act('/neighbors/home', { id: person.id, on: !person.home }, null) }}><${Person} person=${person} size=${76} /><span>${person.ru}</span>${person.home && html`<i><${Icon} name="check" size="14px" /></i>`}</button>`)}</div><//>`
 }
 
-function Dinner({ focus }) {
-  const [guest, invite] = useState(''), [chosen, choose] = useState('')
-  const state = useApi('/neighbors/dinner' + (guest ? '?guest=' + guest : ''))
+function Dinner({ focus, guest, invite }) {
+  const [chosen, choose] = useState('')
+  const state = useApi('/neighbors/dinner' + (guest ? '?guest=' + encodeURIComponent(guest) : ''))
   const place = useRef()
   const ready = !!state.data
   useEffect(() => { if (focus && ready) place.current?.scrollIntoView({ block: 'start' }) }, [focus, ready])
@@ -105,20 +103,20 @@ const Week = ({ data }) => html`<div class="row small"><span class="muted">На 
     title=${`Отметить ужинов: ${n === data.used ? n - 1 : n}`} aria-label=${`Ужин ${n} из 2`} onClick=${() => act('/neighbors/meal_count', { count: n === data.used ? n - 1 : n }, 'Счётчик исправлен')}><${Icon} name="fork-knife" /></button>`)}</span>
   <span class="strong">${data.used}/${data.limit}</span><${Fact} id="meals.weekly-reset" short /></div>`
 
-const Locked = ({ data }) => html`<${Card}><div class="row top"><span class="neighbors-pic"><${Icon} name="lock-simple" size="26px" /></span><div class="stack grow"><p>${data.open === null ? 'Ужины открываются на 5 уровне готовки, после разговора с Мобаем. Какой уровень у вас?'
-    : `Ужины откроются, когда готовка дорастёт до 5 уровня${data.chef ? `, сейчас ${data.chef}` : ''}. Потом поговорите с Мобаем.`} <${Fact} id="meals.unlock" short /></p>
+const Locked = ({ data }) => html`<${Card}><div class="row top"><span class="neighbors-pic"><${Icon} name="lock-simple" size="26px" /></span><div class="stack grow"><p>${data.open === null ? 'Совместные ужины открываются на 5 уровне готовки, после разговора с Мобаем. Они у вас уже есть?'
+    : `Совместные ужины откроются, когда готовка дорастёт до 5 уровня${data.chef ? `, сейчас ${data.chef}` : ''}. Потом поговорите с Мобаем.`} <${Fact} id="meals.unlock" short /></p>
   <div class="row wrap"><${Button} icon="lock-simple-open" onClick=${() => act('/neighbors/meals_open', { on: true }, 'Ужины открыты')}>Ужины уже открыты<//>
     ${data.open === null && html`<${Button} kind="ghost" onClick=${() => act('/neighbors/meals_open', { on: false }, null)}>Ещё нет<//>`}</div></div></div><//>`
 
 function Table({ data, theme, host, invite, choose }) {
-  if (data.used >= data.limit) return html`<${Card}><p>Оба ужина этой недели прошли. Счёт начнётся заново в понедельник. Точный день в игре неизвестен, поэтому счётчик можно поправить.</p><//>`
+  if (data.used >= data.limit) return html`<${Card}><p>Оба ужина этой недели отмечены. Петитка начинает новую неделю в понедельник. Когда это делает игра, неизвестно, поэтому счётчик выше можно поправить.</p><//>`
   if (!host) return html`<${Card}><p class="muted">${data.today.length ? 'Сегодня вы уже поужинали со всеми.' : 'На ужин зовут тех, кто живёт на планете. Отметьте жильцов выше.'}</p><//>`
   return html`<div class="split" style="--side:300px"><${Card}>
       ${data.today.length > 0 && html`<${Badge} tone="sun" icon="info">Сегодня ужин уже был. Можно ли второй в тот же день, источники спорят<//>`}
-      <div class="row wrap neighbors-guests" role="group" aria-label="Кого позвать">${data.guests.map(person => html`<button type="button" key=${person.id} class=${cls(person.id === host.id && 'on')} aria-pressed=${person.id === host.id} title=${person.ru} onClick=${() => { invite(person.id); choose('') }}><${Person} person=${person} size=${46} /></button>`)}
+      <div class="row wrap neighbors-guests" role="group" aria-label="Кого позвать">${data.guests.map(person => html`<button type="button" key=${person.id} class=${cls(person.id === host.id && 'on')} aria-pressed=${person.id === host.id} title=${person.ru} onClick=${() => invite(person.id)}><${Person} person=${person} size=${46} /></button>`)}
         <div class="grow"><h3>Позвать: ${host.ru}</h3><div class="muted small">${host.why.join('. ')}</div></div></div>
       ${theme ? html`<div class="stack tight"><div class="row wrap" style="gap:7px">${data.themes.map(row => html`<${Chip} key=${row.theme} on=${row.theme === theme.theme} icon=${row.ok ? 'check' : null} onClick=${() => choose(row.theme)}>${row.name}<//>`)}</div>
-          <span class="muted small">Темы предлагает сосед. Выберите ту, что назвали в игре: с галочкой можно подать прямо сейчас. <${Fact} id="meals.themes" short /></span></div>
+          <span class="muted small">Темы предлагает сосед, полного списка в источниках нет. Здесь виды блюд: выберите подходящий, с галочкой можно подать прямо сейчас. <${Fact} id="meals.themes" short /></span></div>
         <div class="neighbors-plates">${theme.dishes.map(dish => html`<${ItemRow} key=${dish.item.id} item=${dish.item} note=${dish.ready ? 'готово, лежит в сумке' : theme.ok ? 'приготовить, продукты есть' : 'нужно приготовить'} />`)}</div>
         ${theme.spend.length > 0 && html`<div class="stack tight"><span class="muted small">${theme.ok ? 'Уйдёт из сумки' : 'Уже есть'}</span><div class="row wrap" style="gap:8px">${theme.spend.map(row => html`<${Portion} key=${row.item.id} ...${row} />`)}</div></div>`}
         ${theme.missing.length > 0 && html`<div class="stack tight"><span class="muted small">Не хватает</span><div class="row wrap" style="gap:8px">${theme.missing.map(row => html`<${Badge} tone="berry">${row.label}${row.qty > 1 ? ` × ${row.qty}` : ''}<//>`)}</div></div>`}`
@@ -127,7 +125,7 @@ function Table({ data, theme, host, invite, choose }) {
         <${Button} kind="ghost" onClick=${() => act('/neighbors/meal', { id: host.id }, 'Ужин записан')}>Были другие блюда<//>${!theme && html`<${Button} icon="cooking-pot" href="#/kitchen">На кухню<//>`}</div><//>
     <${Card} flat title="Что это даст"><${Why} items=${[sure('Доверие с гостем вырастет', 'meals.bond'), sure('Гость оставит подарок', 'meals.rewards'), sure('Обычный подарок дня не тратится', 'meals.not-gift')]} />
       <${Why} icon="question" items=${[sure('Что влияет на лучший подарок, неизвестно', 'meals.result-rule')]} /><${Why} icon="x" items=${[sure('Эффектов блюд на ужине не будет', 'meals.effects')]} />
-      <div class="stack tight"><span class="muted small">За удачный ужин бывает одно из восьми</span><div class="tiles" style="--tile:52px">${data.gifts.map(item => html`<${Item} key=${item.id} item=${item} name=${false} />`)}</div></div>
+      ${data.gifts.length > 0 && html`<div class="stack tight"><span class="muted small">За удачный ужин бывает одно из восьми</span><div class="tiles" style="--tile:52px">${data.gifts.map(item => html`<${Item} key=${item.id} item=${item} name=${false} />`)}</div></div>`}
       <p class="muted small">Дома поставьте обеденный стол и два одиночных стула лицом к нему.</p><//></div>`
 }
 
@@ -135,9 +133,10 @@ const sure = (text, fact) => html`${text} <${Fact} id=${fact} short />`
 
 const Portion = ({ item, qty }) => html`<span class="neighbors-portion" title=${item.ru}><${Art} item=${item} size=${26} />${item.ru}${qty > 1 ? ` × ${num(qty)}` : ''}</span>`
 
-function List({ focus }) {
+function List({ focus, wish }) {
   const state = useApi('/neighbors/list')
-  const [editing, edit] = useState(null)
+  const [editing, edit] = useState(null), [guest, invite] = useState(wish)
+  const dine = id => { invite(id); document.querySelector('.neighbors-dinner')?.scrollIntoView({ block: 'start' }) }
   return html`<${Load} from=${state}>${data => {
     const setup = editing ?? !data.residents.length
     const silent = data.residents.filter(person => !person.today.done.talk && !person.memo)
@@ -145,10 +144,10 @@ function List({ focus }) {
     const note = !data.residents.length ? 'Начните с портретов: подарки и разговоры подберутся сами.'
       : silent.length || waiting ? `На сегодня: ${[silent.length && count(silent.length, 'разговор', 'разговора', 'разговоров'), waiting && count(waiting, 'подарок', 'подарка', 'подарков')].filter(Boolean).join(' и ')}.` : 'На сегодня с соседями всё.'
     return html`<${Page} title="Соседи" note=${note} aside=${!setup && html`<${Button} kind="ghost" icon="users-three" onClick=${() => edit(true)}>Кто живёт у меня<//>
-        ${silent.length > 0 && html`<${Button} kind="main" icon="chat-circle-dots" onClick=${() => act('/neighbors/talk_all', {}, 'Разговоры отмечены')}>Поговорила со всеми<//>`}`}>
+        ${silent.length > 0 && html`<${Button} kind="main" icon="chat-circle-dots" onClick=${() => act('/neighbors/talk_all', {}, 'Разговоры отмечены')}>Отметить все разговоры<//>`}`}>
       ${setup && html`<${Roster} data=${data} edit=${edit} />`}
-      ${data.residents.length > 0 && !setup && html`<div class="neighbors-grid">${data.residents.map(person => html`<${Resident} key=${person.id} person=${person} />`)}</div>
-        <${Dinner} focus=${focus} />`}
+      ${data.residents.length > 0 && !setup && html`<div class="neighbors-grid">${data.residents.map(person => html`<${Resident} key=${person.id} person=${person} dine=${dine} />`)}</div>
+        <${Dinner} focus=${focus} guest=${guest} invite=${invite} />`}
       ${data.others.length > 0 && !setup && html`<${Section} title="Ещё не переехали" note=${data.snow_until ? `Снежных соседей встретьте дважды до ${date(data.snow_until)}, тогда их можно будет позвать и позже` : 'Островок с соседом попадается в поездке случайно'} aside=${html`<${Fact} id=${data.snow_until ? 'neighbors.seasonal' : 'neighbors.move-in'} short />`}>
         <div class="neighbors-grid">${data.others.map(person => html`<${Stranger} key=${person.id} person=${person} />`)}</div><//>`}<//>`
   }}<//>`
@@ -157,20 +156,21 @@ function List({ focus }) {
 // Страница соседа ---------------------------------------------------------------------------------
 
 const give = (person, item, made) => act('/neighbors/gift', { id: person.id, item, made }, 'Подарок отмечен')
+const byHand = dish => dish ? 'Приготовлено и подарено' : 'Сделано и подарено'
 
 function TodayGift({ person }) {
-  const { today, names } = person
+  const { today } = person
   if (person.memo) return html`<${Card} tone="sun" title="Сначала задание доверия" icon="notebook"><p>${person.next_memo ? `«${person.next_memo}» поднимет доверие до ${person.bond + 1} уровня.` : 'Название задания есть в Звёздной бухте.'} Шкала полна, и до задания доверие за подарок, скорее всего, пропадёт.</p>
     <div class="row wrap"><${Button} kind="main" icon="check-circle" onClick=${() => act('/today/done', { id: 'memo:' + person.id }, 'Задание выполнено, уровень вырос')}>Задание выполнено<//><${Fact} id="bond.overflow" /></div><//>`
   if (today.done.gift) return html`<${Card} tone="leaf"><div class="row wrap"><${Icon} name="check-circle" size="30px" /><div class="grow"><h2>Подарок вручён</h2><div class="muted">${today.given.replace(/^[^:]*: /, '')}. Следующий можно подарить после 06:00 по серверу.</div></div>
     <${Button} kind="ghost" icon="arrow-counter-clockwise" onClick=${() => toggle(person, 'gift')}>Снять отметку<//></div><//>`
   if (!person.home) return null
   if (!today.gift) return html`<${Card} title="Подарок на сегодня" icon="gift"><p>${today.gift_blocked}. Ниже видно, что можно найти или сделать.</p>
-    <div><${Button} icon="magnifying-glass" onClick=${() => otherGift(person)}>Подарила другое<//></div><//>`
+    <div><${Button} icon="magnifying-glass" onClick=${() => otherGift(person)}>Отметить подарок<//></div><//>`
   const { item, made, why, mood, spend } = today.gift
   return html`<${Card} title="Подарок на сегодня" icon="gift" aside=${html`<${Mood} mood=${mood} />`}><div class="neighbors-gift"><${Item} item=${item} name=${false} /><div class="stack"><h3>${item.ru}</h3><${Why} items=${why} />
       ${made && html`<div class="row wrap" style="gap:8px">${spend.map(row => html`<${Portion} key=${row.item.id} ...${row} />`)}</div>`}
-      <div class="row wrap"><${Button} kind="main" icon="gift" onClick=${() => toggle(person, 'gift')}>${made ? 'Сделала и подарила' : `Подарила ${names.to}`}<//><${Button} kind="ghost" onClick=${() => otherGift(person)}>Подарила другое<//></div>
+      <div class="row wrap"><${Button} kind="main" icon="gift" onClick=${() => toggle(person, 'gift')}>${made ? byHand(item.kind === 'recipe') : 'Подарено'}<//><${Button} kind="ghost" onClick=${() => otherGift(person)}>Подарено другое<//></div>
       <span class="muted small">Любимое и приятное даёт больше доверия, но точные очки игра не показывает. <${Fact} id="gifts.points" short /></span></div></div><//>`
 }
 
@@ -180,13 +180,13 @@ const Others = ({ person }) => html`<${Card} title="Другие подарки 
   <div class="neighbors-options">${person.alternatives.map(row => html`<button type="button" key=${row.item.id} class="neighbors-option" disabled=${person.today.done.gift} onClick=${() => give(person, row.item.id)}>
     <span class=${'item-dot q' + (row.item.rarity || 1)}><${Art} item=${row.item} /></span><span class="grow"><span class="strong">${row.item.ru}</span> <span class="muted nowrap">× ${num(row.qty)}</span><div class="muted small">${row.why}</div></span>
     <span class=${'neighbors-mood ' + row.mood}><${Icon} name=${MOOD[row.mood][1]} label=${MOOD[row.mood][2]} /></span></button>`)}</div>`
-  : html`<p class="muted">В сумке нет того, что понравится. Добавьте снимок сумки или загляните в рецепты ниже.</p>`}<//>`
+  : html`<p class="muted">${person.bag_known ? 'Других подходящих подарков в сумке нет.' : 'Содержимое сумки пока неизвестно. Добавьте её снимок или отметьте предметы вручную.'}</p>`}<//>`
 
 const Makes = ({ person }) => person.makes.length > 0 && html`<${Card} title="Приготовить или изготовить">${person.makes.map(row => html`<div class="neighbors-make" key=${row.item.id}>
-    <${Item} item=${row.item} name=${false} mark=${MOOD[row.mood][1]} /><div class="stack tight"><div class="row between wrap"><h3>${row.item.ru}</h3>${row.ok ? html`<${Badge} tone="leaf" icon="check">всё есть<//>` : html`<${Badge}>${row.missing ? `не хватает ${num(row.missing)}` : row.dish ? 'продукты есть' : 'материалы есть'}<//>`}</div>
+    <${Item} item=${row.item} name=${false} mark=${MOOD[row.mood][1]} /><div class="stack tight"><div class="row between wrap"><h3>${row.item.ru}</h3>${row.ok ? html`<${Badge} tone="leaf" icon="check">всё есть<//>` : html`<${Badge}>${row.slots.some(slot => slot.have == null) ? 'отмечено не всё' : row.missing ? `не хватает ${num(row.missing)}` : row.dish ? 'продукты есть' : 'материалы есть'}<//>`}</div>
       <span class="muted small">${row.note || row.why}</span>
-      <div class="row wrap" style="gap:6px">${row.slots.map(slot => html`<span class=${cls('neighbors-portion', slot.have < slot.need && 'short')}><${Art} item=${slot.item} size=${24} />${slot.label} ${num(slot.have)}/${num(slot.need)}</span>`)}</div>
-      ${row.ok && !person.today.done.gift && !person.memo && person.home && html`<div><${Button} small onClick=${() => give(person, row.item.id, true)}>${row.dish ? 'Приготовила и подарила' : 'Сделала и подарила'}<//></div>`}</div></div>`)}<//>`
+      <div class="row wrap" style="gap:6px">${row.slots.map(slot => html`<span class=${cls('neighbors-portion', slot.have != null && slot.have < slot.need && 'short')}><${Art} item=${slot.item} size=${24} />${slot.label} ${slot.have == null ? '?' : num(slot.have)}/${num(slot.need)}</span>`)}</div>
+      ${row.ok && !person.today.done.gift && !person.memo && person.home && html`<div><${Button} small onClick=${() => give(person, row.item.id, true)}>${byHand(row.dish)}<//></div>`}</div></div>`)}<//>`
 
 const Tastes = ({ person }) => html`<${Card} title="Вкусы" class="neighbors-tastes"><div class="stack tight"><${Badge} tone="berry" icon="heart">Обожает<//>${person.loved.map(row => html`<${ItemRow} key=${row.item.id} item=${row.item} note=${row.where}>
       <span class=${cls('strong', !row.qty && 'muted')} title="В сумке">${row.qty == null ? '?' : num(row.qty)}</span><//>`)}</div>
@@ -196,12 +196,12 @@ const Tastes = ({ person }) => html`<${Card} title="Вкусы" class="neighbors
 
 const Now = ({ person }) => html`<${Card} title="Чем может быть занят${person.she ? 'а' : ''} сейчас" icon="clock">${person.pastimes.map(row => html`<div class="neighbors-now" key=${row.name}><span class="strong">${row.name}</span><span class="muted small">${[row.often.toLowerCase(), row.hours].filter(Boolean).join(', ')}</span>
     ${row.weather && html`<span class="muted small">Погода: ${row.weather.toLowerCase()}</span>`}</div>`)}
-  <p class="muted small">Это склонности для ${person.hour}:00 по серверу, а не расписание. Точное место игра не сообщает.</p><//>`
+  <p class="muted small">${person.pastimes.length ? `Это склонности для ${person.hour}:00 по серверу, а не расписание. Точное место игра не сообщает.` : 'О занятиях в этот час источники ничего не говорят.'}</p><//>`
 
 const Asking = ({ person }) => {
-  const { request, request_blocked: blocked, done } = person.today
+  const { request, request_blocked: blocked, request_why: why, done } = person.today
   return html`<${Card} title="Просьба" icon="clipboard-text">${request ? html`<div class="strong">${request}</div>
-      <span class="muted small">${done.request ? 'Выполнена. Доверие выросло.' : blocked ? `${blocked}. Недостающее уже в общем списке покупок.` : 'За неё растёт доверие. Другая награда в источниках не описана.'}</span>
+      <span class="muted small">${done.request ? 'Выполнена.' : blocked ? `${blocked}. Недостающее уже в общем списке покупок.` : `${why.join('. ')}.`}</span>
       <div class="row wrap">${!done.request && !blocked && html`<${Button} small kind="leaf" icon="check" onClick=${() => toggle(person, 'request')}>Выполнено<//>`}
         <${Button} small kind="ghost" onClick=${() => askRequest(person)}>${done.request ? 'Попросили ещё' : 'Просьба другая'}<//></div>`
     : html`<p class="muted small">Если в разговоре о чём-то попросят, отметьте здесь. Просьбы случайные, за них растёт доверие.</p><div><${Button} small icon="plus" onClick=${() => askRequest(person)}>Выбрать просьбу<//></div>`}<//>`
@@ -240,5 +240,5 @@ function Profile({ id }) {
 }
 
 export default function Neighbors({ args }) {
-  return args[0]?.startsWith('neighbor.') ? html`<${Profile} id=${args[0]} key=${args[0]} />` : html`<${List} focus=${args[0] === 'dinner'} />`
+  return args[0]?.startsWith('neighbor.') ? html`<${Profile} id=${args[0]} key=${args[0]} />` : html`<${List} focus=${args[0] === 'dinner'} wish=${args[1]} />`
 }
