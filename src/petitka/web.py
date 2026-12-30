@@ -235,6 +235,7 @@ class Server:
         self.token = secrets.token_urlsafe(24)
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._socket.bind(("127.0.0.1", port))
+        self._socket.listen(128)  # адрес уже можно открывать: пока сервер запускается, соединения ждут в очереди
         self.port: int = self._socket.getsockname()[1]
         config = uvicorn.Config(
             build(app, self.token, self.port), log_config=None, access_log=False, lifespan="off", timeout_graceful_shutdown=1

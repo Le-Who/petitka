@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 import pytest
 
 from petitka.app import App
-from petitka.cooking import base_slots, wanted_crops
-from petitka.modules import kitchen
+from petitka.cooking import base_slots, coins, wanted_crops
+from petitka.modules import kitchen, today
 from petitka.web import UserError
 
 NOON = datetime(2026, 12, 30, 9, 0, tzinfo=UTC)  # 10:00 на сервере, рынок сменится в 12:00
@@ -274,3 +274,129 @@ def test_reports_of_other_players_expire_with_the_market(planet):
 def test_wanted_crops_follow_the_calendar(planet):
     names = {planet.app.catalog.name(key) for key in wanted_crops(planet.app.day().ctx)}
     assert names == {"Ананас", "Баклажан", "Рис"}
+
+
+SOUP = "Томатный суп с рыбой"
+
+
+def test_everything_cooked_or_sold_by_hand_can_be_unticked_today(planet):
+    """Готовка со страницы рецепта, по списку и продажа видны в «Сделано сегодня» так же, как карточки плана."""
+    planet.bag(Помидор=9, Белый_амур=9, Капуста=4)
+    planet.want(SOUP, 3)
+    planet.want("Жареные овощи")
+    before = planet.app.store.export()["records"]
+    for act, body, title in (
+        (kitchen.cook, {"id": planet.id(SOUP), "portions": 2}, "Приготовить «Томатный суп с рыбой» × 2"),
+        (kitchen.cook_all, {}, "Приготовить «Томатный суп с рыбой» × 3, «Жареные овощи»"),
+        (kitchen.sell, {"id": planet.id("Капуста"), "qty": 3}, "Продать «Капуста» × 3"),
+    ):
+        act(planet.app, body)
+        mark = today.done_view(planet.app)[0]
+        assert (mark["title"], mark["module"]) == (title, "kitchen")
+        today.undone(planet.app, {"id": mark["id"]})
+        assert planet.app.store.export()["records"] == before and not today.done_view(planet.app)
+
+
+def test_unticking_an_earlier_portion_brings_its_card_back(planet):
+    planet.bag(Помидор=5, Белый_амур=5)
+    planet.want(SOUP, 3)
+    for _ in range(2):
+        kitchen.cook(planet.app, {"id": planet.id(SOUP)})
+    today.undone(planet.app, {"id": f"cook:{planet.id(SOUP)}"})
+    card = planet.card("cook:")
+    assert not card.done, "номер оставшейся отметки не достаётся новой карточке"
+
+
+def test_partly_cooked_dish_keeps_its_place_in_the_list(planet):
+    planet.bag(Помидор=2, Белый_амур=5)
+    planet.want(SOUP, 3)
+    planet.want("Жареные овощи")
+    kitchen.cook(planet.app, {"id": planet.id(SOUP)})
+    orders = kitchen.session(planet.app, {})["orders"]
+    assert [(row["item"]["ru"], row["qty"], row["ready"]) for row in orders] == [(SOUP, 2, 1), ("Жареные овощи", 1, 0)]
+
+
+@pytest.mark.parametrize(
+    ("kind", "name", "have", "goal", "spare"),
+    [
+        ("crop", "Пшеница", 60, 35, 15),
+        ("critter", "Сардина", 12, 6, 5),
+        ("item", "Сардина", 12, 6, 5),
+        ("dish", "Рыбная солянка", 9, 1, 0),
+    ],
+)
+def test_what_a_goal_needs_is_not_sold(planet, kind, name, have, goal, spare):
+    planet.put("stock", {name: {"qty": have}})
+    with planet.app.store.change("цель") as change:
+        change.put("goal", "goal", {"type": kind, "id": planet.id(name), "qty": goal})
+    assert sum(row["qty"] for row in kitchen.market(planet.app, {})["sell"]) == spare
+
+
+def test_doubtful_and_rare_products_are_not_cooked_for_sale(planet):
+    barbecue = "Вегетарианское барбекю-ассорти из сезонных овощей"
+    kitchen.set_skill(planet.app, {"id": planet.id(SOUP), "level": 4})
+    kitchen.set_skill(planet.app, {"id": planet.id(barbecue), "level": 4})
+    with planet.app.store.change("сомнительный снимок") as change:
+        for name in ("Помидор", "Белый амур"):
+            change.put("stock", planet.id(name), {"qty": 20}, confidence=0.6)
+        for slot in base_slots(planet.app.catalog)[planet.id(barbecue)]:
+            change.put("stock", slot["fits"][0], {"qty": 20})
+    assert planet.card("cook:") is None
+
+
+def test_price_reminder_stays_ticked_until_prices_change(planet):
+    planet.bag(Рис=40)
+    planet.app.complete(planet.card("sell:price").id)
+    assert planet.card("sell:price").done
+    planet.now = datetime(2026, 12, 30, 11, 30, tzinfo=UTC)
+    assert not planet.card("sell:price").done
+
+
+def test_page_shows_no_more_portions_than_one_press_cooks(planet):
+    planet.bag(Помидор=60, Белый_амур=60)
+    planet.want(SOUP, 50)
+    page = planet.dish(SOUP)
+    kitchen.cook(planet.app, {"id": planet.id(SOUP), "portions": page["portions"]})
+    assert page["portions"] == planet.have(SOUP) == 30
+
+
+def test_nothing_is_spent_when_the_page_is_out_of_date(planet):
+    planet.bag(Помидор=5, Белый_амур=5)
+    planet.want(SOUP)
+    page, listed = planet.dish(SOUP), kitchen.session(planet.app, {})
+    planet.bag(Белый_амур=0, Тиляпия=5)
+    planet.put("collect", {"Тиляпия": {"caught": True, "donated": True, "stars": None}})
+    with pytest.raises(UserError, match="Запасы уже изменились"):
+        kitchen.cook(planet.app, {"id": planet.id(SOUP), "seen": page["seen"]})
+    with pytest.raises(UserError, match="Запасы уже изменились"):
+        kitchen.cook_all(planet.app, {"seen": listed["seen"]})
+    kitchen.cook(planet.app, {"id": planet.id(SOUP), "seen": planet.dish(SOUP)["seen"]})
+    assert (planet.have("Тиляпия"), planet.have(SOUP)) == (4, 1)
+
+
+def test_market_takes_no_more_than_its_limit_in_a_day(planet):
+    planet.bag(Рис=200)
+    kitchen.set_price(planet.app, {"id": planet.id("Рис"), "price": 20})
+    planet.app.complete(planet.card("sell:market").id)
+    assert planet.have("Рис") == 150 and planet.card("sell:market") is None
+
+
+def test_dish_put_aside_for_sale_is_not_called_needed(planet):
+    planet.put("stock", {"Рыбная солянка": {"qty": 9}})
+    assert planet.card("sell:glenn") and planet.dish("Рыбная солянка")["promised"] is None
+    planet.put("keep", {"Рыбная солянка": {"qty": 4}})
+    assert planet.dish("Рыбная солянка")["promised"] == "Вы просили не тратить"
+
+
+def test_stunted_crop_is_not_advised_as_a_source(planet):
+    assert [row["item"]["ru"] for row in planet.dish(SOUP)["slots"][0]["sources"]] == ["Помидор"]
+
+
+def test_market_page_knows_that_the_bag_is_still_unknown(planet):
+    assert kitchen.market(planet.app, {})["stocked"] is False
+    planet.bag(Помидор=1)
+    assert kitchen.market(planet.app, {})["stocked"] is True
+
+
+def test_sums_are_declined(planet):
+    assert [coins(span) for span in ((21, 21), (5, 41), (5, 12))] == ["21 монетка", "от 5 до 41 монетки", "от 5 до 12 монеток"]

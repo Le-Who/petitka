@@ -212,7 +212,19 @@ def undo(app: App, body: dict) -> dict:
         raise UserError("Это изменение уже не найти.")
     if result["kept"] and not result["restored"]:
         raise UserError("Эти данные уже изменились позже. Отмена их не тронула.")
+    if result["kept"]:
+        names = [name for row in result["kept"] if (name := _title(app, row["kind"], row["key"]))]
+        more = f" и ещё {len(names) - 3}" if len(names) > 3 else ""
+        what = f": {', '.join(names[:3])}{more}" if names else ""
+        result["note"] = f"Отменено, кроме того, что изменилось позже{what}"
     return result
+
+
+def _title(app: App, kind: str, key: str) -> str | None:
+    """Как назвать запись в сообщении игроку."""
+    if kind in ("plot", "bed"):
+        return f"«{app.store.data(kind, key).get('name') or 'без названия'}»"
+    return app.catalog.name(key) if app.catalog.item(key) or key in app.catalog.neighbors else None
 
 
 @router.get("/welcome")
@@ -287,9 +299,11 @@ def add_goal(app: App, body: dict) -> dict:
     kind, item, qty = body.get("type"), body.get("id"), int(body.get("qty") or 1)
     if kind not in GOAL_TYPES or app.catalog.item(str(item)) is None or not 1 <= qty <= 999:
         raise UserError("Не получилось добавить цель.")
-    same = next((key for key, row in app.store.all("goal").items() if row.data["type"] == kind and row.data["id"] == item), None)
+    goals = app.store.all("goal")
+    same = next((key for key, row in goals.items() if row.data["type"] == kind and row.data["id"] == item), None)
+    placed = goals[same].observed_at if same else None  # другое количество не меняет очередь за продуктами
     with app.store.change(f"Цель: {app.catalog.name(item)}") as change:
-        change.put("goal", same or uuid.uuid4().hex[:10], {"type": kind, "id": item, "qty": qty})
+        change.put("goal", same or uuid.uuid4().hex[:10], {"type": kind, "id": item, "qty": qty}, observed_at=placed)
     return {"change_id": change.id}
 
 

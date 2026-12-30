@@ -8,6 +8,7 @@ from datetime import datetime
 from functools import lru_cache
 from math import floor
 
+from . import words
 from .catalog import Catalog, fold
 from .plan import Context
 from .stock import Cover, Stock, allocate
@@ -201,16 +202,11 @@ class Prices:
         return None if None in (dish["low"], dish["high"]) else (dish["low"] * low // 100, dish["high"] * high // 100)
 
 
-def plural(n: int, one: str, few: str, many: str) -> str:
-    a, b = n % 100, n % 10
-    return f"{n} {many if 10 < a < 20 else one if b == 1 else few if 1 < b < 5 else many}"
-
-
 def coins(span: Span) -> str:
-    """Сумма словами: «87 монеток», «от 52 до 62 монеток»."""
+    """Сумма словами: «87 монеток», «от 52 до 61 монетки»."""
     if span[0] == span[1]:
-        return plural(span[0], "монетка", "монетки", "монеток")
-    return f"от {span[0]} до {span[1]} монеток"
+        return words.count(span[0], "монетка", "монетки", "монеток")
+    return f"от {span[0]} до {words.count(span[1], 'монетки', 'монеток', 'монеток')}"
 
 
 def wanted_crops(ctx: Context) -> dict[str, dict]:

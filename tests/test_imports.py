@@ -14,6 +14,7 @@ from PIL import Image
 from petitka.app import App
 from petitka.catalog import Catalog
 from petitka.modules import imports
+from petitka.plan import adjust
 from petitka.web import UserError
 
 Seen = namedtuple("Seen", "kind key qty fields confidence box frame candidates text doubts")
@@ -56,10 +57,21 @@ class Player:
     def key(self, name: str) -> str:
         return self.app.catalog.by_name(name)
 
-    def see(self, name: str | None, qty: int | None, sure: float = 0.95, doubts=(), guesses=(), box=(0, 0, 20, 20),
-            **extra) -> Seen:
-        return Seen(extra.get("kind", "stock"), self.key(name) if name else None, qty, extra.get("fields", {}), sure, box, 0,
-                    [{"key": self.key(guess), "score": 0.5} for guess in guesses], "", list(doubts))
+    def see(
+        self, name: str | None, qty: int | None, sure: float = 0.95, doubts=(), guesses=(), box=(0, 0, 20, 20), **extra
+    ) -> Seen:
+        return Seen(
+            extra.get("kind", "stock"),
+            self.key(name) if name else None,
+            qty,
+            extra.get("fields", {}),
+            sure,
+            box,
+            0,
+            [{"key": self.key(guess), "score": 0.5} for guess in guesses],
+            "",
+            list(doubts),
+        )
 
     def picture(self, *seen: Seen) -> Image.Image:
         self.shots += 1
@@ -227,8 +239,9 @@ def test_dropped_row_is_not_saved_and_can_come_back(player):
 def test_undo_restores_everything(player):
     player.know("Яблоко", 2, 0)
     before = records(player.app)
-    player.shoot(10, player.see("Яблоко", 5), player.see("Рис", 3),
-                 player.see("Лосось", None, kind="collect", fields={"caught": True}))
+    player.shoot(
+        10, player.see("Яблоко", 5), player.see("Рис", 3), player.see("Лосось", None, kind="collect", fields={"caught": True})
+    )
     player.app.store.undo(player.save()["change_id"])
     assert records(player.app) == before
     assert imports.history(player.app, {})["rows"][0]["undone_at"]
@@ -282,8 +295,11 @@ def test_collection_import_keeps_other_fields_and_never_unlearns(player):
 def test_neighbor_and_recipe_rows(player):
     person = next(iter(player.app.catalog.neighbors))
     dish = player.key("Томатный суп с рыбой")
-    player.shoot(10, player.see(None, None, kind="neighbor", fields={"bond": 5})._replace(key=person),
-                 player.see("Томатный суп с рыбой", None, kind="recipe", fields={"known": True}))
+    player.shoot(
+        10,
+        player.see(None, None, kind="neighbor", fields={"bond": 5})._replace(key=person),
+        player.see("Томатный суп с рыбой", None, kind="recipe", fields={"known": True}),
+    )
     player.save()
     assert player.app.store.data("neighbor", person) == {"bond": 5}
     assert player.app.store.data("recipe", dish) == {"known": True}
@@ -350,14 +366,17 @@ def test_old_picture_pasted_later_does_not_bring_spent_items_back(player, tmp_pa
     assert player.row("Яблоко")["state"] == "newer"
 
 
-@pytest.mark.parametrize(("text", "expected"), [
-    ("яблоко 5, рис 14, 3 помидора", {"Яблоко": 5, "Рис": 14, "Помидор": 3}),
-    ("5 яблок и 3 помидора", {"Яблоко": 5, "Помидор": 3}),
-    ("яблоко 5 рис 14 шт", {"Яблоко": 5, "Рис": 14}),
-    ("Apple x7\nTomatoes: 2", {"Яблоко": 7, "Помидор": 2}),
-    ("огурцов 4; рис — 1 200 шт.", {"Огурец": 4, "Рис": 1200}),
-    ("Шашлычки из грибов, овощей и фруктов 2, рис 5", {"Шашлычки из грибов, овощей и фруктов": 2, "Рис": 5}),
-])
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("яблоко 5, рис 14, 3 помидора", {"Яблоко": 5, "Рис": 14, "Помидор": 3}),
+        ("5 яблок и 3 помидора", {"Яблоко": 5, "Помидор": 3}),
+        ("яблоко 5 рис 14 шт", {"Яблоко": 5, "Рис": 14}),
+        ("Apple x7\nTomatoes: 2", {"Яблоко": 7, "Помидор": 2}),
+        ("огурцов 4; рис — 1 200 шт.", {"Огурец": 4, "Рис": 1200}),
+        ("Шашлычки из грибов, овощей и фруктов 2, рис 5", {"Шашлычки из грибов, овощей и фруктов": 2, "Рис": 5}),
+    ],
+)
 def test_typed_list(player, text, expected):
     imports.from_text(player.app, {"text": text})
     assert {row["item"]["ru"]: row["qty"] for row in player.draft()["rows"]} == expected
@@ -403,3 +422,72 @@ def test_demo_draft_never_touches_own_draft(player):
     player.app.leave_demo()
     assert [row["qty"] for row in player.draft()["rows"]] == [5]
     assert player.have("Яблоко") is None
+
+
+def test_same_picture_never_brings_spent_or_corrected_items_back(player):
+    """Действие не меняет время наблюдения, поэтому время снимка и записи совпадает."""
+    image = player.shoot(10, player.see("Яблоко", 5), player.see("Рис", 3))
+    player.edit(player.row("Рис"), qty=4)
+    other = player.picture(player.see("Яблоко", 5))
+    player.save()
+    with player.app.store.change("Съедено", "action") as change:
+        adjust(player.app, change, {player.key("Яблоко"): 2}, {})
+    player.add(image, 10)
+    player.add(other, 11)  # тоже снято до траты, но в первый раз в импорт не попало
+    assert {row["state"] for row in player.draft()["rows"]} == {"newer"}
+    imports.discard(player.app, {})
+    assert (player.have("Яблоко"), player.have("Рис")) == (3, 4)
+
+
+def test_later_picture_wins_even_if_the_earlier_one_was_saved_after_it_was_taken(player):
+    player.shoot(10, player.see("Яблоко", 5))
+    player.save()
+    player.shoot(15, player.see("Яблоко", 3))
+    player.save()
+    assert player.have("Яблоко") == 3
+
+
+def test_reading_again_keeps_checked_rows(player):
+    player.shoot(10, player.see("Яблоко", 5), player.see("Рис", 3))
+    player.edit(player.row("Яблоко"), qty=6)
+    imports.reread(player.app, {})
+    player.wait()
+    assert {row["item"]["ru"]: row["qty"] for row in player.draft()["rows"]} == {"Яблоко": 6, "Рис": 3}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "5;Яблоко\n3;Рис",
+        "Количество\tПредмет\n5\tЯблоко\n3\tРис",
+        "1. яблоко 5\n2. рис 3",
+        "яблоко (5)\nx3 рис",
+        "яблоко\n5\nрис\n3",
+        '"яблоко 5, рис 3',
+    ],
+)
+def test_number_belongs_to_the_name_on_its_line(player, text):
+    imports.from_text(player.app, {"text": text})
+    assert {row["item"]["ru"]: row["qty"] for row in player.draft()["rows"]} == {"Яблоко": 5, "Рис": 3}
+
+
+@pytest.mark.parametrize("line", ["яблоко, ²", "яблоко " + "9" * 5000, "x" * 200_000])
+def test_strange_line_does_not_spoil_the_list(player, line):
+    imports.from_text(player.app, {"text": f"{line}\nрис 3"})
+    assert player.row("Рис")["qty"] == 3
+
+
+def test_name_of_two_items_is_a_question(player):
+    imports.from_text(player.app, {"text": "бамбук 8"})
+    row = player.draft()["rows"][0]
+    assert (row["state"], row["item"]["en"]) == ("doubt", "Bamboo Log")
+    assert [option["item"]["en"] for option in row["candidates"]] == ["Bamboo"]
+    player.edit(row, ok=True)
+    player.save()
+    assert player.app.store.data("stock", row["item"]["id"]) == {"qty": 8}
+
+
+def test_file_that_is_not_a_list_is_refused(player):
+    with pytest.raises(UserError):
+        imports.from_text(player.app, {"text": "\n".join(f"строка журнала {number}" for number in range(50))})
+    assert player.draft()["rows"] == []

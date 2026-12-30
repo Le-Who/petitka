@@ -8,6 +8,7 @@ from __future__ import annotations
 import concurrent.futures as futures
 import re
 import threading
+import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
@@ -16,6 +17,8 @@ import httpx
 from .catalog_build import AGENT, CDN
 
 SAFE = re.compile(r"^[A-Za-z0-9_\-./]+\.(?:webp|png|jpg|svg)$")
+QUIET = 20.0  # секунд без попыток, если связи нет: иначе каждая картинка на экране по очереди ждёт отказа
+PATIENCE = 16  # столько обрывов подряд терпит полная загрузка
 
 
 class IconCache:
@@ -25,6 +28,7 @@ class IconCache:
         self._lock = threading.Lock()
         self._busy: dict[str, threading.Lock] = {}
         self._missing: set[str] = set()
+        self._offline_until = 0.0
 
     def path(self, name: str) -> Path | None:
         """Место файла на диске, даже если он ещё не скачан. Подозрительное имя отклоняется."""
@@ -45,26 +49,29 @@ class IconCache:
         path = self.path(name)
         if path is None or name in self._missing:
             return None
-        if path.is_file():
-            return path
-        with self._busy.setdefault(name, threading.Lock()):
-            if not path.is_file():
-                self._download(name, path)
+        if not path.is_file() and time.monotonic() >= self._offline_until and not self._fetch(name, path):
+            self._offline_until = time.monotonic() + QUIET
         return path if path.is_file() else None
 
-    def _download(self, name: str, path: Path) -> None:
-        try:
-            response = self._http().get(self.cdn + name)
-        except httpx.HTTPError:
-            return
-        if response.status_code == 404:
-            self._missing.add(name)
-        if response.status_code != 200 or not response.headers.get("content-type", "").startswith("image/"):
-            return
-        path.parent.mkdir(parents=True, exist_ok=True)
-        draft = path.with_name(f"{path.name}.tmp")
-        draft.write_bytes(response.content)
-        draft.replace(path)
+    def _fetch(self, name: str, path: Path) -> bool:
+        """Скачивает один файл. False: связи нет, и другие файлы сейчас тоже не скачаются."""
+        with self._busy.setdefault(name, threading.Lock()):
+            if path.is_file():
+                return True
+            try:
+                response = self._http().get(self.cdn + name)
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                return False
+            except httpx.HTTPError:
+                return True
+            if response.status_code == 404:
+                self._missing.add(name)
+            if response.status_code == 200 and response.headers.get("content-type", "").startswith("image/"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                draft = path.with_name(f"{path.name}.tmp")
+                draft.write_bytes(response.content)
+                draft.replace(path)
+            return True
 
     def missing(self, names: Iterable[str]) -> list[str]:
         have = {entry.name for entry in self.folder.iterdir()} if self.folder.is_dir() else set()
@@ -73,11 +80,16 @@ class IconCache:
     def warm(self, names: Iterable[str], progress: Callable[[int, int], None] = lambda _done, _all: None) -> dict:
         """Скачивает недостающие иконки. Если приложение закрыть, в следующий раз докачаются остальные."""
         todo = self.missing(names)
-        done = failed = 0
+        lost = 0
+
+        def one(name: str) -> None:
+            nonlocal lost
+            if lost < PATIENCE and name not in self._missing and (path := self.path(name)):
+                lost = 0 if self._fetch(name, path) else lost + 1
+
         with futures.ThreadPoolExecutor(8) as pool:
-            for path in pool.map(self.get, todo):
-                done += 1
-                failed += path is None
+            for done, _ in enumerate(pool.map(one, todo), 1):
                 if done % 20 == 0 or done == len(todo):
                     progress(done, len(todo))
+        failed = len(self.missing(todo))
         return {"wanted": len(todo), "saved": len(todo) - failed, "failed": failed}

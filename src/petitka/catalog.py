@@ -203,10 +203,13 @@ class Catalog:
     @cached_property
     def _names(self) -> dict[str, str]:
         out: dict[str, str] = {}
-        # Чертежи носят имена с приставкой, поэтому обычный предмет важнее рецепта, а блюдо важнее чертежа.
-        for key, ru, en in sorted(
-            self._index, key=lambda row: self.items[row[0]]["kind"] == "recipe" and "dish" not in self.items[row[0]]
-        ):
+
+        def rank(row: tuple[str, str, str]) -> tuple[bool, int]:
+            """Чертёж уступает предмету. Из тёзок нужнее тот, что чаще идёт в дело: материал «Бамбук», а не растение."""
+            item = self.items[row[0]]
+            return item["kind"] == "recipe" and "dish" not in item, -len(self.used_in.get(row[0], ()))
+
+        for key, ru, en in sorted(self._index, key=rank):
             out.setdefault(ru, key)
             out.setdefault(en, key)
         return out

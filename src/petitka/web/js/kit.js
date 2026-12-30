@@ -70,11 +70,12 @@ export function useApi(path) {
   return { ...state, reload: load }
 }
 
-/** Действие игрока: выполняет запрос и показывает результат с кнопкой «Отменить», если ответ содержит change_id. */
+/** Действие игрока: выполняет запрос и показывает результат с кнопкой «Отменить», если ответ содержит change_id.
+ *  note в ответе заменяет текст done: ядро знает, что получилось не так, как обычно. */
 export async function act(path, body = {}, done = 'Готово') {
   try {
     const answer = await post(path, body)
-    if (done) toast(done, { undo: answer.change_id })
+    if (done) toast(answer.note || done, { undo: answer.change_id })
     return answer
   } catch (error) {
     toast(error.message, { bad: true })
@@ -143,7 +144,8 @@ export function left(iso) {
   const days = Math.floor(minutes / 1440), hours = Math.floor(minutes / 60) % 24
   return days ? `${days} д ${hours} ч` : hours ? `${hours} ч ${minutes % 60} мин` : `${minutes} мин`
 }
-export const date = iso => new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
+/** «30 декабря». Дата без времени это день календаря: в UTC она к западу от Гринвича стала бы вчерашней. */
+export const date = iso => new Date(iso.length === 10 ? iso + 'T12:00' : iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
 export const time = iso => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
 /** Текущее время для таймеров, обновляется раз в полминуты. */
 export function useNow(every = 30000) {
@@ -260,7 +262,7 @@ export function Art({ item, size }) {
   const name = item?.icon
   const spare = item?.cat === 'bug' ? 'bug-beetle' : item?.cat === 'shore' ? 'shrimp' : KIND_ICONS[item?.kind] || 'package'
   return html`<span class="art" style=${size ? { '--s': size + 'px' } : null}>${name && lost !== name
-    ? html`<img src=${'/icons/' + name} alt="" loading="lazy" decoding="async" onError=${() => lose(name)} />` : html`<${Icon} name=${spare} />`}</span>`
+    && html`<img src=${'/icons/' + name} alt="" loading="lazy" decoding="async" onLoad=${event => event.target.classList.add('here')} onError=${() => lose(name)} />`}<${Icon} name=${spare} /></span>`
 }
 
 /** Плитка предмета. qty: число, null (неизвестно) или undefined (не показывать). need: сколько нужно. title: подсказка вместо имени. */

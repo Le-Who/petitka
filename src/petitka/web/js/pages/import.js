@@ -1,14 +1,14 @@
 // Импорт: снимки, запись экрана или список, затем проверка черновика и сохранение одним изменением.
-import { html, useState, useEffect, useRef, useApi, useJob, listen, post, upload, act, toast, openSheet, openPicker, cls, num, count, ago, date, time,
-  Page, Section, Card, Button, Chip, Segments, Switch, Stepper, Badge, Bar, Icon, Art, Person, Loading, Load } from '../kit.js'
+import { html, useState, useEffect, useRef, useApi, useJob, listen, post, upload, act, toast, openSheet, openPicker, confirm, cls, num, count, ago, date, time,
+  Page, Section, Card, Button, Chip, Segments, Switch, Stepper, Badge, Bar, Icon, Art, Person, Fact, Loading, Load } from '../kit.js'
 
 const token = new URLSearchParams(location.search).get('t') || ''
 const ACCEPT = 'image/*,video/*,.mkv,.csv,.txt'
 const DOUBTS = {
-  icon: 'Похоже сразу на несколько предметов', name: 'Название не совпало точно', grade: 'Непонятно, какой это сорт',
+  icon: 'Похоже сразу на несколько предметов', twins: 'Так называются разные предметы', name: 'Название не совпало точно', grade: 'Непонятно, какой это сорт',
   qty: 'Проверьте число', cut: 'Ячейка обрезана краем снимка',  differs: 'В разных местах разные числа', unsure: 'Картинка нечёткая',
 }
-const KEY_DOUBTS = ['icon', 'name', 'grade', 'unsure']
+const KEY_DOUBTS = ['icon', 'twins', 'name', 'grade', 'unsure']
 const KIND_NAMES = { stock: 'Сумка', collect: 'Коллекция', neighbor: 'Сосед', recipe: 'Рецепт' }
 
 // Черновик -----------------------------------------------------------------------------------------
@@ -57,6 +57,8 @@ const Crop = ({ row }) => row.crop
   ? html`<img class="import-crop" src=${`/api/imports/crop?id=${row.id}&t=${encodeURIComponent(token)}`} alt="Вырезка со снимка" loading="lazy" />`
   : html`<span class="import-crop import-quote">${row.text ? `«${row.text}»` : html`<${Icon} name="note" size="24px" />`}</span>`
 
+/** У тёзок рядом английское имя, иначе их не различить. */
+const fullName = (row, item) => row.doubts.includes('twins') ? `${item.ru} (${item.en})` : item.ru
 const reasons = row => row.doubts.map(code => code === 'qty' && row.kind === 'neighbor' ? 'Уровень дружбы не прочитался' : code === 'qty' && row.qty == null ? 'Число не прочиталось' : DOUBTS[code] || DOUBTS.unsure).join('. ')
 
 /** Сомнительная строка: вырезка, догадка и всё нужное, чтобы исправить её одним нажатием. */
@@ -68,11 +70,11 @@ function Doubt({ row }) {
   return html`<article class="card import-doubt">
     <${Crop} row=${row} />
     <div class="stack tight import-guess">
-      <div class="row"><${Picture} row=${row} /><div class="grow"><h3>${row.item?.ru || 'Предмет не узнан'}</h3>
+      <div class="row"><${Picture} row=${row} /><div class="grow"><h3>${row.item ? fullName(row, row.item) : 'Предмет не узнан'}</h3>
         <span class="small import-reason">${reasons(row)}</span></div></div>
       <div class="row wrap import-options">
         ${(row.doubts.some(code => KEY_DOUBTS.includes(code)) ? row.candidates.slice(0, 3) : []).map(option => html`<button type="button" class="import-candidate" key=${option.key} onClick=${() => edit(row, { key: option.key, ...typed })}>
-          ${row.kind === 'neighbor' ? html`<${Person} person=${option.item} size=${26} />` : html`<${Art} item=${option.item} size=${26} />`}<span>${option.item.ru}</span></button>`)}
+          ${row.kind === 'neighbor' ? html`<${Person} person=${option.item} size=${26} />` : html`<${Art} item=${option.item} size=${26} />`}<span>${fullName(row, option.item)}</span></button>`)}
         <${Button} small kind="ghost" icon="magnifying-glass" onClick=${() => pickItem(row, typed)}>${row.item ? 'Другой предмет' : 'Найти предмет'}<//>
       </div>
     </div>
@@ -112,6 +114,9 @@ const Cell = ({ row, note, onClick, children }) => html`<div class="import-cell"
 const Fold = ({ title, note, open, children }) => html`<details class="card import-fold" open=${open}><summary><${Icon} name="caret-right" /><h2>${title}</h2>${note && html`<span class="small muted">${note}</span>`}</summary>
   <div class="import-grid">${children}</div></details>`
 
+const discard = () => confirm('Удалить черновик?', 'Снимки и правки в нём пропадут. Записанные раньше данные не изменятся.', 'Удалить',
+  () => act('/imports/discard', {}, 'Черновик удалён'))
+
 function Review({ draft }) {
   const [saving, setSaving] = useState(false)
   const group = (...states) => draft.rows.filter(row => states.includes(row.state))
@@ -137,8 +142,8 @@ function Review({ draft }) {
     ${hints.length > 0 && html`<div class="card flat import-hints">${hints.map(hint => html`<div class="row" key=${hint}><${Icon} name="lightbulb" size="20px" /><span>${hint}</span></div>`)}</div>`}
     ${doubts.length > 0 && html`<${Section} title=${`Проверьте ${count(doubts.length, 'строку', 'строки', 'строк')}`} note="Слева кусочек снимка, рядом догадка. Если не проверить, прежнее значение не изменится.">
       <div class="stack">${doubts.map(row => html`<${Doubt} key=${row.id} row=${row} />`)}</div><//>`}
-    ${held.length > 0 && html`<${Section} title="Оставим как есть" note="Эти записи точнее снимка. Если прав всё же снимок, возьмите значение с него.">
-      <div class="card"><div class="import-held">${held.map(row => html`<${Cell} key=${row.id} row=${row} note=${`${row.state === 'newer' ? `записано ${ago(row.was_at)}, позже снимка` : 'на снимке меньше, чем уже достигнуто'}: ${valueText(row.kind, row.was)}`}>
+    ${held.length > 0 && html`<${Section} title="Оставим как есть" note="Снимок похож на старый. Если прав всё же он, возьмите значение с него.">
+      <div class="card"><div class="import-held">${held.map(row => html`<${Cell} key=${row.id} row=${row} note=${`${row.state === 'newer' ? `изменено ${ago(row.was_at)}, позже снимка` : 'на снимке меньше, чем уже достигнуто'}: ${valueText(row.kind, row.was)}`}>
         <${Button} small onClick=${() => edit(row, { forced: true })}>${`Взять со снимка: ${valueText(row.kind, nowValue(row))}`}<//><//>`)}</div></div><//>`}
     ${changes.length > 0 && html`<${Fold} title=${`Запишется: ${num(changes.length)}`} note="Нажмите на предмет, чтобы поправить" open=${true}>${changes.map(row => html`<${Cell} key=${row.id} row=${row} note=${changeText(row)}>
       <${Button} small kind="ghost" icon="x" title=${`Не записывать: ${row.item.ru}`} onClick=${() => edit(row, { dropped: true })} /><//>`)}<//>`}
@@ -146,7 +151,7 @@ function Review({ draft }) {
     ${dropped.length > 0 && html`<${Fold} title=${`Не записывать: ${num(dropped.length)}`} note="Нажмите, чтобы вернуть">${dropped.map(row => html`<${Cell} key=${row.id} row=${row} note=${valueText(row.kind, nowValue(row))} onClick=${() => edit(row, { dropped: false })} />`)}<//>`}
     <div class="import-bar"><div class="grow"><b>${changes.length ? `Запишется ${count(changes.length, 'строка', 'строки', 'строк')}` : same.length ? 'Всё совпадает с записанным' : 'Пока записывать нечего'}</b>
         ${doubts.length > 0 && html`<span class="small muted">Без проверки ${count(doubts.length, 'строка останется', 'строки останутся', 'строк останется')} как было</span>`}</div>
-      <${Button} kind="ghost" icon="trash" onClick=${() => act('/imports/discard', {}, 'Черновик удалён')}>Удалить<//>
+      <${Button} kind="ghost" icon="trash" onClick=${discard}>Удалить<//>
       <${Button} kind="main" icon="check" busy=${saving} disabled=${draft.reading || !(changes.length + same.length)} onClick=${save}>${changes.length || !same.length ? 'Сохранить' : 'Готово'}<//></div>`
 }
 
@@ -229,6 +234,10 @@ function Zone({ over, send }) {
     <${Card} icon="note-pencil" title="Или напишите списком"><${ListForm} /><//></div>`
 }
 
+const NoAccount = () => html`<div class="card flat import-account"><${Icon} name="question" size="22px" />
+  <p class="small">Из аккаунта HoYoverse сумку не получить: официальный способ её выгрузить не найден. <${Fact} id="import.no-api" /> Карта планеты в HoYoLAB
+    показывает соседей и сколько всего открыто, но не сами предметы. <${Fact} id="import.hoyolab-card" /></p></div>`
+
 const SlimZone = ({ over, send }) => html`<div class=${cls('card', 'import-slim', over && 'over')}><${Icon} name="images" size="26px" />
   <div class="stack tight grow"><h3>Добавьте ещё снимки, если нужно</h3><${Privacy} /></div>
   <${FileButton} send=${send} /><${Button} kind="ghost" icon="note-pencil" onClick=${() => openSheet('Список предметов', close => html`<${ListForm} done=${close} />`)}>Списком<//></div>`
@@ -271,12 +280,18 @@ function Stale() {
     ${screen.more > 0 && html`<span class="small muted">и ещё ${num(screen.more)}</span>`}<//>`)}</div><//>`
 }
 
+/** Отменяет импорт целиком. Записи, которые изменились уже после него, остаются. */
+async function undoImport(row) {
+  const answer = await act('/today/undo', { change_id: row.id }, null)
+  if (answer) toast(answer.kept.length ? `Импорт отменён. Осталось: ${count(answer.kept.length, 'запись', 'записи', 'записей')}, они изменились позже` : 'Импорт отменён')
+}
+
 function History() {
   const { data } = useApi('/imports/history')
   if (!data?.rows.length) return null
   return html`<${Section} title="Прошлые импорты"><div class="card import-history">${data.rows.map(row => html`<div class="row" key=${row.id}>
     <span class="small muted nowrap import-when">${date(row.at)}, ${time(row.at)}</span><span class="grow">${row.text}</span><span class="small muted nowrap">${row.source}</span>
-    ${row.undone_at ? html`<${Badge}>отменено<//>` : html`<${Button} small kind="ghost" icon="arrow-counter-clockwise" onClick=${() => act('/today/undo', { change_id: row.id }, 'Импорт отменён')}>Отменить<//>`}</div>`)}</div><//>`
+    ${row.undone_at ? html`<${Badge}>отменено<//>` : html`<${Button} small kind="ghost" icon="arrow-counter-clockwise" onClick=${() => undoImport(row)}>Отменить<//>`}</div>`)}</div><//>`
 }
 
 // Страница --------------------------------------------------------------------------------------------------
@@ -291,6 +306,6 @@ export default function ImportPage() {
       const busy = draft.pictures.length > 0 || draft.rows.length > 0
       return html`${busy ? html`<${SlimZone} over=${over} send=${send} />` : html`<${Zone} over=${over} send=${send} />`}
         <${IconsNeeded} pictures=${draft.pictures.length} /><${Reading} job=${job} sending=${sending} />
-        ${busy ? html`<${Review} draft=${draft} />` : html`<${Stale} /><${History} />`}`
+        ${busy ? html`<${Review} draft=${draft} />` : html`<${Stale} /><${NoAccount} /><${History} />`}`
     }}<//><//>`
 }

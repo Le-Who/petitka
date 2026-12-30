@@ -6,16 +6,37 @@
 
 from __future__ import annotations
 
+import _winapi
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).parents[1]
+
+
+def example_folder() -> Path:
+    """Папка на один запуск: с одной папкой данных работает только один процесс. Картинки общие, чтобы не качать их заново."""
+    icons = Path(tempfile.gettempdir()) / "petitka-shots" / "icons"
+    icons.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="petitka-shot-"))
+    _winapi.CreateJunction(str(icons), str(folder / "icons"))
+    return folder
+
+
+def drop(folder: Path) -> None:
+    (folder / "icons").unlink()
+    for _ in range(20):  # Windows отпускает файлы закрытого процесса не сразу
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            return
+        time.sleep(0.25)
 
 
 def main() -> int:
@@ -32,7 +53,7 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     width, height = map(int, args.size.split("x"))
     python = ROOT / ".venv" / "Scripts" / "python.exe"
-    folder = args.own or Path(tempfile.gettempdir()) / "petitka-shots"
+    folder = args.own or example_folder()
     command = [str(python), "-m", "petitka", "--no-window", "--data", str(folder)] + ([] if args.own else ["--demo"])
     app = subprocess.Popen(
         command,
@@ -75,6 +96,9 @@ def main() -> int:
             browser.close()
     finally:
         app.terminate()
+        app.wait(10)
+        if not args.own:
+            drop(folder)
     for text in dict.fromkeys(problems):
         print("ОШИБКА В БРАУЗЕРЕ:", text)
     return bool(problems)

@@ -170,9 +170,12 @@ button.card:hover, a.card:hover { transform: translateY(-2px); box-shadow: 0 1px
 .divider { height: 1px; background: var(--line); border: 0; margin: 2px 0; width: 100%; }
 
 /* Предметы */
-.art { display: inline-grid; place-items: center; width: var(--s, 48px); height: var(--s, 48px); flex: none; color: var(--ink-3); }
+.art { position: relative; display: inline-block; width: var(--s, 48px); height: var(--s, 48px); flex: none; color: var(--ink-3); }
+.art > * { position: absolute; inset: 0; margin: auto; } /* вне потока: значок-замена не должен раздвигать плитку */
 .art img { width: 100%; height: 100%; object-fit: contain; }
 .art .i { width: 58%; height: 58%; }
+.art img + .i { animation: art-wait .2s .35s both; } .art img.here + .i { display: none; }
+@keyframes art-wait { from { opacity: 0; } }
 .item { position: relative; display: grid; align-content: start; justify-items: center; gap: 5px; border: 0; background: none; padding: 0; width: 100%; min-width: 0; text-align: center; border-radius: var(--radius-s); }
 .item-pic { position: relative; width: 100%; aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius-s); background: var(--r1-soft); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--r1) 45%, transparent); transition: transform .14s; }
 .item:is(button):hover .item-pic { transform: translateY(-2px); }

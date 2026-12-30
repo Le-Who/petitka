@@ -430,3 +430,17 @@ def test_item_dropped_by_an_update_keeps_its_name(app):
     apple = app.catalog.by_name("Яблоко")
     fresh = {**app.catalog.data, "items": {key: item for key, item in app.catalog.items.items() if key != apple}}
     assert Catalog(fresh, "updated").brief(apple)["ru"] == "Яблоко"
+
+
+def test_partial_undo_names_what_stayed(app):
+    rice, apple = app.catalog.by_name("Рис"), app.catalog.by_name("Яблоко")
+    with app.store.change("Два запаса") as first:
+        first.put("stock", rice, {"qty": 5})
+        first.put("stock", apple, {"qty": 3})
+    with app.store.change("Пересчёт риса") as later:
+        later.put("stock", rice, {"qty": 7})
+    answer = today.undo(app, {"change_id": first.id})
+    assert "Рис" in answer["note"]
+    assert "Яблоко" not in answer["note"]
+    assert app.store.data("stock", rice)["qty"] == 7
+    assert app.store.get("stock", apple) is None

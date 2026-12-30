@@ -42,6 +42,8 @@ log = logging.getLogger("petitka")
 SURE = 0.8
 MAX_QTY = 99_999
 MAX_PICTURES = 200
+MAX_LINES = 3000
+MAX_TEXT = 1024 * 1024
 SAME_MOMENT = timedelta(minutes=3)  # снимки одной прокрутки: разные числа на них это вопрос, а не расход
 STALE_HOURS = 72
 LABEL = "Импорт: "
@@ -239,14 +241,21 @@ def add_picture(app: App, name: str, at: str, source: str, mark: str, keep: Call
 def receive(app: App, image: Image.Image, meta: dict) -> None:
     """Снимок по горячей клавише. Время снимка точное, поэтому прежние импорты той же картинки его не меняют."""
     picture = image.convert("RGB")
-    add_picture(app, "Снимок игры", past(meta.get("at")), "screenshot", print_of(picture),
-                lambda path: picture.save(path, "PNG", compress_level=1), ".png")
+    add_picture(
+        app,
+        "Снимок игры",
+        past(meta.get("at")),
+        "screenshot",
+        print_of(picture),
+        lambda path: picture.save(path, "PNG", compress_level=1),
+        ".png",
+    )
 
 
 def is_video(path: Path) -> bool:
     with path.open("rb") as file:
         head = file.read(16)
-    return any(head[start:start + len(mark)] == mark for start, mark in VIDEO_MARKS)
+    return any(head[start : start + len(mark)] == mark for start, mark in VIDEO_MARKS)
 
 
 def video_suffix(name: str) -> str:
@@ -264,6 +273,8 @@ def take_file(app: App, path: Path, query: dict) -> dict:
     """Любой файл игрока: снимок, запись экрана или список. Вид определяется по содержимому."""
     name = query.get("name") or "Снимок"
     if name.casefold().endswith((".csv", ".txt")):
+        if path.stat().st_size > MAX_TEXT:
+            raise UserError(f"«{name}» слишком большой для списка предметов.")
         return take_text(app, decode(path.read_bytes()), "import")
     at, copy = past(query.get("at")), partial(shutil.copyfile, path)
     if is_video(path):
@@ -290,6 +301,7 @@ _reader_lock = threading.RLock()
 
 def make_reader(app: App) -> Any:
     from ..vision import Reader  # нейросеть грузится долго, поэтому только перед первым чтением
+
     return Reader(app.catalog, app.icons)
 
 
@@ -371,6 +383,7 @@ def read_picture(app: App, desk: Desk, picture: Picture, step: Callable[[str, fl
 def video_images(path: Path, numbers: set[int]) -> dict[int, Image.Image]:
     """Кадры записи, из которых нужны вырезки для проверки."""
     from ..vision.reader import video_frames
+
     if not numbers:
         return {}
     frames = itertools.islice(video_frames(path), max(numbers) + 1)
@@ -398,11 +411,21 @@ def cut_out(image: Image.Image, box: tuple[int, int, int, int]) -> Image.Image |
 
 def row_from(catalog: Catalog, picture: Picture, sighting: Any, image: Image.Image | None) -> tuple[Row, Image.Image | None]:
     crop = cut_out(image, sighting.box) if image and sighting.box else None
-    row = Row(uuid.uuid4().hex[:10], sighting.kind, valid_key(catalog, sighting.kind, sighting.key), picture.at, picture.source,
-              round(float(sighting.confidence), 3), sighting.qty, doubts=list(sighting.doubts), text=sighting.text,
-              fields={name: value for name, value in sighting.fields.items() if name in FIELDS[sighting.kind]},
-              candidates=[{"key": option["key"], "score": option["score"]} for option in sighting.candidates],
-              pictures=[picture.id], look=list(crop.resize((8, 8)).tobytes()) if crop else [])
+    row = Row(
+        uuid.uuid4().hex[:10],
+        sighting.kind,
+        valid_key(catalog, sighting.kind, sighting.key),
+        picture.at,
+        picture.source,
+        round(float(sighting.confidence), 3),
+        sighting.qty,
+        doubts=list(sighting.doubts),
+        text=sighting.text,
+        fields={name: value for name, value in sighting.fields.items() if name in FIELDS[sighting.kind]},
+        candidates=[{"key": option["key"], "score": option["score"]} for option in sighting.candidates],
+        pictures=[picture.id],
+        look=list(crop.resize((8, 8)).tobytes()) if crop else [],
+    )
     note_doubts(row)
     return row, crop
 
@@ -493,9 +516,10 @@ def outlived(row: Row, record: Record, writers: list[tuple[str, str]]) -> bool:
 
     Действие оставляет запасу прежнее время наблюдения, поэтому его видно только по журналу изменений.
     """
-    if moment(record.observed_at) >= moment(row.at):
+    seen, shot = moment(record.observed_at), moment(row.at)
+    if seen > shot or seen == shot and any(record.data.get(name) not in (None, value) for name, value in row.data.items()):
         return True
-    if moment(record.updated_at) <= moment(row.at):
+    if moment(record.updated_at) <= shot:
         return False
     return next((source for at, source in writers if at >= record.updated_at), "action") == "action"
 
@@ -523,12 +547,29 @@ def verdict(row: Row, record: Record | None, writers: list[tuple[str, str]]) -> 
 def row_view(app: App, row: Row, state: str) -> dict:
     catalog, record = app.catalog, app.store.get(row.kind, row.key) if row.key else None
     brief = catalog.neighbor_brief if row.kind == "neighbor" else catalog.brief
-    return {"id": row.id, "kind": row.kind, "item": brief(row.key) if row.key else None, "qty": row.qty, "fields": row.fields,
-            "state": state, "doubts": row.doubts, "options": row.options, "text": row.text, "at": row.at,
-            "source": SOURCES[row.source], "confidence": row.confidence, "crop": bool(row.look), "checked": bool(row.checked_at),
-            "candidates": [{"key": option["key"], "item": brief(option["key"])} for option in row.candidates[:6]
-                           if option["key"] != row.key and valid_key(catalog, row.kind, option["key"])],
-            "was": record.data if record else None, "was_at": record.updated_at if record else None}
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "item": brief(row.key) if row.key else None,
+        "qty": row.qty,
+        "fields": row.fields,
+        "state": state,
+        "doubts": row.doubts,
+        "options": row.options,
+        "text": row.text,
+        "at": row.at,
+        "source": SOURCES[row.source],
+        "confidence": row.confidence,
+        "crop": bool(row.look),
+        "checked": bool(row.checked_at),
+        "candidates": [
+            {"key": option["key"], "item": brief(option["key"])}
+            for option in row.candidates[:6]
+            if option["key"] != row.key and valid_key(catalog, row.kind, option["key"])
+        ],
+        "was": record.data if record else None,
+        "was_at": record.updated_at if record else None,
+    }
 
 
 @router.get("/draft")
@@ -538,8 +579,10 @@ def draft_view(app: App, query: dict) -> dict:
     with desk.lock:
         states = verdicts(app, desk.draft)
         rows = [row_view(app, row, states[row.id]) for row in desk.draft.rows]
-        pictures = [{name: value for name, value in asdict(picture).items() if name not in ("print", "file")}
-                    for picture in desk.draft.pictures]
+        pictures = [
+            {name: value for name, value in asdict(picture).items() if name not in ("print", "file")}
+            for picture in desk.draft.pictures
+        ]
         return {"id": desk.draft.id, "job": desk.job, "reading": desk.reading, "rows": rows, "pictures": pictures}
 
 
@@ -553,6 +596,7 @@ def people(app: App, query: dict) -> dict:
 def reader_state(app: App, query: dict) -> dict:
     """Сколько картинок предметов ещё не скачано: без них снимки не прочитать."""
     from ..vision import names_needed
+
     names = names_needed(app.catalog)
     missing = len(app.icons.missing(names))
     return {"missing": missing if missing > 0.02 * len(names) else 0, "total": len(names)}
@@ -666,9 +710,12 @@ def apply(app: App, body: dict) -> dict:
 
 
 def summary(rows: list[Row]) -> str:
-    names = {"stock": ("предмет", "предмета", "предметов"),
-             "collect": ("запись коллекции", "записи коллекции", "записей коллекции"),
-             "neighbor": ("сосед", "соседа", "соседей"), "recipe": ("рецепт", "рецепта", "рецептов")}
+    names = {
+        "stock": ("предмет", "предмета", "предметов"),
+        "collect": ("запись коллекции", "записи коллекции", "записей коллекции"),
+        "neighbor": ("сосед", "соседа", "соседей"),
+        "recipe": ("рецепт", "рецепта", "рецептов"),
+    }
     counts = Counter(row.kind for row in rows)
     return ", ".join(count(counts[kind], *names[kind]) for kind in KINDS if counts[kind]) or "всё уже записано, обновлено время"
 
@@ -715,9 +762,48 @@ def reread(app: App, body: dict) -> dict:
 
 # Списки текстом ------------------------------------------------------------------------------------------------------
 
-ENDINGS = ("ами", "ями", "ого", "его", "ому", "ему", "ыми", "ими", "ов", "ев", "ей", "ой", "ый", "ий", "ая", "яя",
-           "ое", "ее", "ые", "ие", "ых", "их", "ом", "ем", "ам", "ям", "ах", "ях", "ую", "юю", "а", "я", "о", "е",
-           "ы", "и", "у", "ю", "ь", "й")
+ENDINGS = (
+    "ами",
+    "ями",
+    "ого",
+    "его",
+    "ому",
+    "ему",
+    "ыми",
+    "ими",
+    "ов",
+    "ев",
+    "ей",
+    "ой",
+    "ый",
+    "ий",
+    "ая",
+    "яя",
+    "ое",
+    "ее",
+    "ые",
+    "ие",
+    "ых",
+    "их",
+    "ом",
+    "ем",
+    "ам",
+    "ям",
+    "ах",
+    "ях",
+    "ую",
+    "юю",
+    "а",
+    "я",
+    "о",
+    "е",
+    "ы",
+    "и",
+    "у",
+    "ю",
+    "ь",
+    "й",
+)
 NUMBER = r"(?P<qty>\d{1,9})"
 UNIT = r"(?:(?:шт(?:ук[аи]?)?|pcs?)\.?)"
 THOUSANDS = re.compile(r"(?<=\d)[ \u00a0\u202f](?=\d{3}(?!\d))")
@@ -741,10 +827,12 @@ class Names:
 
     def __init__(self, catalog: Catalog):
         self.catalog = catalog
+        self.named: dict[str, list[str]] = defaultdict(list)
         self.stems: dict[str, list[str]] = defaultdict(list)
         self.pairs: list[tuple[str, set[str], str]] = []
         for key, item in catalog.items.items():
             for name in {fold(item["ru"]), fold(item["en"])}:
+                self.named[name].append(key)
                 self.stems[self._root(name)].append(key)
                 self.pairs.append((name, self._grams(name), key))
 
@@ -754,22 +842,27 @@ class Names:
 
     @staticmethod
     def _grams(name: str) -> set[str]:
-        return {f" {name} "[at:at + 2] for at in range(len(name) + 1)}
+        return {f" {name} "[at : at + 2] for at in range(len(name) + 1)}
+
+    def namesakes(self, text: str) -> list[str]:
+        """Все предметы с таким именем, сначала самый нужный. «Бамбук» это и растение, и материал из него."""
+        name = fold(text)
+        found = dict.fromkeys(self.named.get(name) or self.stems.get(self._root(name), ()))
+        often = {key: OFTEN[self.catalog.items[key]["kind"]] for key in found}
+        top = [key for key in found if often[key] == min(often.values())]
+        return sorted(top, key=lambda key: -len(self.catalog.used_in.get(key, ())))
 
     def exact(self, text: str) -> str | None:
         """Предмет без сомнений: точное имя или то же имя в другом падеже."""
-        if key := self.catalog.by_name(text):
-            return key
-        found = self.stems.get(self._root(fold(text)), [])
-        best = min((OFTEN[self.catalog.items[key]["kind"]] for key in found), default=None)
-        top = [key for key in dict.fromkeys(found) if OFTEN[self.catalog.items[key]["kind"]] == best]
-        return top[0] if len(top) == 1 else None
+        found = self.namesakes(text)
+        return found[0] if len(found) == 1 else None
 
     def similar(self, text: str, limit: int = 6) -> list[dict]:
         wanted = fold(text)
         grams = self._grams(wanted)
-        rough = sorted(((2 * len(grams & other) / (len(grams) + len(other)), name, key) for name, other, key in self.pairs),
-                       reverse=True)[:40]
+        rough = sorted(
+            ((2 * len(grams & other) / (len(grams) + len(other)), name, key) for name, other, key in self.pairs), reverse=True
+        )[:40]
         scores: dict[str, float] = {}
         for _, name, key in rough:
             close = SequenceMatcher(None, wanted, name, autojunk=False).ratio() - 0.02 * OFTEN[self.catalog.items[key]["kind"]]
@@ -851,9 +944,20 @@ def pieces(part: str, names: Names) -> list[str]:
 
 def text_row(names: Names, name: str, qty: int | None, at: str, source: str) -> Row:
     """Строка из списка. Похожее, но не точное имя остаётся догадкой до проверки."""
-    key = names.exact(name)
-    row = Row(uuid.uuid4().hex[:10], "stock", key, at, source, 1.0, qty if qty is None or qty <= MAX_QTY else None, text=name)
-    if key is None:
+    found = names.namesakes(name)
+    row = Row(
+        uuid.uuid4().hex[:10],
+        "stock",
+        found[0] if found else None,
+        at,
+        source,
+        1.0,
+        qty if qty is None or qty <= MAX_QTY else None,
+        text=name[:80],
+    )
+    if len(found) > 1:
+        row.candidates, row.confidence, row.doubts = [{"key": key, "score": 1.0} for key in found[1:]], 0.7, ["twins"]
+    elif not found:
         row.candidates = names.similar(name)
         scores = [option["score"] for option in row.candidates] + [0, 0]
         if scores[0] >= 0.8 and scores[0] - scores[1] >= 0.08:
@@ -869,8 +973,10 @@ def take_text(app: App, text: str, source: str) -> dict:
     found = split_list(text, names)
     if not found:
         raise UserError("В списке не нашлось ни одного предмета. Напишите, например: яблоко 5, рис 14.")
-    if len(found) > 3000:
-        raise UserError("Слишком длинный список. Предел: 3000 строк.")
+    if len(found) > MAX_LINES:
+        raise UserError(f"Слишком длинный список. Предел: {MAX_LINES} строк.")
+    if len(found) > 30 and sum(bool(names.namesakes(name)) for name, _ in found) * 5 < len(found):
+        raise UserError("Это не похоже на список предметов: почти все названия незнакомы.")
     desk = desk_of(app)
     with desk.lock:
         for name, qty in found:
@@ -916,8 +1022,10 @@ def bag_screen(app: App) -> dict | None:
             rows.append((2 if used else 3, moment(record.observed_at).timestamp(), key, why))
     if not rows:
         return None
-    items = [{"item": app.catalog.brief(key), "why": why, "at": stock[key].observed_at if key in stock else None}
-             for *_, key, why in sorted(rows)]
+    items = [
+        {"item": app.catalog.brief(key), "why": why, "at": stock[key].observed_at if key in stock else None}
+        for *_, key, why in sorted(rows)
+    ]
     return screen("bag", "Рюкзак", "Откройте рюкзак и снимите ячейки с этими предметами.", items)
 
 
@@ -925,12 +1033,19 @@ def neighbor_screen(app: App) -> dict | None:
     people = app.store.all("neighbor")
     if not people:
         return screen("neighbor", "Звёздная бухта", "Соседи ещё не отмечены. Их профили лежат в телефоне, в Звёздной бухте.")
-    unknown = [key for key, record in people.items()
-               if record.data.get("home") and record.data.get("bond") is None and key in app.catalog.neighbors]
+    unknown = [
+        key
+        for key, record in people.items()
+        if record.data.get("home") and record.data.get("bond") is None and key in app.catalog.neighbors
+    ]
     if not unknown:
         return None
-    return screen("neighbor", "Звёздная бухта", "Откройте в телефоне профили соседей: их уровень дружбы неизвестен.",
-                  people=[app.catalog.neighbor_brief(key) for key in unknown])
+    return screen(
+        "neighbor",
+        "Звёздная бухта",
+        "Откройте в телефоне профили соседей: их уровень дружбы неизвестен.",
+        people=[app.catalog.neighbor_brief(key) for key in unknown],
+    )
 
 
 def collection_screen(app: App) -> dict | None:
@@ -942,16 +1057,43 @@ def collection_screen(app: App) -> dict | None:
 @router.get("/history")
 def history(app: App, query: dict) -> dict:
     rows = [row for row in app.store.history(300) if row["label"].startswith(LABEL)]
-    return {"rows": [{"id": row["id"], "at": row["at"], "text": row["label"].removeprefix(LABEL),
-                      "source": SOURCES[row["source"]], "undone_at": row["undone_at"]} for row in rows[:12]]}
+    return {
+        "rows": [
+            {
+                "id": row["id"],
+                "at": row["at"],
+                "text": row["label"].removeprefix(LABEL),
+                "source": SOURCES[row["source"]],
+                "undone_at": row["undone_at"],
+            }
+            for row in rows[:12]
+        ]
+    }
 
 
 # Пример ------------------------------------------------------------------------------------------------------------------------
 
-DEMO_SURE = {"Яблоко": 5, "Слива": 4, "Помидор": 7, "Рис": 14, "Пшеница": 31, "Картофель": 9, "Клубника": 11, "Кукуруза": 6,
-             "Бамбук": 8, "Кварц": 7, "Железная жеода": 5, "Белый гриб": 3, "Семена помидоров": 8, "Щепка": 40}
-DEMO_DOUBTS = [("Удивительный помидор", 4, "grade", ("Помидор", "Наливной помидор", "Сказочный помидор")),
-               ("Мангровый краб", None, "qty", ()), ("Манго", 3, "cut", ())]
+DEMO_SURE = {
+    "Яблоко": 5,
+    "Слива": 4,
+    "Помидор": 7,
+    "Рис": 14,
+    "Пшеница": 31,
+    "Картофель": 9,
+    "Клубника": 11,
+    "Кукуруза": 6,
+    "Бамбук": 8,
+    "Кварц": 7,
+    "Железная жеода": 5,
+    "Белый гриб": 3,
+    "Семена помидоров": 8,
+    "Щепка": 40,
+}
+DEMO_DOUBTS = [
+    ("Удивительный помидор", 4, "grade", ("Помидор", "Наливной помидор", "Сказочный помидор")),
+    ("Мангровый краб", None, "qty", ()),
+    ("Манго", 3, "cut", ()),
+]
 
 
 def demo_cell(app: App, key: str, qty: int | None, cut: bool) -> Image.Image:
@@ -971,7 +1113,7 @@ def demo_cell(app: App, key: str, qty: int | None, cut: bool) -> Image.Image:
 
 def demo(app: App, change: Change) -> None:
     """Черновик после двух снимков рюкзака: большинство строк понятны, три ждут проверки, одна старше записи."""
-    desk, now, catalog = desk_of(app), app.clock().now, app.catalog
+    desk, now, catalog, names = desk_of(app), app.clock().now, app.catalog, names_of(app.catalog)
     at = (now - timedelta(minutes=50)).isoformat(timespec="seconds")
     with desk.lock:
         desk.clear()
@@ -979,11 +1121,21 @@ def demo(app: App, change: Change) -> None:
         rows = [(name, qty, None, ()) for name, qty in DEMO_SURE.items()] + DEMO_DOUBTS + [("Тиляпия", 3, None, ())]
         cells = []
         for name, qty, doubt, others in rows:
-            if (key := catalog.by_name(name)) is None:
+            if not (keys := names.namesakes(name)):
                 continue
-            row = Row(uuid.uuid4().hex[:10], "stock", key, at, "screenshot", 0.55 if doubt else 0.96, qty, pictures=[picture.id],
-                      doubts=[doubt] if doubt else [],
-                      candidates=[{"key": other, "score": 0.5} for other in map(catalog.by_name, others) if other])
+            key = keys[0]
+            row = Row(
+                uuid.uuid4().hex[:10],
+                "stock",
+                key,
+                at,
+                "screenshot",
+                0.55 if doubt else 0.96,
+                qty,
+                pictures=[picture.id],
+                doubts=[doubt] if doubt else [],
+                candidates=[{"key": other, "score": 0.5} for other in map(catalog.by_name, others) if other],
+            )
             cells.append(demo_cell(app, key, qty, doubt == "cut"))
             row.look = [0]
             desk.draft.rows.append(row)

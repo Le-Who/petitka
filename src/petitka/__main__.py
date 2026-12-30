@@ -21,6 +21,12 @@ def start_log(folder: Path) -> None:
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.basicConfig(level=logging.WARNING, handlers=[handler])
     logging.getLogger("petitka").setLevel(logging.INFO)
+    logging.getLogger("asyncio").addFilter(_worth_logging)
+
+
+def _worth_logging(record: logging.LogRecord) -> bool:
+    """Браузер обрывает соединение, когда игрок закрывает страницу. Это не ошибка, в журнале ей не место."""
+    return not (record.exc_info and isinstance(record.exc_info[1], ConnectionResetError))
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -14,6 +14,8 @@
 .import-slim > .i { color: var(--leaf); }
 .import-slim .grow { flex-basis: 300px; }
 .import-reading .i { color: var(--leaf); }
+.import-account { display: flex; align-items: flex-start; gap: 12px; }
+.import-account > .i { flex: none; color: var(--ink-3); }
 .import-plain { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 
 /* Строка, которую нужно проверить */

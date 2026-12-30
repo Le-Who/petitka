@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
+from itertools import count
 from typing import TYPE_CHECKING
 
 import httpx
 
+from .. import words
 from ..catalog import Catalog
 from ..cooking import (
     GRADES,
+    MAX_PORTIONS,
     Order,
     Prices,
     arrange,
@@ -22,7 +25,6 @@ from ..cooking import (
     grade,
     ingredients,
     meal_effects,
-    plural,
     portions,
     slots_for,
     special_reason,
@@ -31,6 +33,7 @@ from ..cooking import (
 )
 from ..plan import Card, Context, Day, Section, adjust
 from ..stock import Stock
+from ..store import utc_now
 from ..web import Router, UserError
 from .today import where
 
@@ -43,6 +46,7 @@ BOARD = "https://api.miracleparade.com/v1/market/board"
 MARKET_LIMIT = 50  # сколько штук одной культуры берёт рынок, см. farm.market-limit
 SPARE = 4  # столько каждого продукта не идёт в блюда на продажу
 RESERVE = {"crop": 10, "critter": 1, "dish": 2}  # столько каждого вида остаётся на кухню и подарки сверх обещанного
+FOR_SALE = "На продажу"
 WORTH_A_TRIP = 60  # ради меньшей суммы карточка не нужна
 COOK_TO_SELL = (3, 12, 15)  # порций не меньше, не больше и выгода не меньше
 CANDIDATES = 12  # столько самых прибыльных с виду блюд считается подробно
@@ -74,9 +78,8 @@ def skill_of(ctx: Context, recipe: str) -> int | None:
 
 
 def card_id(ctx: Context, key: str) -> str:
-    """Повтор того же дела за сутки получает новый номер, иначе новая карточка сразу окажется отмеченной."""
-    times_done = sum(done == key or done.startswith(key + ":") for done in ctx.done)
-    return f"{key}:{times_done + 1}" if times_done else key
+    """Повтор того же дела за сутки получает свободный номер, иначе новая карточка сразу окажется отмеченной."""
+    return next(name for turn in count(1) if (name := key if turn == 1 else f"{key}:{turn}") not in ctx.done)
 
 
 def order_card(ctx: Context, order: Order, prices: Prices) -> Card:
@@ -84,17 +87,17 @@ def order_card(ctx: Context, order: Order, prices: Prices) -> Card:
     why = [f"Вы хотели приготовить: {servings(order.qty)}"]
     if order.ready:
         why.append("Все продукты есть" if order.ready == order.qty else f"Продуктов хватает на {order.ready} из {order.qty}")
-        why.append(f"Стоит примерно {coins(prices.deal(order.use, skill_of(ctx, order.recipe))['price'])}")
+        why.append(f"Цена готового: примерно {coins(prices.deal(order.use, skill_of(ctx, order.recipe))['price'])}")
     return Card(
         card_id(ctx, f"cook:{order.recipe}"),
         "kitchen",
         "cook",
-        f"Приготовить «{order.name}»" + (f" × {qty}" if qty > 1 else ""),
+        f"Приготовить {helping(order.name, qty)}",
         why,
         minutes=1 + 0.5 * qty,
         value=52,
         route=f"#/kitchen/{order.recipe}",
-        items=[{"id": item, "qty": count, "role": "ingredient"} for item, count in order.use.items()],
+        items=[{"id": item, "qty": amount, "role": "ingredient"} for item, amount in order.use.items()],
         spend=dict(order.use),
         gain={order.recipe: order.ready} if order.ready else {},
         needs=[need_of(order, slot) for slot in order.lack if slot["fits"]],
@@ -126,27 +129,76 @@ def cooked(app: App, change: Change, recipe: str, qty: int) -> None:
     """Уменьшает желание приготовить и забывает ручной выбор продуктов: он был на один раз."""
     for key, row in app.store.all("goal").items():
         if row.data["type"] == "dish" and row.data["id"] == recipe:
-            if row.data["qty"] > qty:
-                change.merge("goal", key, qty=row.data["qty"] - qty)
+            if row.data["qty"] > qty:  # время прежнее: по нему блюда стоят в списке, и первое остаётся первым
+                change.put("goal", key, {**row.data, "qty": row.data["qty"] - qty}, observed_at=row.observed_at)
             else:
                 change.delete("goal", key)
     if app.store.data("recipe", recipe).get("picks"):
         change.merge("recipe", recipe, picks={})
 
 
+def helping(name: str, qty: int) -> str:
+    return f"«{name}»" + (f" × {qty}" if qty > 1 else "")
+
+
+def deed(ctx: Context, key: str, title: str, spend: dict[str, int], gain: dict[str, int]) -> Card:
+    """Готовка или продажа на экране кухни: такая же карточка, как в плане, только игрок выбирает её сам."""
+    kind = key.partition(":")[0]
+    return Card(card_id(ctx, key), "kitchen", kind, title, [], 0, 0, "#/kitchen", spend=dict(spend), gain=gain)
+
+
+def record(ctx: Context, change: Change, card: Card) -> None:
+    """Списывает и добавляет предметы и ставит отметку в «Сделано сегодня». Снять её можно там же."""
+    mark = {"module": card.module, "kind": card.kind, "title": card.title, "person": None, "spend": card.spend, "gain": card.gain}
+    change.put("done", f"{ctx.clock.game_day.isoformat()}|{card.id}", {**mark, "at": utc_now(), "change": change.id})
+    adjust(ctx.app, change, card.spend, card.gain)
+
+
+def check_seen(body: dict, card: Card) -> None:
+    """Списать нужно ровно то, что игрок видел: запасы могли смениться, пока страница была открыта."""
+    if body.get("seen") not in (None, card.stamp):
+        raise UserError("Запасы уже изменились. Посмотрите на обновлённый список продуктов.")
+
+
+def cook_deed(ctx: Context, recipe: str, qty: int, spend: Counter) -> Card:
+    return deed(ctx, f"cook:{recipe}", f"Приготовить {helping(ctx.catalog.name(recipe), qty)}", spend, {recipe: qty})
+
+
+def list_deed(ctx: Context, orders: list[Order]) -> Card:
+    """Всё из списка готовки, на что хватает продуктов, одним делом."""
+    ready = [order for order in orders if order.ready]
+    title = "Приготовить " + ", ".join(helping(order.name, order.ready) for order in ready)
+    return deed(ctx, "cook:list", title, sum((order.use for order in ready), Counter()), {row.recipe: row.ready for row in ready})
+
+
 # Излишки -----------------------------------------------------------------------------------------------------
 
 
+def goal_needs(ctx: Context) -> Counter:
+    """Сколько каждого предмета отложить для целей. Блюдо из списка готовки не продаётся совсем: его хочется ещё."""
+    needs = Counter({goal["id"]: ctx.counts.get(goal["id"], 0) for goal in ctx.goals("dish")})
+    for kind in ("item", "critter", "crop", "flower"):
+        for goal in ctx.goals(kind):
+            needs[goal["id"]] += goal["qty"]
+    return needs
+
+
+def sellable(ctx: Context, item: str) -> bool:
+    """Сомнительное количество и редкие сорта урожая не продаются ни сами, ни в блюде."""
+    entry = ctx.catalog.items[item]
+    return ctx.store.get("stock", item).confidence >= 0.8 and not ("crop" in entry and grade(entry) > 1)
+
+
 def surplus(ctx: Context, stock: Stock) -> Section:
-    prices, before = Prices(ctx), len(stock.claims)
-    cards = cook_to_sell(ctx, stock, prices)
+    prices, needs, before = Prices(ctx), goal_needs(ctx), len(stock.claims)
+    cards = cook_to_sell(ctx, stock, prices, needs)
     selling, hold = [], []
     for item in stock.free_counts():
-        if row := spare_row(ctx, stock, prices, item):
+        if row := spare_row(ctx, stock, prices, item, needs[item]):
             (hold if row["place"] == "wait" else selling).append(row)
     selling.sort(key=lambda row: -row["sum"])
     for place, title, facts in (
-        ("market", "Продать урожай на Дневном рынке", ["time.market-prices", "farm.market-limit"]),
+        ("market", "Продать урожай на Дневном рынке", ["time.market-prices", "farm.market-limit", "farm.fresh-harvest"]),
         ("glenn", "Продать лишнее Гленну", ["selling.channels"]),
     ):
         rows = [row for row in selling if row["place"] == place]
@@ -154,14 +206,15 @@ def surplus(ctx: Context, stock: Stock) -> Section:
         if total < WORTH_A_TRIP:
             continue
         for row in rows:
-            stock.claim(row["id"], row["qty"], "kitchen", "На продажу")
+            stock.claim(row["id"], row["qty"], "kitchen", FOR_SALE)
+        fresh = ["Полную цену рынок даёт только за урожай этой недели"] if place == "market" else []
         cards.append(
             Card(
                 card_id(ctx, f"sell:{place}"),
                 "kitchen",
                 "sell",
                 title,
-                [f"Выйдет примерно {coins((total, total))}", *dict.fromkeys(sale_reason(ctx, row) for row in rows)],
+                [f"Выйдет примерно {coins((total, total))}", *dict.fromkeys(sale_reason(ctx, row) for row in rows), *fresh],
                 minutes=2,
                 value=min(60, 18 + total / 25),
                 route="#/kitchen/market",
@@ -175,7 +228,7 @@ def surplus(ctx: Context, stock: Stock) -> Section:
         names = ", ".join(ctx.catalog.name(row["id"]).casefold() for row in asked)
         cards.append(
             Card(
-                card_id(ctx, "sell:price"),
+                f"sell:price:{ctx.clock.next_market:%H}",  # отмеченное напомнит о себе, только когда цены сменятся
                 "kitchen",
                 "check",
                 "Посмотреть цены Дневного рынка",
@@ -194,14 +247,14 @@ def surplus(ctx: Context, stock: Stock) -> Section:
     return Section(cards, {"selling": promised, "sell": selling, "hold": hold})
 
 
-def spare_row(ctx: Context, stock: Stock, prices: Prices, item: str) -> dict | None:
-    """Сколько этого предмета лишнее и куда его деть. Сомнительное количество и редкие сорта не трогает."""
-    entry = ctx.catalog.items.get(item)
-    kind = entry and ("dish" if "dish" in entry else "crop" if "crop" in entry else entry["kind"])
-    if kind not in RESERVE or ctx.store.get("stock", item).confidence < 0.8 or (kind == "crop" and grade(entry) > 1):
+def spare_row(ctx: Context, stock: Stock, prices: Prices, item: str, needed: int) -> dict | None:
+    """Сколько этого предмета лишнее и куда его деть. needed: сколько отложено для целей."""
+    entry = ctx.catalog.items[item]
+    kind = "dish" if "dish" in entry else "crop" if "crop" in entry else entry["kind"]
+    if kind not in RESERVE or not sellable(ctx, item):
         return None
     keep = RESERVE[kind]
-    qty = stock.free(item) - keep
+    qty = stock.free(item) - keep - needed
     if qty <= 0:
         return None
     row = {"id": item, "qty": qty, "ask": False, "keep": keep}
@@ -216,7 +269,10 @@ def spare_row(ctx: Context, stock: Stock, prices: Prices, item: str) -> dict | N
         return row | {"place": "glenn", "each": base, "sum": base * qty, "why": why}
     if item not in prices.typed:
         return row | {"place": "wait", "each": None, "sum": 0, "ask": True, "why": "Цена рынка пока неизвестна"}
-    each, qty = prices.typed[item], min(qty, MARKET_LIMIT)
+    sold = sum(mark.data["spend"].get(item, 0) for mark in ctx.done.values() if mark.data["kind"] == "sell")
+    each, qty = prices.typed[item], min(qty, MARKET_LIMIT - sold)
+    if qty <= 0:
+        return None
     row |= {"qty": qty, "each": each, "sum": each * qty}
     if each < base:
         return row | {"place": "wait", "why": f"Рынок даёт {each}, обычно {base}. Лучше подождать"}
@@ -227,11 +283,13 @@ def sale_reason(ctx: Context, row: dict) -> str:
     return f"{ctx.catalog.name(row['id'])}: {row['why'][0].lower()}{row['why'][1:]}" if row["place"] == "market" else row["why"]
 
 
-def cook_to_sell(ctx: Context, stock: Stock, prices: Prices) -> list[Card]:
+def cook_to_sell(ctx: Context, stock: Stock, prices: Prices, needs: Counter) -> list[Card]:
     """Одно блюдо, которое точно дороже своих продуктов, если их с запасом. Мастерство должно быть известно."""
     least, most, gain = COOK_TO_SELL
     counts = {
-        item: left for item, qty in stock.free_counts().items() if item in ingredients(ctx.catalog) and (left := qty - SPARE) > 0
+        item: left
+        for item, qty in stock.free_counts().items()
+        if item in ingredients(ctx.catalog) and (left := qty - SPARE - needs[item]) > 0 and sellable(ctx, item)
     }
     wanted = {goal["id"] for goal in ctx.goals("dish")}
     likely = []
@@ -253,8 +311,8 @@ def cook_to_sell(ctx: Context, stock: Stock, prices: Prices) -> list[Card]:
         return []
     _, recipe, qty, use, deal = max(offers, key=lambda offer: offer[:2])
     name = ctx.catalog.name(recipe)
-    for item, count in use.items():
-        stock.claim(item, count, "kitchen", f"На продажу: «{name}»")
+    for item, amount in use.items():
+        stock.claim(item, amount, "kitchen", f"{FOR_SALE}: «{name}»")
     return [
         Card(
             card_id(ctx, f"cook:{recipe}"),
@@ -262,13 +320,13 @@ def cook_to_sell(ctx: Context, stock: Stock, prices: Prices) -> list[Card]:
             "cook",
             f"Приготовить на продажу «{name}» × {qty}",
             [
-                f"Блюда принесут примерно {coins(deal['price'])}, продукты по отдельности {coins(deal['raw'])}",
+                f"За блюда выйдет примерно {coins(deal['price'])}, за продукты по отдельности {coins(deal['raw'])}",
                 "Продукты лежат с запасом",
             ],
             minutes=1 + 0.5 * qty,
             value=30,
             route=f"#/kitchen/{recipe}",
-            items=[{"id": item, "qty": count, "role": "ingredient"} for item, count in use.items()],
+            items=[{"id": item, "qty": amount, "role": "ingredient"} for item, amount in use.items()],
             spend=dict(use),
             gain={recipe: qty},
             facts=["cooking.proficiency", "cooking.ingredient-price"],
@@ -277,7 +335,7 @@ def cook_to_sell(ctx: Context, stock: Stock, prices: Prices) -> list[Card]:
 
 
 def servings(qty: int) -> str:
-    return plural(qty, "порция", "порции", "порций")
+    return words.count(qty, "порция", "порции", "порций")
 
 
 # Что доступно кухне --------------------------------------------------------------------------------------------
@@ -397,7 +455,7 @@ def dish_card(app: App, query: dict) -> dict:
         "desc": item.get("desc"),
         "link": catalog.link(recipe),
         "have": ctx.counts.get(recipe),
-        "promised": busy_reason(day.stock, recipe) if ctx.counts.get(recipe, 0) > day.stock.free(recipe) else None,
+        "promised": busy_reason(day.stock, recipe) if ctx.counts.get(recipe, 0) > pantry.spare[recipe] else None,
         **{key: dish[key] for key in ("type", "group", "cookware", "chef", "strength")},
         "price": prices.made(recipe, skill),
         "known": knows(ctx, recipe),
@@ -409,6 +467,7 @@ def dish_card(app: App, query: dict) -> dict:
         "random": not dish["slots"],
         "slots": [slot_view(app, pantry, slot, counts) for slot in found.slots],
         "deal": prices.deal(found.items, skill) if found.ok else None,
+        "seen": cook_deed(ctx, recipe, qty, found.items).stamp,
         "can_cook": bool(slots) and all(not slot["missing"] or slot["pick"] in known_unknown for slot in found.slots),
         "unknown_picks": [catalog.name(pick) for pick in known_unknown],
         "effects": [{**effect, **meal_effects(catalog).get(effect["eat"] or effect["gift"], {})} for effect in dish["effects"]],
@@ -465,9 +524,9 @@ def option_view(pantry: Pantry, slot: dict, key: str, free: int) -> dict:
 
 
 def busy_reason(stock: Stock, key: str) -> str:
-    claims = stock.reserved([key]).get(key)
+    claims = [claim["why"] for claim in stock.reserved([key]).get(key, ()) if not claim["why"].startswith(FOR_SALE)]
     if claims:
-        return f"Уже нужно: {claims[0]['why']}"
+        return f"Уже нужно: {claims[0]}"
     return "Вы просили не тратить"
 
 
@@ -484,9 +543,11 @@ def sources(app: App, slot: dict) -> list[dict]:
             item.get("sell") or 0,
         )
 
-    seasonal = [key for key in slot["fits"] if not season or season in (catalog.items[key].get("seasons") or [season])]
+    # Невзрачный урожай тоже подходит, но выращивать его нарочно незачем.
+    good = [key for key in slot["fits"] if catalog.items[key].get("crop", {}).get("grade") != "stunted"]
+    seasonal = [key for key in good if not season or season in (catalog.items[key].get("seasons") or [season])]
     rows = []
-    for key in sorted(seasonal or slot["fits"], key=effort)[:3]:
+    for key in sorted(seasonal or good, key=effort)[:3]:
         item = catalog.items[key]
         seeds = catalog.by_name(item["grown_from"]) if item.get("grown_from") else None
         rows.append(
@@ -523,7 +584,11 @@ def session(app: App, query: dict) -> dict:
             )
             row["qty"] += slot["missing"]
             row["dishes"].append(order.name)
-    cards = {card.data.get("goal"): {"id": card.id, "seen": card.stamp} for card in day.sections["kitchen"].cards if card.kind == "cook"}
+    cards = {
+        card.data.get("goal"): {"id": card.id, "seen": card.stamp}
+        for card in day.sections["kitchen"].cards
+        if card.kind == "cook"
+    }
     return {
         "orders": [
             {
@@ -542,6 +607,7 @@ def session(app: App, query: dict) -> dict:
         "spend": [{"item": catalog.brief(key), "qty": qty, "left": ctx.counts[key] - qty} for key, qty in spend.most_common()],
         "buy": list(buy.values()),
         "ready": sum(order.ready for order in orders),
+        "seen": list_deed(ctx, orders).stamp,
         "deal": total_deal(ctx, prices, orders) if spend else None,
     }
 
@@ -567,13 +633,18 @@ def market(app: App, query: dict) -> dict:
         }
         for key, row in prices.wanted.items()
     ]
-    done = {card.id.split(":")[1]: {"id": card.id, "seen": card.stamp} for card in day.sections["kitchen"].cards if card.kind == "sell"}
+    cards = {
+        card.id.split(":")[1]: {"id": card.id, "seen": card.stamp}
+        for card in day.sections["kitchen"].cards
+        if card.kind == "sell"
+    }
     view = [{**row, "item": catalog.brief(row["id"])} for row in data["sell"]]
     return {
         "crops": crops,
         "next": ctx.clock.next_market.isoformat(),
         "sell": view,
-        "cards": done,
+        "stocked": bool(ctx.counts),
+        "cards": cards,
         "hold": [{**row, "item": catalog.brief(row["id"])} for row in data["hold"] if not row["ask"]],
         "reports": {key: reports[key] for key in ("at", "planets", "until")} if reports else None,
     }
@@ -595,7 +666,7 @@ def dish_id(app: App, value: object) -> str:
 
 
 def clamp(value: object, default: int) -> int:
-    return max(1, min(30, int(value))) if str(value or "").isdecimal() else default
+    return max(1, min(MAX_PORTIONS, int(value) if str(value or "").isdecimal() else default))
 
 
 @router.post("/known")
@@ -666,9 +737,10 @@ def cook(app: App, body: dict) -> dict:
         raise UserError(
             "Не хватает: " + ", ".join(dict.fromkeys(lack)) + "." if lack else "Это блюдо нельзя приготовить по рецепту."
         )
-    name = app.catalog.name(recipe)
-    with app.store.change(f"Готовка: {name} × {qty}", "action") as change:
-        adjust(app, change, dict(found.items), {recipe: qty})
+    card = cook_deed(day.ctx, recipe, qty, found.items)
+    check_seen(body, card)
+    with app.store.change(f"Готовка: {app.catalog.name(recipe)} × {qty}", "action") as change:
+        record(day.ctx, change, card)
         cooked(app, change, recipe, qty)
         change.merge("recipe", recipe, known=True)
     return {"change_id": change.id}
@@ -677,26 +749,30 @@ def cook(app: App, body: dict) -> dict:
 @router.post("/cook-all")
 def cook_all(app: App, body: dict) -> dict:
     """Всё из списка готовки, на что хватает продуктов."""
-    orders = [order for order in Pantry(app.day()).orders.values() if order.ready]
+    day = app.day()
+    orders = [order for order in Pantry(day).orders.values() if order.ready]
     if not orders:
         raise UserError("Пока не хватает продуктов ни на одно блюдо.")
+    card = list_deed(day.ctx, orders)
+    check_seen(body, card)
     with app.store.change(f"Готовка по списку: {servings(sum(order.ready for order in orders))}", "action") as change:
+        record(day.ctx, change, card)
         for order in orders:
-            adjust(app, change, dict(order.use), {order.recipe: order.ready})
             cooked(app, change, order.recipe, order.ready)
     return {"change_id": change.id}
 
 
 @router.post("/sell")
 def sell(app: App, body: dict) -> dict:
-    key, qty = str(body.get("id")), body.get("qty")
-    have = app.day().ctx.counts.get(key)
+    key, qty, ctx = str(body.get("id")), body.get("qty"), app.day().ctx
+    have = ctx.counts.get(key)
     if have is None:
         raise UserError("Петитка не знает, сколько этого в сумке. Сначала укажите количество.")
-    if not isinstance(qty, int) or not 1 <= qty <= have:
+    if type(qty) is not int or not 1 <= qty <= have:
         raise UserError(f"В сумке записано {have}.")
-    with app.store.change(f"Продано: {app.catalog.name(key)} × {qty}", "action") as change:
-        adjust(app, change, {key: qty}, {})
+    name = app.catalog.name(key)
+    with app.store.change(f"Продано: {name} × {qty}", "action") as change:
+        record(ctx, change, deed(ctx, f"sell:{key}", f"Продать {helping(name, qty)}", {key: qty}, {}))
     return {"change_id": change.id}
 
 

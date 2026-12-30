@@ -34,9 +34,12 @@ ISLET_GRADES = ("обычный", "богатый", "редкий")
 
 # Этих пар нет в таблице petitplanet.wiki (сверено 30.12.2026), их называет только Miracle Parade.
 SINGLE_SOURCE = {
-    ("forage.56242", "forage.56241", "forage.56241"), ("forage.56243", "forage.52043", "forage.56241"),
-    ("forage.56247", "forage.52070", "forage.56246"), ("forage.56212", "forage.56210", "forage.56209"),
-    ("forage.56237", "forage.56235", "forage.56235"), ("forage.56238", "forage.56236", "forage.56237"),
+    ("forage.56242", "forage.56241", "forage.56241"),
+    ("forage.56243", "forage.52043", "forage.56241"),
+    ("forage.56247", "forage.52070", "forage.56246"),
+    ("forage.56212", "forage.56210", "forage.56209"),
+    ("forage.56237", "forage.56235", "forage.56235"),
+    ("forage.56238", "forage.56236", "forage.56237"),
     ("forage.56216", "forage.56215", "forage.56215"),
 }
 
@@ -81,9 +84,13 @@ class Garden:
         self.catalog = catalog
         self.pairs: dict[str, list[Pair]] = {}
         for row in catalog.flower_pairs:
-            self.pairs.setdefault(row["result"], []).append((row["a"], row["b"]))
-        self.results: dict[frozenset[str], str] = {frozenset(pair): result
-                                                   for result, pairs in self.pairs.items() for pair in pairs}
+            result, pair = row["result"], (row["a"], row["b"])
+            # Обновлённый справочник может назвать цвет, которого в нём нет, или копию родителя вместо нового цвета.
+            if catalog.flowers.keys() >= {result, *pair} and result not in pair:
+                self.pairs.setdefault(result, []).append(pair)
+        self.results: dict[frozenset[str], str] = {
+            frozenset(pair): result for result, pairs in self.pairs.items() for pair in pairs
+        }
 
     @cached_property
     def children(self) -> dict[str, list[str]]:
@@ -116,6 +123,12 @@ class Garden:
                     out.setdefault(found, []).append(islet["ru"])
         return out
 
+    def kin_islets(self, colour: str) -> list[str]:
+        """Островки, где растут другие цвета того же вида: этот ищут там же, в другой версии островка."""
+        flowers = self.catalog.flowers
+        kin = [names for other, names in self.islets.items() if flowers[other]["species"] == flowers[colour]["species"]]
+        return list(dict.fromkeys(name for names in kin for name in names))
+
     def grade(self, colour: str) -> str | None:
         """Версия островка, на которой чаще встречается этот цвет."""
         row = ISLET_COLOURS.get(self.catalog.flowers[colour]["species"], ())
@@ -143,16 +156,18 @@ class Garden:
 
     def routes(self, target: str, plants: dict[str, int], group: int = LONGEST_GROUP) -> list[Route]:
         """Все известные цепочки, самая короткая и простая первой. group: сколько кустов сажать в одну группу."""
-        found = [self._route(target, choice, plants, group) for choice in self._choices(target, 1, plants, forced=True)]
+        found = [self._route(target, choice, group) for choice in self._choices(target, 1, plants, ())]
         return sorted(found, key=self._effort)
 
-    def _choices(self, colour: str, need: int, plants: dict[str, int], forced: bool = False) -> list[dict[str, Pair]]:
-        """Варианты «цвет → пара» для всего, что придётся вывести."""
-        if colour not in self.pairs or (plants.get(colour, 0) >= need and not forced):
+    def _choices(self, colour: str, need: int, plants: dict[str, int], above: tuple[str, ...]) -> list[dict[str, Pair]]:
+        """Варианты «цвет → пара» для всего, что придётся вывести. above: цвета, ради которых нужен этот."""
+        if colour in above:
+            return []  # цвет выводится сам из себя: такой пары не бывает, это ошибка справочника
+        if colour not in self.pairs or (above and plants.get(colour, 0) >= need):
             return [{}]
         out = []
         for pair in self.pairs[colour]:
-            branches = [self._choices(parent, amount, plants) for parent, amount in Counter(pair).items()]
+            branches = [self._choices(parent, amount, plants, (*above, colour)) for parent, amount in Counter(pair).items()]
             for parts in product(*branches):
                 merged = {colour: pair}
                 for part in parts:
@@ -160,7 +175,7 @@ class Garden:
                 out.append(merged)
         return out
 
-    def _route(self, target: str, choice: dict[str, Pair], plants: dict[str, int], group: int) -> Route:
+    def _route(self, target: str, choice: dict[str, Pair], group: int) -> Route:
         depth: dict[str, int] = {}
 
         def visit(colour: str) -> int:
@@ -174,15 +189,23 @@ class Garden:
         steps, needs = [], {}
         for result in sorted(depth, key=lambda colour: (depth[colour], colour)):
             pair = choice[result]
-            wanted = {parent: self._amount(parent, least, len(set(pair)), group) for parent, least in Counter(pair).items()}
+            wanted = self.amounts([pair], group)
             steps.append(Step(result, pair, wanted, depth[result]))
             for parent, amount in wanted.items():
                 needs[parent] = max(needs.get(parent, 0), amount)
         return Route(target, steps, needs)
 
-    def _amount(self, parent: str, least: int, colours: int, group: int) -> int:
-        """Основные цвета сажаем целой группой, редкие родители берём по минимуму: их ещё надо вывести."""
-        return max(least, group // colours) if self.catalog.flowers[parent]["tier"] == 1 else least
+    def amounts(self, pairs: list[Pair], group: int = LONGEST_GROUP) -> dict[str, int]:
+        """Сколько кустов посадить, если у каждой пары своя группа.
+
+        Основные цвета сажаем целой группой, редкие родители берём по минимуму: их ещё надо вывести.
+        """
+        total: Counter[str] = Counter()
+        for pair in pairs:
+            for parent, least in Counter(pair).items():
+                basic = self.catalog.flowers[parent]["tier"] == 1
+                total[parent] += max(least, group // len(set(pair))) if basic else least
+        return dict(total)
 
     def _effort(self, route: Route) -> tuple:
         sources = [self.source(colour) for colour in route.needs]
@@ -245,10 +268,10 @@ class Survey:
     pairs: int = 0  # пары бок о бок, которые дают новый цвет
     active: int = 0  # из них рядом есть голая земля
     sprouts: dict[int, list[str]] = field(default_factory=dict)  # голая клетка → какие новые цвета там возможны
+    working: dict[int, set[str]] = field(default_factory=dict)  # куст → какие цвета даёт его пара, если рядом есть земля
     results: list[str] = field(default_factory=list)
     lonely: list[int] = field(default_factory=list)  # куст без подходящего соседа
     unreachable: list[int] = field(default_factory=list)  # куст, к которому не подойти
-    diagonal: int = 0  # пары, которые касаются только углами: источники спорят, поэтому не считаем
 
 
 def survey(bed: Bed, garden: Garden) -> Survey:
@@ -267,21 +290,16 @@ def survey(bed: Bed, garden: Garden) -> Survey:
                 continue
             out.pairs += 1
             free = [near for near in {*bed.near(cell), *bed.near(other)} if bed.cells[near] == BARE]
-            out.active += bool(free)
+            if free:
+                out.active += 1
+                for bush in (cell, other):
+                    out.working.setdefault(bush, set()).add(result)
             for near in free:
                 if result not in out.sprouts.setdefault(near, []):
                     out.sprouts[near].append(result)
     out.lonely = [cell for cell in bed.plants() if cell not in paired]
     out.results = list(dict.fromkeys(result for found in out.sprouts.values() for result in found))
-    out.diagonal = sum(1 for cell in out.lonely for other in _corners(bed, cell)
-                       if other > cell and frozenset((bed.cells[cell], bed.cells[other])) in garden.results)
     return out
-
-
-def _corners(bed: Bed, cell: int) -> list[int]:
-    row, col = divmod(cell, bed.cols)
-    return [(row + down) * bed.cols + col + side for down in (-1, 1) for side in (-1, 1)
-            if 0 <= row + down < bed.rows and 0 <= col + side < bed.cols]
 
 
 def arrange(bed: Bed, pairs: list[Pair], garden: Garden, limits: dict[str, int] | None = None) -> Bed:
@@ -294,12 +312,18 @@ def arrange(bed: Bed, pairs: list[Pair], garden: Garden, limits: dict[str, int] 
     best, best_score = Bed(bed.rows, bed.cols, ground), (0, 0, 0, 0)
     for sideways, shift, lead in product((False, True), (1, 0, 2), (0, 1)):
         draft = Bed(bed.rows, bed.cols, list(ground))
-        _plant(draft, pairs, dict(limits) if limits is not None else None, sideways, shift, lead)
-        _prune(draft, garden, pairs)
+        groups = _plant(draft, pairs, sideways, shift, lead)
+        _prune(draft, pairs)
+        if limits is not None:
+            _thin(draft, groups, limits)
         view = survey(draft, garden)
         fair = min((_planted(view.counts, pair) for pair in pairs), default=0)
-        score = (sum(garden.results[frozenset(pair)] in view.results for pair in pairs),
-                 min(view.active, len(view.sprouts)), min(fair, 2), len(view.sprouts))
+        score = (
+            sum(garden.results[frozenset(pair)] in view.results for pair in pairs),
+            min(view.active, len(view.sprouts)),
+            min(fair, 2),
+            len(view.sprouts),
+        )
         if score > best_score:
             best, best_score = draft, score
     return best
@@ -309,45 +333,73 @@ def _planted(counts: Counter, pair: Pair) -> int:
     return min(counts[colour] // least for colour, least in Counter(pair).items())
 
 
-def _groups(length: int, width: int, shift: int, lead: int, wanted: int) -> Iterator[list[list[tuple[int, int]]]]:
-    """Группы участка: списки поперечных пар клеток (вдоль, поперёк). Между группами пустая линия."""
-    strips = [range(start, min(start + 2, width)) for start in range(shift - 3, width, 3) if start + 2 > 0]
-    strips = [[line for line in strip if line >= 0] for strip in strips]
-    strips = [strip for strip in strips if strip]
+def _groups(length: int, width: int, shift: int, lead: int, wanted: int) -> Iterator[list[tuple[int, int]]]:
+    """Группы участка: клетки (вдоль, поперёк). Между группами пустая линия."""
+    strips = [range(max(start, 0), min(start + 2, width)) for start in range(shift - 3, width, 3) if start + 2 > 0]
     room = length - lead
     parts = max(-(-wanted // max(1, len(strips))), -(-(room + 1) // (LONGEST_GROUP + 1)))
-    size = max(2, (room - parts + 1) // parts)
+    parts = max(1, min(parts, (room + 1) // 3))  # группе нужны хотя бы две клетки в длину и пустая за ними
+    size = (room - parts + 1) // parts
     for strip in strips:
         for part in range(parts):
             start = lead + part * (size + 1)
             stop = length if part == parts - 1 else start + size
-            yield [[(along, across) for across in strip] for along in range(start, stop)]
+            yield [(along, across) for along in range(start, stop) for across in strip]
 
 
-def _plant(bed: Bed, pairs: list[Pair], left: dict[str, int] | None, sideways: bool, shift: int, lead: int) -> None:
+def _plant(bed: Bed, pairs: list[Pair], sideways: bool, shift: int, lead: int) -> dict[Pair, list[int]]:
+    """Занимает группами весь участок. Возвращает клетки каждой пары по порядку."""
     length, width = (bed.rows, bed.cols) if sideways else (bed.cols, bed.rows)
+    taken: dict[Pair, list[int]] = {}
     for number, group in enumerate(_groups(length, width, shift, lead, len(pairs))):
         pair = pairs[number % len(pairs)]
-        for step in group:
-            for along, across in step:
-                cell = along * bed.cols + across if sideways else across * bed.cols + along
-                colour = pair[(along + across) % 2]
-                if bed.cells[cell] != BARE or (left is not None and left.get(colour, 0) <= 0):
-                    continue
-                bed.cells[cell] = colour
-                if left is not None:
-                    left[colour] -= 1
+        for along, across in group:
+            cell = along * bed.cols + across if sideways else across * bed.cols + along
+            if bed.cells[cell] == BARE:
+                bed.cells[cell] = pair[(along + across) % 2]
+                taken.setdefault(pair, []).append(cell)
+    return taken
 
 
-def _prune(bed: Bed, garden: Garden, pairs: list[Pair]) -> None:
-    """Убирает кусты без пары и те, к которым не подойти с лейкой."""
+def _prune(bed: Bed, pairs: list[Pair]) -> None:
+    """Убирает кусты без пары, те, к которым не подойти с лейкой, и те, возле чьей пары новому цветку негде вырасти."""
     known = {frozenset(pair) for pair in pairs}
     while True:
-        walk = bed.walkable()
-        extra = [cell for cell in bed.plants()
-                 if not any(frozenset((bed.cells[cell], bed.cells[other])) in known for other in bed.near(cell))
-                 or not (bed.on_edge(cell) or walk.intersection(bed.near(cell)))]
-        if not extra:
+        walk, extra, crowded = bed.walkable(), [], None
+        for cell in bed.plants():
+            mates = [other for other in bed.near(cell) if frozenset((bed.cells[cell], bed.cells[other])) in known]
+            if not mates or not (bed.on_edge(cell) or walk.intersection(bed.near(cell))):
+                extra.append(cell)
+            elif crowded is None and all(bed.cells[near] != BARE for bush in (cell, *mates) for near in bed.near(bush)):
+                crowded = cell
+        if not extra and crowded is None:
             return
-        for cell in extra:
+        # Тесные кусты убираем по одному: место первого может освободить землю для остальных.
+        for cell in extra or [crowded]:
+            bed.cells[cell] = BARE
+
+
+def _thin(bed: Bed, groups: dict[Pair, list[int]], limits: dict[str, int]) -> None:
+    """Оставляет столько кустов, сколько есть. Пары берут их по очереди, чтобы первая не забрала всё у остальных."""
+    left, kept = Counter(limits), set()
+    waiting = {
+        pair: iter(
+            [(cell, other) for cell in cells for other in bed.near(cell) if {bed.cells[cell], bed.cells[other]} == set(pair)]
+        )
+        for pair, cells in groups.items()
+    }
+    while waiting:
+        for pair, couples in list(waiting.items()):
+            couple = next((two for two in couples if kept.isdisjoint(two)), None)
+            if couple is None or any(left[colour] < least for colour, least in Counter(pair).items()):
+                del waiting[pair]
+                continue
+            kept.update(couple)
+            left.subtract(pair)
+    for cell in (cell for cells in groups.values() for cell in cells if cell not in kept):
+        if left[bed.cells[cell]] > 0 and not kept.isdisjoint(bed.near(cell)):  # лишний куст рядом с парой добавит попыток
+            kept.add(cell)
+            left[bed.cells[cell]] -= 1
+    for cell in bed.plants():
+        if cell not in kept:
             bed.cells[cell] = BARE

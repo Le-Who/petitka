@@ -4,7 +4,7 @@ import { html, useState, useEffect, useApi, Load, Page, Section, Card, Segments,
 
 const FILTERS = [
   ['ready', 'Могу приготовить сейчас', 'cooking-pot', row => row.portions > 0 && row.known !== false],
-  ['lacking', 'Не хватает', 'basket', row => !row.covered && !row.random && row.known !== false],
+  ['lacking', 'Не хватает', 'basket', (row, stocked) => stocked && !row.covered && !row.random && row.known !== false],
   ['friends', 'Для друзей', 'heart', row => row.fans.length > 0],
   ['self', 'Для себя', 'lightning', row => !!row.effect],
   ['sale', 'Для продажи', 'coins', row => row.profit?.[1] > 0 && (row.covered || row.skill > 1)],
@@ -12,8 +12,9 @@ const FILTERS = [
 ]
 const EXCLUDES = { ready: 'lacking', lacking: 'ready' }
 const NOTES = {
+  lacking: 'Сюда входят и блюда, про продукты которых в сумке ничего не записано.',
   friends: 'Блюда, которые обожают или любят соседи с вашей планеты.',
-  self: 'Блюда с полезным эффектом, если съесть их самой. Эффект срабатывает не всегда.',
+  self: 'Блюда с полезным эффектом для того, кто их съест. Эффект срабатывает не всегда.',
   sale: 'Блюда, которые могут выйти дороже своих продуктов. Прибавку даёт мастерство.',
   complex: 'Рецептов, где блюдо само идёт в другое блюдо, в справочнике нет. Здесь те, для которых сначала нужно вырастить или поймать продукт особого сорта.',
 }
@@ -57,13 +58,13 @@ function Dishes() {
   const toggle = key => setOn(on.includes(key) ? on.filter(other => other !== key) : [...on.filter(other => other !== EXCLUDES[key]), key])
   return html`<${Load} from=${state}>${data => {
     const words = plain(text).split(/\s+/).filter(Boolean)
-    const fits = row => FILTERS.every(([key, , , test]) => !on.includes(key) || test(row)) && words.every(word => plain(`${row.ru} ${row.en} ${row.type}`).includes(word))
+    const fits = row => FILTERS.every(([key, , , test]) => !on.includes(key) || test(row, data.stocked)) && words.every(word => plain(`${row.ru} ${row.en} ${row.type}`).includes(word))
     const rows = data.rows.filter(fits).sort(SORTS[sort][1])
     const note = NOTES[on.at(-1)]
     return html`${(data.marked === 0 || marking) && html`<${Marker} data=${data} first=${data.marked === 0} start=${() => setMarking(true)} close=${() => setMarking(false)} />`}
       <div class="stack"><div class="row wrap"><div class="kitchen-search"><${Search} value=${text} onChange=${type} placeholder="Блюдо по-русски или по-английски" /></div>
           <${Segments} label="Порядок" value=${sort} onChange=${setSort} options=${Object.entries(SORTS).map(([key, [title]]) => [key, title])} /></div>
-        <div class="row wrap kitchen-chips">${FILTERS.map(([key, title, icon, test]) => html`<${Chip} key=${key} on=${on.includes(key)} icon=${icon} onClick=${() => toggle(key)}>${title} <b>${data.rows.filter(test).length}</b><//>`)}
+        <div class="row wrap kitchen-chips">${FILTERS.map(([key, title, icon, test]) => html`<${Chip} key=${key} on=${on.includes(key)} icon=${icon} onClick=${() => toggle(key)}>${title} <b>${data.rows.filter(row => test(row, data.stocked)).length}</b><//>`)}
           ${data.marked > 0 && !marking && html`<${Button} small kind="ghost" icon="checks" onClick=${() => setMarking(true)}>Отметить рецепты<//>`}</div>
         ${note && html`<p class="muted small">${note}</p>`}</div>
       ${rows.length ? html`<div class="kitchen-grid">${rows.map(row => html`<${Dish} key=${row.id} row=${row} marking=${marking} stocked=${data.stocked} />`)}</div>`
@@ -73,7 +74,7 @@ function Dishes() {
 
 function Nothing({ on, data, clear }) {
   const [title, text, action] = on.includes('friends') && !data.residents ? ['Пока неизвестно, кто живёт на планете', 'Отметьте своих соседей, и здесь появятся их любимые блюда.', html`<${Button} icon="users-three" href="#/neighbors">К соседям<//>`]
-    : on.includes('ready') && !data.stocked ? ['Пока неизвестно, что лежит в сумке', 'Сделайте снимок сумки, и здесь появятся блюда, на которые всё есть.', html`<${Button} icon="scan" href="#/import">Снимок сумки<//>`]
+    : !data.stocked && ['ready', 'lacking', 'sale'].some(key => on.includes(key)) ? ['Пока неизвестно, что лежит в сумке', 'Сделайте снимок сумки, и Петитка сравнит её с рецептами.', html`<${Button} icon="scan" href="#/import">Снимок сумки<//>`]
       : ['Таких блюд не нашлось', 'Уберите один из фильтров или измените поиск.', html`<${Button} icon="x" onClick=${clear}>Показать все блюда<//>`]
   return html`<${Empty} icon="cooking-pot" title=${title} action=${action}>${text}<//>`
 }
@@ -130,7 +131,7 @@ function Recipe({ id }) {
 
 function RecipeHead({ data, qty, setQty }) {
   const { item, wanted } = data
-  const cook = () => act('/kitchen/cook', { id: item.id, portions: qty }, `Готово: ${portions(qty)}`)
+  const cook = () => act('/kitchen/cook', { id: item.id, portions: qty, seen: data.seen }, `Готово: ${portions(qty)}`)
   const locked = data.known === false && data.chef > (data.chef_level || 0)
   return html`<section class="card kitchen-head"><span class=${'item-dot q' + (item.rarity || 1)}><${Art} item=${item} /></span>
     <div class="stack grow"><div class="stack tight"><h1>${item.ru}</h1><span class="muted small">${item.en}</span></div>
@@ -231,7 +232,7 @@ function Session() {
     return html`<div class="split"><div class="stack">${data.orders.map(row => html`<${Order} key=${row.goal} row=${row} />`)}</div>
       <div class="stack loose">${data.spend.length > 0 && html`<${Card} title="Уйдёт из сумки" icon="backpack"><div class="kitchen-spend">${data.spend.map(row => html`<${ItemRow} key=${row.item.id} item=${row.item} note=${`Останется ${num(row.left)}`}><span class="strong">${num(row.qty)}</span><//>`)}</div>
           ${data.deal && html`<dl class="kitchen-sums"><dt>Блюда стоят примерно</dt><dd>${span(data.deal.price)}</dd><dt>Продукты по отдельности</dt><dd>${span(data.deal.raw)}</dd></dl>`}
-          <${Button} kind="main" icon="check-circle" wide onClick=${() => act('/kitchen/cook-all', {}, 'Приготовлено')}>Приготовлено: ${portions(data.ready)}<//><//>`}
+          <${Button} kind="main" icon="check-circle" wide onClick=${() => act('/kitchen/cook-all', { seen: data.seen }, 'Приготовлено')}>Приготовлено: ${portions(data.ready)}<//><//>`}
         ${data.buy.length > 0 && html`<${Card} title="Докупить и собрать" icon="basket">${data.buy.map((row, index) => html`<div class="stack tight kitchen-buy" key=${index}><div class="row between"><span class="strong">${row.label}</span><span class="strong">${num(row.qty)}</span></div>
             <span class="muted small">${row.state === 'open' ? 'Откройте рецепт и выберите продукт сами' : row.state === 'unknown' ? 'Есть ли это у вас, неизвестно' : 'По вашим записям, свободных нет'}</span>
             ${row.sources.map(source => html`<${Source} key=${source.item.id} row=${source} />`)}</div>`)}<//>`}</div></div>`
@@ -258,11 +259,11 @@ function Market() {
     return html`<${Section} title="Дневной рынок сегодня" note=${`Цены сменятся через ${left(data.next)}, в ${time(data.next)}`}
         aside=${html`<${Button} small icon="cloud-arrow-down" onClick=${() => act('/kitchen/reports', {}, 'Цены других игроков загружены')}>${data.reports ? 'Обновить чужие цены' : 'Узнать цены у других игроков'}<//>`}>
       ${data.crops.length ? html`<div class="cols kitchen-crops" style="--min:270px">${data.crops.map(row => html`<${Crop} key=${row.item.id} row=${row} />`)}</div>` : html`<p class="muted">Какие культуры рынок покупает на этой неделе, неизвестно.</p>`}
-      <div class="row wrap small muted">${data.reports ? `Чужие цены: сообщения игроков с Miracle Parade, ${ago(data.reports.at)}. Продать по ним можно только на той планете.` : 'Без введённой цены Петитка знает только вилку: от половины до двойной обычной.'}<${Fact} id="farm.market-range" /><${Fact} id="farm.market-limit" /></div><//>
+      <div class="row wrap small muted">${data.reports ? `Чужие цены: сообщения игроков с Miracle Parade, ${ago(data.reports.at)}. Продать по ним можно только на той планете.` : 'Пока цена не введена, Петитка знает только границы: от половины до двойной обычной. Полную цену дают за урожай этой недели.'}<${Fact} id="farm.market-range" /><${Fact} id="farm.market-limit" /><${Fact} id="farm.fresh-harvest" /></div><//>
       <${Pile} title="Сдать на рынок" rows=${place('market')} card=${data.cards.market} />
       <${Pile} title="Продать Гленну" rows=${place('glenn')} card=${data.cards.glenn} />
       ${data.hold.length > 0 && html`<${Section} title="Лучше придержать"><div class="card">${data.hold.map(row => html`<${ItemRow} key=${row.id} item=${row.item} note=${row.why} />`)}</div><//>`}
-      ${!data.sell.length && html`<${Empty} icon="hand-coins" title="Лишнего пока нет" action=${html`<${Button} icon="scan" href="#/import">Обновить сумку<//>`}>Всё, что записано в сумке, нужно вам, соседям или коллекции. Когда запасы вырастут, здесь появится список на продажу.<//>`}`
+      ${!data.sell.length && html`<${Empty} icon="hand-coins" title=${data.stocked ? 'Лишнего пока нет' : 'Пока неизвестно, что лежит в сумке'} action=${html`<${Button} icon="scan" href="#/import">Обновить сумку<//>`}>${data.stocked ? 'С запасом ничего не лежит. Когда запасы вырастут, здесь появится список на продажу.' : 'Сделайте снимок сумки, и здесь появится то, что можно продать.'}<//>`}`
   }}<//>`
 }
 

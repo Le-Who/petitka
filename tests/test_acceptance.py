@@ -7,6 +7,7 @@ import random
 import socket
 import time
 from collections import Counter, namedtuple
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,7 @@ class Player:
 
     def __init__(self, app: App, monkeypatch: pytest.MonkeyPatch):
         self.app, self.screens = app, {}
+        self.now = datetime.now(UTC) - timedelta(hours=1)
         monkeypatch.setattr(imports, "make_reader", lambda app: self)
 
     def get(self, path: str, **query: str) -> dict:
@@ -64,9 +66,10 @@ class Player:
         return Image.new("RGB", (40, 40), colour)
 
     def bring(self, *images: Image.Image) -> None:
-        """Горячая клавиша, чтение, «Сохранить»."""
+        """Горячая клавиша, чтение, «Сохранить». Каждый раз проходит минута игры."""
+        self.now += timedelta(minutes=1)
         for image in images:
-            self.app.receive_capture(image, {"at": None, "source": "hotkey"})
+            self.app.receive_capture(image, {"at": self.now.isoformat(), "source": "hotkey"})
         end = time.time() + 5
         while imports.desk_of(self.app).reading:
             assert time.time() < end, "чтение зависло"
