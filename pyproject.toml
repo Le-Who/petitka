@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "petitka"
+version = "1.0.0"
+description = "Личный помощник для Petit Planet: соседи, кухня, экспедиции, цветы и огород в одном дневном плане"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "petit-planet-mcp @ https://github.com/Wolfsblvt/petit-mcp/archive/b314082aa216610c86648487ef9a067378c9e6eb.zip",
+  "starlette>=1.11,<2",
+  "uvicorn>=0.58,<1",
+  "httpx>=0.28,<1",
+  "pywebview>=6.2,<7",
+  "rapidocr>=3.10,<4",
+  "onnxruntime>=1.32,<2",
+  "opencv-python-headless>=5.1,<6",
+  "pillow>=13,<14",
+  "numpy>=2.6,<3",
+]
+
+[project.scripts]
+petitka = "petitka.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.14"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/petitka"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 130
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RET", "PIE"]

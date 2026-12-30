@@ -1,0 +1,247 @@
+"""Локальное хранилище игрока.
+
+Всё, что приложение знает об игроке, лежит в одной таблице записей «вид + ключ → данные». У каждой записи есть
+время наблюдения, источник и уверенность. Любое изменение проходит через `change()`, поэтому любое изменение,
+включая импорт целиком, можно отменить одной кнопкой.
+
+Правило, на котором держатся расчёты: нет записи — неизвестно; количество 0 — игрок проверил, предмета нет.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import uuid
+import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+FORMAT = 1
+SOURCES = {"manual": "вручную", "screenshot": "со снимка", "video": "с записи экрана", "action": "отметка действия",
+           "demo": "пример", "restore": "из копии", "import": "импорт файла"}
+
+
+def utc_now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+@dataclass(frozen=True)
+class Record:
+    kind: str
+    key: str
+    data: dict
+    observed_at: str
+    source: str
+    confidence: float
+    updated_at: str
+
+    @property
+    def age_hours(self) -> float:
+        return (datetime.now(UTC) - datetime.fromisoformat(self.observed_at)).total_seconds() / 3600
+
+
+class BackupError(ValueError):
+    """Файл копии нельзя восстановить. Текущие данные не изменены."""
+
+
+class Change:
+    """Набор правок, который сохраняется и отменяется целиком."""
+
+    def __init__(self, store: Store, label: str, source: str, observed_at: str | None):
+        self.store, self.label, self.source = store, label, source
+        self.id = uuid.uuid4().hex[:12]
+        self.observed_at = observed_at or utc_now()
+        self.steps: dict[tuple[str, str], list[dict | None]] = {}
+
+    def _step(self, kind: str, key: str, after: dict | None) -> None:
+        current = self.store._cache.get(kind, {}).get(key)
+        before = asdict(current) if current else None
+        step = self.steps.setdefault((kind, key), [before, None])
+        step[1] = after
+        self.store._write(kind, key, after)
+
+    def put(self, kind: str, key: str, data: dict, *, observed_at: str | None = None, source: str | None = None,
+            confidence: float = 1.0) -> None:
+        self._step(kind, key, {"kind": kind, "key": key, "data": data, "observed_at": observed_at or self.observed_at,
+                               "source": source or self.source, "confidence": round(float(confidence), 3),
+                               "updated_at": utc_now()})
+
+    def merge(self, kind: str, key: str, **fields: Any) -> dict:
+        """Меняет отдельные поля записи, остальные оставляет."""
+        current = self.store.get(kind, key)
+        data = {**(current.data if current else {}), **fields}
+        self.put(kind, key, data)
+        return data
+
+    def delete(self, kind: str, key: str) -> None:
+        if self.store.get(kind, key):
+            self._step(kind, key, None)
+
+
+class Store:
+    def __init__(self, path: Path | str):
+        self.path = Path(path) if str(path) != ":memory:" else None
+        if self.path:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
+        self._db.executescript("""
+            PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+            CREATE TABLE IF NOT EXISTS records(kind TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL,
+                observed_at TEXT NOT NULL, source TEXT NOT NULL, confidence REAL NOT NULL, updated_at TEXT NOT NULL,
+                PRIMARY KEY(kind, key)) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS changes(id TEXT PRIMARY KEY, at TEXT NOT NULL, label TEXT NOT NULL,
+                source TEXT NOT NULL, steps TEXT NOT NULL, undone_at TEXT);
+            CREATE INDEX IF NOT EXISTS changes_at ON changes(at);
+        """)
+        self._cache: dict[str, dict[str, Record]] = {}
+        self._read_all()
+        self.version = 1
+        self.last_change: str | None = None
+
+    def _read_all(self) -> None:
+        self._cache.clear()
+        for kind, key, data, *rest in self._db.execute("SELECT * FROM records"):
+            self._cache.setdefault(kind, {})[key] = Record(kind, key, json.loads(data), *rest)
+
+    def _write(self, kind: str, key: str, row: dict | None) -> None:
+        if row is None:
+            self._db.execute("DELETE FROM records WHERE kind=? AND key=?", (kind, key))
+            self._cache.get(kind, {}).pop(key, None)
+            return
+        self._db.execute("INSERT OR REPLACE INTO records VALUES(?,?,?,?,?,?,?)",
+                         (kind, key, json.dumps(row["data"], ensure_ascii=False), row["observed_at"], row["source"],
+                          row["confidence"], row["updated_at"]))
+        self._cache.setdefault(kind, {})[key] = Record(**row)
+
+    # Чтение ---------------------------------------------------------------
+
+    def get(self, kind: str, key: str) -> Record | None:
+        with self._lock:
+            return self._cache.get(kind, {}).get(key)
+
+    def data(self, kind: str, key: str, default: dict | None = None) -> dict:
+        record = self.get(kind, key)
+        return record.data if record else (default if default is not None else {})
+
+    def all(self, kind: str, prefix: str = "") -> dict[str, Record]:
+        with self._lock:
+            rows = self._cache.get(kind, {})
+            return {k: v for k, v in rows.items() if k.startswith(prefix)} if prefix else dict(rows)
+
+    # Изменения --------------------------------------------------------------
+
+    @contextmanager
+    def change(self, label: str, source: str = "manual", observed_at: str | None = None) -> Iterator[Change]:
+        """Одна отменяемая операция. При ошибке внутри блока не сохраняется ничего."""
+        with self._lock:
+            change = Change(self, label, source, observed_at)
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                yield change
+                steps = [{"kind": kind, "key": key, "before": before, "after": after}
+                         for (kind, key), (before, after) in change.steps.items() if before != after]
+                if steps:
+                    self._db.execute("INSERT INTO changes VALUES(?,?,?,?,?,NULL)",
+                                     (change.id, utc_now(), label, source, json.dumps(steps, ensure_ascii=False)))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                self._read_all()
+                raise
+            if steps:
+                self.version += 1
+                self.last_change = change.id
+
+    def undo(self, change_id: str) -> dict:
+        """Возвращает прежние значения. Записи, изменённые позже, не трогает: новое наблюдение важнее отмены."""
+        with self._lock:
+            row = self._db.execute("SELECT label, steps, undone_at FROM changes WHERE id=?", (change_id,)).fetchone()
+            if row is None:
+                return {"status": "missing", "restored": 0, "kept": []}
+            if row[2]:
+                return {"status": "already", "restored": 0, "kept": [], "label": row[0]}
+            restored, kept = 0, []
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                for step in json.loads(row[1]):
+                    current = self._cache.get(step["kind"], {}).get(step["key"])
+                    now = asdict(current) if current else None
+                    if now != step["after"]:
+                        kept.append({"kind": step["kind"], "key": step["key"]})
+                        continue
+                    self._write(step["kind"], step["key"], step["before"])
+                    restored += 1
+                self._db.execute("UPDATE changes SET undone_at=? WHERE id=?", (utc_now(), change_id))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                self._read_all()
+                raise
+            self.version += 1
+            return {"status": "ok", "restored": restored, "kept": kept, "label": row[0]}
+
+    def history(self, limit: int = 50) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT id, at, label, source, steps, undone_at FROM changes ORDER BY rowid DESC LIMIT ?",
+                                    (limit,)).fetchall()
+        return [{"id": i, "at": at, "label": label, "source": source, "count": len(json.loads(steps)), "undone_at": undone}
+                for i, at, label, source, steps, undone in rows]
+
+    # Копии --------------------------------------------------------------------
+
+    def export(self) -> dict:
+        with self._lock:
+            return {"app": "petitka", "format": FORMAT, "saved_at": utc_now(),
+                    "records": [asdict(record) for rows in self._cache.values() for record in rows.values()]}
+
+    def backup(self, destination: Path) -> Path:
+        """Один файл .petitka, который открывается на любом компьютере."""
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        draft = destination.with_suffix(".tmp")
+        with zipfile.ZipFile(draft, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("petitka.json", json.dumps(self.export(), ensure_ascii=False, indent=1))
+        draft.replace(destination)
+        return destination
+
+    def restore(self, content: bytes) -> dict:
+        """Заменяет данные содержимым копии. Проверяет файл целиком до первой записи, результат можно отменить."""
+        import io
+        try:
+            with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                info = archive.getinfo("petitka.json")
+                if info.file_size > 64 * 1024 * 1024:
+                    raise BackupError("Файл копии слишком большой.")
+                packet = json.loads(archive.read(info))
+        except (zipfile.BadZipFile, KeyError, ValueError, OSError) as error:
+            if isinstance(error, BackupError):
+                raise
+            raise BackupError("Это не резервная копия Петитки или файл повреждён.") from None
+        if not isinstance(packet, dict) or packet.get("app") != "petitka" or packet.get("format") != FORMAT:
+            raise BackupError("Копия сделана другой версией приложения.")
+        try:
+            rows = [Record(**row) for row in packet["records"]]
+            for row in rows:
+                if not (isinstance(row.kind, str) and isinstance(row.key, str) and isinstance(row.data, dict)):
+                    raise TypeError
+                datetime.fromisoformat(row.observed_at)
+        except (KeyError, TypeError, ValueError):
+            raise BackupError("В копии есть нечитаемые записи. Данные не изменены.") from None
+        fresh = {(row.kind, row.key) for row in rows}
+        with self.change("Восстановление из копии", "restore") as change:
+            for kind, records in list(self._cache.items()):
+                for key in list(records):
+                    if (kind, key) not in fresh:
+                        change.delete(kind, key)
+            for row in rows:
+                change.put(row.kind, row.key, row.data, observed_at=row.observed_at, source=row.source, confidence=row.confidence)
+        return {"records": len(rows), "saved_at": packet.get("saved_at"), "change": change.id}
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()

@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+/build/
+/dist/
+/out/
+*.sqlite3*
+*.petitka
+.idea/
+.vscode/
+Thumbs.db
