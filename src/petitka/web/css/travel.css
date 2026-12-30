@@ -24,11 +24,11 @@
 .travel-known summary { cursor: pointer; color: var(--ink-2); font-weight: 600; padding: 6px 0; border-radius: 8px; } .travel-known[open] summary { margin-bottom: 10px; }
 
 .collections-groups { display: grid; gap: 8px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.collections-groups button { display: grid; gap: 3px; padding: 11px 14px 13px; border: 2px solid transparent; border-radius: var(--radius-s); background: var(--paper); text-align: left; box-shadow: var(--shadow); }
+.collections-groups button { display: grid; gap: 1px; padding: 8px 14px 10px; border: 2px solid transparent; border-radius: var(--radius-s); background: var(--paper); text-align: left; box-shadow: var(--shadow); }
 .collections-groups button:hover { border-color: var(--line); } .collections-groups button.on { border-color: var(--leaf-bright); background: var(--leaf-soft); }
 .collections-groups b { font-size: 14.5px; } .collections-groups .small { color: var(--ink-2); } .collections-groups .bar { height: 5px; margin-top: 4px; }
-.collections-mismatch { padding-block: 11px; }
-.collections-tools { display: grid; gap: 12px; } .collections-search { flex: 0 1 260px; }
+.collections-mismatch { padding-block: 8px; }
+.collections-tools { display: grid; gap: 10px; } .collections-search { flex: 0 1 260px; }
 .collections-count { font-weight: 500; opacity: .75; }
 .collections-tile { position: relative; min-width: 0; }
 .collections-tile.no .item-pic .art { filter: grayscale(1); opacity: .42; } .collections-tile.no .item-pic { background: var(--paper-3); }

@@ -60,11 +60,9 @@ function Mismatch({ rows, word }) {
 
 function Gallery({ data }) {
   const { donated, total, opens, known } = data.gallery
-  return html`<${Card} class="collections-gallery"><div class="row wrap"><div class="grow stack tight" style="min-width:240px"><h2>${known ? `Отдано Морзу: ${donated} из ${total}` : 'Что уже отдано Морзу'}</h2>
-      <span class="small muted">${!known ? `Пока не отмечено. Выберите режим «Отдано» и нажмите на виды, которые уже у Морза. Биосферикум открывается на ${opens}.` : donated >= opens ? 'Видов достаточно для Биосферикума. Он принимает рыб, насекомых и прибрежных существ.' : `До Биосферикума осталось ${count(opens - donated, 'вид', 'вида', 'видов')}: он открывается на ${opens}.`} <${Fact} id="collections.gallery-unlock" short /></span></div>
-      ${data.ready.length > 0 && html`<${Button} kind="main" icon="hand-heart" onClick=${openDonate}>Отнести из сумки: ${data.ready.length}<//>`}
-</div>
-    <${Bar} value=${donated} max=${total} label="Отдано Морзу" /><//>`
+  if (!known) return html`Что отдано Морзу, пока не отмечено. Выберите режим «Отдано» и нажмите на виды, которые уже у него. Биосферикум открывается на ${opens}. <${Fact} id="collections.gallery-unlock" short />`
+  return html`<b>Отдано Морзу: ${donated} из ${total}.</b> ${donated >= opens ? 'Видов достаточно для Биосферикума, он принимает рыб, насекомых и прибрежных существ.'
+    : `До Биосферикума осталось ${count(opens - donated, 'вид', 'вида', 'видов')}.`} <${Fact} id="collections.gallery-unlock" short />`
 }
 
 function Shelves({ rows, creature, word, giving, press }) {
@@ -93,8 +91,7 @@ function Collection({ data, group, choose }) {
   const modes = [['look', 'Смотреть', 'eye'], ['caught', title, 'check'], ...(creature ? [['donated', 'Отдано', 'medal']] : []), ['bag', 'В сумку', 'backpack']]
   const hint = { look: 'Нажмите на картинку, чтобы открыть карточку.', caught: `Каждое нажатие меняет отметку: ${word}, не ${word}, не отмечено.`,
     donated: 'Каждое нажатие меняет отметку: отдано, не отдано, не отмечено.', bag: 'Каждое нажатие кладёт в сумку одну штуку. Отметки при этом не меняются.' }[mode]
-  return html`<${Gallery} data=${data} />
-    <nav class="collections-groups" aria-label="Группы">${data.groups.map(row => html`<button type="button" key=${row.id} class=${cls(row.id === group && 'on')} aria-pressed=${row.id === group} onClick=${() => choose(row.id)}>
+  return html`<nav class="collections-groups" aria-label="Группы">${data.groups.map(row => html`<button type="button" key=${row.id} class=${cls(row.id === group && 'on')} aria-pressed=${row.id === group} onClick=${() => choose(row.id)}>
       <b>${row.ru}</b><span class="small">${row.known ? `${num(row.caught)} из ${num(row.total)}` : 'Пока не отмечено'}</span><${Bar} value=${row.caught} max=${row.total} label=${row.ru} /></button>`)}</nav>
     <${Mismatch} rows=${rows} word=${word} />
     <div class="collections-tools"><div class="row wrap between"><${Segments} label="Что отмечаем" value=${mode} options=${modes} onChange=${setMode} /><div class="collections-search"><${Search} value=${text} onChange=${type} placeholder="Найти по названию" /></div></div>
@@ -115,6 +112,8 @@ const EMPTY = { all: 'Попробуйте другое название.', miss
 export default function Collections({ args }) {
   const [group, choose] = useState(args[0] || 'fish')
   const state = useApi('/travel/collection?group=' + group)
-  return html`<${Page} title="Коллекции" note="Поймано, отдано Морзу и лежит в сумке: три разные отметки.">
+  const { data } = state
+  return html`<${Page} title="Коллекции" note=${data && html`<${Gallery} data=${data} />`}
+    aside=${data?.ready.length > 0 && html`<${Button} kind="main" icon="hand-heart" onClick=${openDonate}>Отнести Морзу: ${data.ready.length}<//>`}>
     <${Load} from=${state}>${data => html`<${Collection} data=${data} group=${data.group} choose=${choose} />`}<//><//>`
 }
