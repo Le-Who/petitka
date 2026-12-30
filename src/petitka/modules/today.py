@@ -28,6 +28,8 @@ def facts() -> dict:
 def card_view(app: App, card: Card) -> dict:
     view = asdict(card)
     view["items"] = [{**row, "item": app.catalog.brief(row["id"])} for row in card.items]
+    shown = next(iter(card.gain), None) if card.kind == "cook" else card.items[0]["id"] if card.items else None
+    view["face"] = app.catalog.brief(shown) if shown else None
     if card.person:
         view["person"] = app.catalog.neighbor_brief(card.person)
     return view
@@ -85,7 +87,7 @@ def plan(app: App, query: dict) -> dict:
         "done": done_view(app), "shopping": shopping_view(app),
         "residents": [{**app.catalog.neighbor_brief(key), "bond": row.data.get("bond")}
                       for key, row in app.store.all("neighbor").items() if row.data.get("home") and key in app.catalog.neighbors],
-        "freshness": freshness(app), "goals": goals(app, {})["goals"],
+        "freshness": freshness(app), "goals": goals(app, {})["goals"], "broken": day.broken,
     }
 
 

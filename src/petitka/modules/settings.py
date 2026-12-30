@@ -128,7 +128,7 @@ def wipe(app: App, body: dict) -> dict:
     app.leave_demo()
     app.own_store.backup(app.folder / "backups" / f"перед очисткой {datetime.now():%Y-%m-%d %H-%M}.petitka")
     with app.own_store.change("Начать заново") as change:
-        for kind in ("stock", "keep", "neighbor", "collect", "recipe", "zone", "flower", "plot", "bed", "goal", "price", "done", "day", "draft"):
+        for kind in set(app.own_store.kinds()) - {"settings"}:
             for key in app.own_store.all(kind):
                 change.delete(kind, key)
     return {"change_id": change.id}

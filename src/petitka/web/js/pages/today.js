@@ -1,33 +1,29 @@
 // Сегодня: что полезнее всего сделать сейчас, список покупок и уже сделанное.
-import { html, useState, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Section, Empty, Stepper, Item, Fact, Badge,
-  act, go, openItem, openSheet, cls, count, left, ago, date, num, toast, useNow, Out } from '../kit.js'
+import { html, useState, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Empty, Item, Fact, Badge,
+  act, get, go, openItem, openSheet, cls, count, left, ago, date, num, toast, useNow, Out } from '../kit.js'
+import { openCatch } from './travel.js'
 
 const KINDS = { gift: 'gift', talk: 'chat-circle-dots', request: 'clipboard-text', memo: 'note', dinner: 'fork-knife', cook: 'cooking-pot', sell: 'coins',
   trip: 'sailboat', donate: 'butterfly', plant: 'shovel', water: 'drop', harvest: 'basket', breed: 'flower-tulip', craft: 'hammer', check: 'scan' }
 export const TIMES = [[10, '10 мин'], [20, '20 мин'], [30, '30 мин'], [0, 'Не спешу']]
 const WEATHER = { spring: 'flower', summer: 'sun', autumn: 'leaf', winter: 'snowflake' }
 
-/** Отметка карточки. Поездка сначала спрашивает, что удалось найти. */
+/** Отметка карточки. Поездка сначала спрашивает, где высадились и что удалось найти. */
 export function finish(card) {
-  if (card.kind === 'trip' && card.items.length) return openSheet('Что удалось найти?', close => html`<${Finds} card=${card} close=${close} />`)
-  if (card.data?.ask) return go(card.route.replace(/^#/, ''))
+  if (card.kind === 'trip') return get('/travel/place?id=' + encodeURIComponent(card.data.place)).then(openCatch, error => toast(error.message, { bad: true }))
   return act('/today/done', { id: card.id })
 }
 
-function Finds({ card, close }) {
-  const [found, set] = useState({})
-  const save = async () => { if (await act('/today/done', { id: card.id, extra: { caught: found } })) close() }
-  return html`<p class="muted">Нажмите на то, что попалось. Количество добавится в сумку, а находка отметится в коллекции.</p>
-    <div class="tiles">${card.items.map(({ item }) => html`<div class="stack tight" key=${item.id} style="justify-items:center">
-      <${Item} item=${item} picked=${found[item.id] > 0} onClick=${() => set({ ...found, [item.id]: found[item.id] ? 0 : 1 })} />
-      ${found[item.id] > 0 && html`<${Stepper} value=${found[item.id]} onChange=${qty => set({ ...found, [item.id]: qty })} />`}</div>`)}</div>
-    <${Button} kind="main" icon="check-circle" onClick=${save}>${Object.values(found).some(Boolean) ? 'Записать находки' : 'Поездка была, новых находок нет'}<//>`
-}
+const SECTIONS = { travel: 'Экспедиции', neighbors: 'Соседи', kitchen: 'Кухня', farm: 'Огород', flowers: 'Цветы' }
+
+/** Раздел, который не посчитался. Остальной план при этом верен. */
+export const Broken = ({ names }) => names.length > 0 && html`<${Card} flat><div class="row top"><${Icon} name="warning-circle" size="24px" /><div class="grow stack tight"><div class="strong">Не посчиталось: ${names.map(name => SECTIONS[name]).join(', ')}</div>
+  <div class="muted small">Остальные советы верны. Причина записана в журнал, он есть в настройках.</div></div></div><//>`
 
 const Waiting = ({ cards }) => html`<div class="today-list">${cards.map(card => html`<${Action} key=${card.id} card=${card} />`)}</div>`
 
 export function Action({ card, compact }) {
-  const picture = card.items[0]?.item
+  const picture = card.face
   const line = card.blocked || card.why[0]
   const more = () => openSheet(card.title, () => html`<${Details} card=${card} />`)
   return html`<article class=${cls('today-act', card.blocked && 'blocked')}>
@@ -137,6 +133,7 @@ export default function Today() {
       <div class="split"><div class="stack loose">
         <div class="today-bar"><${Segments} label="Сколько есть времени" value=${data.minutes} options=${TIMES} onChange=${choose} />
           <span class="muted">${data.now.length ? `${count(data.now.length, 'дело', 'дела', 'дел')}, около ${count(total, 'минуты', 'минут', 'минут')}` : ''}</span></div>
+        <${Broken} names=${data.broken} />
         ${data.now.length > 0 && html`<${Actions} cards=${data.now} />`}
         ${empty && (data.done.length ? html`<${Empty} icon="confetti" title="На сегодня всё">Новый игровой день начнётся через ${left(data.clock.next_reset)}.<//>`
           : html`<${Empty} icon="scan" title="Покажите Петитке свою планету" action=${html`<${Button} kind="main" icon="scan" href="#/import">Добавить снимок сумки<//>`}>Нужны соседи и запасы. Хватит снимка экрана с открытой сумкой, остальное можно отметить парой нажатий.<//>`)}

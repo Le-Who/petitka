@@ -133,6 +133,10 @@ class Store:
             rows = self._cache.get(kind, {})
             return {k: v for k, v in rows.items() if k.startswith(prefix)} if prefix else dict(rows)
 
+    def kinds(self) -> list[str]:
+        with self._lock:
+            return list(self._cache)
+
     # Изменения --------------------------------------------------------------
 
     @contextmanager

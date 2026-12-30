@@ -60,6 +60,8 @@ def _get(client: httpx.Client, path: str, **params: Any) -> Any:
             return response.json()
         except (httpx.HTTPError, ValueError) as exc:
             error = exc
+            if isinstance(exc, httpx.ConnectError) and attempt:  # сети нет: ждать дольше незачем
+                break
             time.sleep(0.6 * (attempt + 1))
     raise CatalogError(f"{path}: {error}")
 

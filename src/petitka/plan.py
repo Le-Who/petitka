@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
@@ -15,6 +16,8 @@ from .store import Record, Store
 
 if TYPE_CHECKING:
     from .app import App
+
+log = logging.getLogger("petitka")
 
 # Кто берёт запасы раньше. Первый экземпляр для коллекции важнее подарка, подарок важнее ужина и продажи.
 RESERVE_ORDER = ("travel", "neighbors", "kitchen", "farm", "flowers")
@@ -103,25 +106,35 @@ class Context:
 
 
 class Day:
-    """Готовый план на текущий игровой час. После правки любых данных строится заново."""
+    """Готовый план на текущий игровой час. После правки любых данных строится заново.
+
+    Сбой одного раздела не отнимает у игрока остальные: раздел попадает в broken, причина в журнал.
+    """
 
     def __init__(self, app: App):
         self.ctx = Context(app)
         self.stock = self.ctx.stock()
         self.sections: dict[str, Section] = {}
+        self.broken: list[str] = []
         modules = app.modules
-        for name in RESERVE_ORDER:
-            if planner := getattr(modules.get(name), "plan", None):
-                self.sections[name] = planner(self.ctx, self.stock)
         # Излишки продаются последними, из того, что никто не попросил.
-        for name in RESERVE_ORDER:
-            if surplus := getattr(modules.get(name), "surplus", None):
-                extra = surplus(self.ctx, self.stock)
-                section = self.sections.setdefault(name, Section())
-                section.cards += extra.cards
-                section.data.update(extra.data)
+        for step in ("plan", "surplus"):
+            for name in RESERVE_ORDER:
+                if planner := getattr(modules.get(name), step, None):
+                    extra = self._run(name, planner)
+                    section = self.sections.setdefault(name, Section())
+                    section.cards += extra.cards
+                    section.data.update(extra.data)
         for card in self.cards:
             card.done = card.done or self.ctx.is_done(card.id)
+
+    def _run(self, name: str, planner: Callable[[Context, Stock], Section]) -> Section:
+        try:
+            return planner(self.ctx, self.stock)
+        except Exception:
+            log.exception("plan of %s", name)
+            self.broken.append(name)
+            return Section()
 
     @property
     def cards(self) -> list[Card]:

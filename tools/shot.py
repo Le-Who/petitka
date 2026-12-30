@@ -39,10 +39,17 @@ def main() -> int:
     problems = []
     try:
         url = app.stdout.readline().strip()
+        if not url:
+            print("Приложение не запустилось, причина выше.")
+            return app.wait(10) or 1
         with sync_playwright() as play:
             browser = play.chromium.launch(channel="msedge")
-            page = browser.new_page(viewport={"width": width, "height": 4200 if args.full else height}, color_scheme="dark" if args.theme == "night" else "light")
-            page.on("console", lambda m: problems.append(m.text) if m.type == "error" and "404" not in m.text else None)
+            page = browser.new_page(
+                viewport={"width": width, "height": 4200 if args.full else height},
+                color_scheme="dark" if args.theme == "night" else "light",
+            )
+            page.on("console", lambda m: problems.append(m.text) if m.type == "error" and "Failed to load" not in m.text else None)
+            page.on("response", lambda r: problems.append(f"{r.status} {r.url}") if r.status >= 400 and r.status != 404 else None)
             page.on("pageerror", lambda error: problems.append(str(error)))
             for route in args.routes:
                 page.goto(f"{url}{'&view=compact' if args.compact else ''}#/{route}")
@@ -53,8 +60,8 @@ def main() -> int:
                     page.wait_for_timeout(450)
                 name = args.out / f"{route.replace('/', '-').replace('.', '-') or 'home'}-{args.theme}.png"
                 if args.full:
-                    box = page.locator(".page").first.bounding_box()
-                    page.screenshot(path=name, clip={"x": 0, "y": 0, "width": width, "height": min(4200, (box or {"height": height})["height"] + 10)})
+                    box = page.locator(".page").first.bounding_box() or {"height": height}
+                    page.screenshot(path=name, clip={"x": 0, "y": 0, "width": width, "height": min(4200, box["height"] + 10)})
                 else:
                     page.screenshot(path=name)
                 print(name)
