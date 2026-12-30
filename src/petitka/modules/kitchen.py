@@ -21,7 +21,6 @@ from ..cooking import (
     coins,
     cost,
     cover,
-    fans,
     grade,
     ingredients,
     meal_effects,
@@ -35,6 +34,7 @@ from ..plan import Card, Context, Day, Section, adjust
 from ..stock import Stock
 from ..store import utc_now
 from ..web import Router, UserError
+from .neighbors import fans
 from .today import where
 
 if TYPE_CHECKING:

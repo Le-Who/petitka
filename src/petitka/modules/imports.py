@@ -51,7 +51,7 @@ KINDS = ("stock", "collect", "neighbor", "recipe")
 DEFAULTS: dict[str, dict] = {"stock": {}, "collect": {"caught": True}, "neighbor": {"home": True}, "recipe": {"known": True}}
 TYPED_DOUBTS = {"name", "twins"}  # имя из списка: похоже, но не точно; так называются два предмета
 KEY_DOUBTS, QTY_DOUBTS = {"icon", "grade", "unsure", *TYPED_DOUBTS}, {"qty", "differs", "cut", "unsure"}
-# Эти поля в игре только растут: поимку, рецепт и дружбу нельзя потерять. Меньшее значение похоже на ошибку чтения.
+# Эти поля в игре только растут: поимку, рецепт и доверие нельзя потерять. Меньшее значение похоже на ошибку чтения.
 FIELDS = {"stock": (), "collect": ("caught", "donated", "stars"), "neighbor": ("home", "bond", "memo"), "recipe": ("known",)}
 GROWING = ("caught", "donated", "stars", "known", "bond")
 VIDEO_MARKS = ((4, b"ftyp"), (0, b"\x1aE\xdf\xa3"), (8, b"AVI "))  # mp4 и mov; mkv и webm; avi

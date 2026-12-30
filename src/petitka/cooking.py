@@ -112,24 +112,6 @@ def ingredients(catalog: Catalog) -> frozenset[str]:
 
 
 @lru_cache(maxsize=2)
-def fans(catalog: Catalog) -> dict[str, list[tuple[str, str]]]:
-    """Блюдо → [(сосед, loved или liked)]."""
-    book: dict[str, list[tuple[str, str]]] = {key: [] for key in catalog.dishes}
-    for person in catalog.neighbors.values():
-        if person["role"] != "neighbor":
-            continue
-        for key, dish in catalog.dishes.items():
-            tags = set(dish.get("tags") or ())
-            if key in person["loved"]:
-                book[key].append((person["id"], "loved"))
-            elif key in person["disliked"] or tags & set(person.get("disliked_tags") or ()):
-                continue
-            elif key in person["liked"] or tags & set(person.get("liked_tags") or ()):
-                book[key].append((person["id"], "liked"))
-    return book
-
-
-@lru_cache(maxsize=2)
 def tiers(catalog: Catalog) -> list[dict]:
     """Ступени мастерства блюда: на сколько процентов оно дороже."""
     return [

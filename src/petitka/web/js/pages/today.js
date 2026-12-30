@@ -35,7 +35,7 @@ export function Action({ card, compact }) {
     ${!compact && html`<span class="today-meta">${card.daily && !card.blocked && html`<${Badge} tone="sun">сегодня<//>`}${html`<span>${Math.max(1, Math.round(card.minutes))} мин</span>`}</span>`}</article>`
 }
 
-const VISIT = { talk: () => 'Поговорить', gift: card => 'Подарить: ' + card.items[0].item.ru, request: card => card.title.split(': ').slice(1).join(': ') ? 'Просьба: ' + card.title.split(': ').slice(1).join(': ') : 'Выполнить просьбу', memo: () => 'Задание дружбы' }
+const VISIT = { talk: () => 'Поговорить', gift: card => 'Подарить: ' + card.items[0].item.ru, request: card => card.title.split(': ').slice(1).join(': ') ? 'Просьба: ' + card.title.split(': ').slice(1).join(': ') : 'Выполнить просьбу', memo: () => 'Задание доверия' }
 
 /** Все дела с одним соседом на одной карточке. */
 function Visit({ person, cards, compact }) {

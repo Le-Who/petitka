@@ -231,6 +231,15 @@ def test_catalogue_names_only_residents_as_fans(planet):
     assert [(fan["ru"], fan["mood"]) for fan in rows["Томатный суп с рыбой"]["fans"]] == [("Мэдоулин", "liked")]
 
 
+def test_kitchen_and_neighbours_agree_on_tastes(planet):
+    """Ребелла любит мясные блюда. В справочнике такой метки у блюда может не быть, но в рецепте есть мясо."""
+    catalog = planet.app.catalog
+    stew = catalog.by_name("Тушёное мясо с морковью")
+    assert "dish:meat-dish" not in catalog.items[stew]["tags"]
+    card = kitchen.dish_card(planet.app, {"id": stew})
+    assert "Ребелла" in {fan["ru"] for fan in card["fans"]}
+
+
 def test_whole_list_is_cooked_and_undone_at_once(planet):
     planet.bag(Помидор=3, Белый_амур=2, Капуста=4)
     planet.want("Томатный суп с рыбой", 2)

@@ -188,6 +188,13 @@ def taste(catalog: Catalog, neighbor: str, item_id: str) -> Taste:
     return Taste("neutral")
 
 
+@lru_cache(maxsize=2)
+def fans(catalog: Catalog) -> dict[str, list[tuple[str, str]]]:
+    """Блюдо → [(сосед, loved или liked)]."""
+    moods = {dish: [(person, taste(catalog, person, dish).mood) for person in people(catalog)] for dish in catalog.dishes}
+    return {dish: [row for row in rows if row[1] in ("loved", "liked")] for dish, rows in moods.items()}
+
+
 # Подарки --------------------------------------------------------------------------------
 
 

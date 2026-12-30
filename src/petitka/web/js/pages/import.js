@@ -38,7 +38,7 @@ function valueText(kind, data) {
   if (!data) return 'неизвестно'
   if (kind === 'stock') return data.qty == null ? '?' : num(data.qty)
   if (kind === 'recipe') return data.known ? 'рецепт открыт' : 'рецепт не открыт'
-  if (kind === 'neighbor') return [data.home === true && 'живёт у вас', data.home === false && 'не живёт у вас', data.bond && `доверие ${data.bond}`, data.memo && 'ждёт задания дружбы'].filter(Boolean).join(', ') || 'без подробностей'
+  if (kind === 'neighbor') return [data.home === true && 'живёт у вас', data.home === false && 'не живёт у вас', data.bond && `доверие ${data.bond}`, data.memo && 'ждёт задания доверия'].filter(Boolean).join(', ') || 'без подробностей'
   return [data.caught === true && 'найдено', data.caught === false && 'не найдено', data.donated === true && 'отдано Морзу', data.donated === false && 'не отдано Морзу',
     data.stars && count(data.stars, 'звезда', 'звезды', 'звёзд')].filter(Boolean).join(', ') || 'без подробностей'
 }
