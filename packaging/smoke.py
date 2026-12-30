@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import socket
 import subprocess
@@ -25,10 +26,13 @@ TITLE = "Петитка"
 DIALOG_CLASS = "#32770"
 WM_CLOSE = 0x0010
 START_LIMIT = 90
+SECTIONS = ("/today/state", "/today/plan", "/today/news", "/neighbors/list", "/kitchen/dishes", "/kitchen/market", "/bag/list",
+            "/travel/board", "/travel/collection", "/flowers/list", "/flowers/plots", "/farm/state", "/farm/rare",
+            "/imports/draft", "/settings/all", "/desktop/status")
 IMPORTS = """
 import importlib, pkgutil, petitka
 names = [m.name for m in pkgutil.walk_packages(petitka.__path__, "petitka.") if m.name != "petitka.__main__"]
-names += ["petit_mcp." + n for n in ("gift_finder", "flower_breeding", "crop_breeding", "catching", "ingredients", "farming")]
+names += ["petit_mcp.gift_finder"]
 names += ["starlette.applications", "uvicorn", "httpx", "webview.platforms.winforms", "cv2", "PIL.Image"]
 for name in names:
     importlib.import_module(name)
@@ -184,6 +188,31 @@ def check_server(package: Package) -> float:
     return spent
 
 
+def check_sections(package: Package) -> None:
+    """Каждый раздел отвечает данными примера планеты. Режим разработчика выключен, как у игрока."""
+    env = {key: value for key, value in package.env.items() if key != "PETITKA_DEV"}
+    command = [package.folder / "app" / "python.exe", "-X", "utf8", "-m", "petitka", "--no-window", "--demo", "--data",
+               package.local / "Проверка разделов"]
+    process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
+    try:
+        url = process.stdout.readline().strip()
+        check(url, "Программа не запустилась с примером планеты")
+        base, _, token = url.partition("/?t=")
+        for path in SECTIONS:
+            request = urllib.request.Request(f"{base}/api{path}", headers={"X-Petitka": token})
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    answer = json.load(response)
+            except urllib.error.HTTPError as error:
+                raise Failed(f"{path}: код {error.code}, {error.read()[:300].decode('utf-8', 'replace')}") from None
+            check(answer, f"{path}: пустой ответ")
+            if path == "/today/plan":
+                check(answer["now"] and not answer["broken"], f"План дня не посчитался: {answer['broken']}")
+    finally:
+        process.kill()
+        process.communicate()
+
+
 def check_data_places(package: Package) -> None:
     usual, portable = package.local / "Petitka", package.folder / "Данные"
     check_server(package)
@@ -243,6 +272,7 @@ def smoke(archive: Path) -> None:
         package.mark_downloaded()
         check_contents(package)
         print(f"первый запуск: страница за {check_server(package):.1f} с")
+        check_sections(package)
         check_data_places(package)
         check_imports(package)
         print(f"окно за {check_window(package):.1f} с")

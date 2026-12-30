@@ -27,8 +27,9 @@ def facts() -> dict:
 
 
 def card_view(app: App, card: Card) -> dict:
-    view = asdict(card)
+    view = {**asdict(card), "stamp": card.stamp}
     view["items"] = [{**row, "item": app.catalog.brief(row["id"])} for row in card.items]
+    view["needs"] = [{**row, "name": app.catalog.name(row["id"]) if row.get("id") else row["group"]} for row in card.needs]
     shown = next(iter(card.gain), None) if card.kind == "cook" else card.items[0]["id"] if card.items else None
     view["face"] = app.catalog.brief(shown) if shown else None
     if card.person:
@@ -116,7 +117,7 @@ def freshness(app: App) -> dict:
 
 @router.post("/done")
 def done(app: App, body: dict) -> dict:
-    return {"change_id": app.complete(str(body.get("id")), body.get("extra"))}
+    return {"change_id": app.complete(str(body.get("id")), body.get("extra"), body.get("seen"))}
 
 
 @router.post("/undone")
@@ -126,13 +127,28 @@ def undone(app: App, body: dict) -> dict:
     record = app.store.get("done", key)
     if record is None:
         raise UserError("Отметки уже нет.")
-    found = app.store.undo(record.data.get("change", ""))["status"] == "ok"
-    if app.store.get("done", key):
-        with app.store.change("Снята отметка", "action") as change:
-            change.delete("done", key)
-            if not found:  # данные восстановлены из копии, а журнала изменений в ней нет
-                adjust(app, change, record.data["gain"], record.data["spend"])
+    if _undo(app, record.data.get("change", ""))["status"] == "missing":
+        _undo_restored(app, key, record.data)
     return {}
+
+
+def _undo(app: App, change_id: str) -> dict:
+    result = app.store.undo(change_id)
+    if result["status"] == "spent":
+        names = ", ".join(app.catalog.name(item) for item in result["items"])
+        raise UserError(f"Полученное уже потрачено: {names}. Сначала отмените более позднее действие.")
+    return result
+
+
+def _undo_restored(app: App, key: str, mark: dict) -> None:
+    """Отметка пришла из копии, а журнала изменений в копии нет. Запас, который после неё пересчитали, уже верен."""
+    def untouched(moved: dict[str, int]) -> dict[str, int]:
+        rows = {item: app.store.get("stock", item) for item in moved}
+        return {item: qty for item, qty in moved.items() if not rows[item] or rows[item].observed_at <= mark["at"]}
+
+    with app.store.change("Снята отметка", "action") as change:
+        change.delete("done", key)
+        adjust(app, change, untouched(mark["gain"]), untouched(mark["spend"]))
 
 
 @router.post("/got")
@@ -149,7 +165,7 @@ def got(app: App, body: dict) -> dict:
 
 @router.post("/undo")
 def undo(app: App, body: dict) -> dict:
-    result = app.store.undo(str(body.get("change_id")))
+    result = _undo(app, str(body.get("change_id")))
     if result["status"] == "missing":
         raise UserError("Это изменение уже не найти.")
     if result["kept"] and not result["restored"]:

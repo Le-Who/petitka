@@ -1,6 +1,6 @@
 """Игровые сутки меняются в 06:00 по серверу, а не в полночь на компьютере."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -39,3 +39,10 @@ def test_day_creatures_leave_at_six_in_the_evening():
 
 def test_season_comes_from_the_catalogue(app):
     assert app.clock().season == "winter"
+
+
+def test_seasons_follow_each_other_without_a_gap(app):
+    clock = app.clock()
+    end = datetime.fromisoformat(clock.season_ends).replace(tzinfo=clock.zone)
+    moments = [end, end + timedelta(milliseconds=500), end + timedelta(seconds=1)]
+    assert [GameClock("europe", moment.astimezone(UTC), clock.seasons).season for moment in moments] == ["winter", "winter", "spring"]

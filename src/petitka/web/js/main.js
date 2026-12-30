@@ -50,18 +50,18 @@ function PickerBody({ options, close }) {
   }, [text, kinds, allow])
   return html`<${Search} value=${text} onChange=${type} autofocus />
     ${found?.length ? html`<div class="tiles">${found.map(item => html`<${Item} key=${item.id} item=${item} qty=${item.qty}
-      onClick=${() => { onPick(item); keep || close() }} />`)}</div>`
+      onClick=${() => { keep || close(); onPick(item) }} />`)}</div>`
       : found && html`<${Empty} icon="magnifying-glass" title=${text ? 'Ничего не нашлось' : 'Начните вводить название'} />`}`
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([hidden]), select, textarea, [tabindex="0"]'
 
 /** Боковая панель. Фокус остаётся внутри, а после закрытия возвращается туда, откуда панель открыли. */
-function Sheet({ sheet, close }) {
+function Sheet({ sheet, close, origin }) {
   const box = useRef(), opener = useMemo(() => document.activeElement, [])
   useEffect(() => {
     (box.current.querySelector('[autofocus]') || box.current).focus()
-    return () => opener?.isConnected && opener.focus()
+    return () => (opener?.isConnected ? opener : origin.current)?.focus()
   }, [])
   const hold = event => {
     if (event.key !== 'Tab') return
@@ -79,7 +79,7 @@ function Sheet({ sheet, close }) {
 
 function Overlay() {
   const [sheets, setSheets] = useState([]), [toasts, setToasts] = useState([])
-  const serial = useRef(0)
+  const serial = useRef(0), origin = useRef() // origin: кнопка на странице, с которой началась цепочка панелей
   const close = () => setSheets(list => list.slice(0, -1))
   useEffect(() => {
     bindOverlay((kind, options) => {
@@ -89,6 +89,7 @@ function Overlay() {
         setToasts(list => [...list.slice(-2), { id, ...options }])
         return setTimeout(() => setToasts(list => list.filter(row => row.id !== id)), options.bad ? 6500 : options.undo ? 6000 : 2600)
       }
+      if (!document.querySelector('.sheet')) origin.current = document.activeElement
       setSheets(list => [...list, { id, kind, ...options }])
     })
     const keys = event => {
@@ -100,7 +101,7 @@ function Overlay() {
     return () => removeEventListener('keydown', keys)
   }, [])
   const undo = row => { setToasts(list => list.filter(other => other.id !== row.id)); act('/today/undo', { change_id: row.undo }, 'Отменено') }
-  return html`${sheets.map(sheet => html`<${Sheet} key=${sheet.id} sheet=${sheet} close=${close} />`)}
+  return html`${sheets.map(sheet => html`<${Sheet} key=${sheet.id} sheet=${sheet} close=${close} origin=${origin} />`)}
     <div class=${cls('toasts', sheets.length > 0 && 'up')} role="status">${toasts.map(row => html`<div class=${cls('toast', row.bad && 'bad')} key=${row.id}>${row.text}
       ${row.undo && html`<${Button} small icon="arrow-counter-clockwise" onClick=${() => undo(row)}>Отменить<//>`}</div>`)}</div>`
 }

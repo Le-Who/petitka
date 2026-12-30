@@ -65,19 +65,19 @@ class GameClock:
         return f"{year}-W{week:02d}"
 
     @property
+    def _season(self) -> dict:
+        wall = self.local.replace(tzinfo=None, microsecond=0)  # календарь записан с точностью до секунды
+        return next((row for row in self.seasons
+                     if datetime.fromisoformat(row["start"]) <= wall <= datetime.fromisoformat(row["end"])), {})
+
+    @property
     def season(self) -> str | None:
-        wall = self.local.replace(tzinfo=None)
-        for row in self.seasons:
-            if datetime.fromisoformat(row["start"]) <= wall <= datetime.fromisoformat(row["end"]):
-                name = row["season"].casefold()
-                return "autumn" if name == "fall" else name
-        return None
+        name = self._season.get("season", "").casefold()
+        return "autumn" if name == "fall" else name or None
 
     @property
     def season_ends(self) -> str | None:
-        wall = self.local.replace(tzinfo=None)
-        return next((row["end"] for row in self.seasons
-                     if datetime.fromisoformat(row["start"]) <= wall <= datetime.fromisoformat(row["end"])), None)
+        return self._season.get("end")
 
     def view(self) -> dict:
         return {"server": self.server, "server_name": SERVERS[self.server][0], "local": self.local.isoformat(timespec="minutes"),

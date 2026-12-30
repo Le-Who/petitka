@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import io
+import json
+import zipfile
 from datetime import UTC, datetime
 
 import pytest
 
 from petitka import news
+from petitka.app import SETTINGS, App
+from petitka.catalog import Catalog
 from petitka.modules import bag, settings, today
 from petitka.plan import Card, adjust, pick
 from petitka.web import UserError
@@ -199,3 +204,179 @@ def test_timers_are_in_the_future_and_events_are_not_over(app):
     assert all(datetime.fromisoformat(row["at"]) > now for row in answer["timers"])
     assert all(row["until"] is None or datetime.fromisoformat(row["until"]) > now for row in news.events(app))
     assert now == datetime(2026, 12, 30, 11, 0, tzinfo=UTC)
+
+
+def repacked(content: bytes, edit) -> bytes:
+    """Та же копия с испорченными записями."""
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        packet = json.loads(archive.read("petitka.json"))
+    edit(packet["records"])
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("petitka.json", json.dumps(packet))
+    return out.getvalue()
+
+
+def spoil(kind: str, **fields):
+    def edit(records: list) -> None:
+        row = next(row for row in records if row["kind"] == kind)
+        row["data"] = {**row["data"], **fields} if fields else {}
+    return edit
+
+
+@pytest.mark.parametrize("fields", [
+    {"server": []}, {"server": "mars"}, {"minutes": "двадцать"}, {"theme": []}, {"hotkey": []}, {"region": {"x": 0}},
+    {"compact_opacity": "много"}, {"farm_level": 99},
+])
+def test_wrong_setting_in_a_copy_gives_way_to_the_usual_one(app, fields):
+    """Из-за одной испорченной настройки игрок не теряет планету и не остаётся с приложением, которое не запускается."""
+    bag.set_count(app, {"id": app.catalog.by_name("Яблоко"), "qty": 3})
+    app.save_settings(server="asia", minutes=30, onboarded=True)
+    settings._restore(app, repacked(settings.backup(app, {}).content, spoil("settings", **fields)))
+    expected = {"server": "asia", "minutes": 30, "onboarded": True, **{key: SETTINGS[key] for key in fields}}
+    assert {key: app.settings()[key] for key in expected} == expected
+    with pytest.raises(UserError):
+        app.save_settings(**fields)
+
+
+@pytest.mark.parametrize("edit", [spoil("done"), lambda records: records.append(records[0])])
+def test_copy_that_would_break_the_app_is_refused(app, edit):
+    apple = app.catalog.by_name("Яблоко")
+    app.save_settings(server="asia", minutes=30, onboarded=True)
+    today.resident(app, {"id": "neighbor.1010", "home": True})
+    bag.set_count(app, {"id": apple, "qty": 3})
+    today.done(app, {"id": "gift:neighbor.1010"})
+    content = repacked(settings.backup(app, {}).content, edit)
+    before = app.own_store.export()["records"]
+    with pytest.raises(UserError):
+        settings._restore(app, content)
+    assert [(row["kind"], row["key"], row["data"]) for row in app.own_store.export()["records"]] == \
+        [(row["kind"], row["key"], row["data"]) for row in before]
+    assert today.plan(app, {})["clock"]["server"] == "asia"
+
+
+def test_locked_backup_folder_does_not_stop_the_start(app, monkeypatch):
+    bag.set_count(app, {"id": app.catalog.by_name("Яблоко"), "qty": 5})
+
+    def locked(target):
+        raise PermissionError("занято антивирусом")
+
+    monkeypatch.setattr(app.own_store, "backup", locked)
+    settings.daily_copy(app)
+
+
+@pytest.mark.parametrize("cut", [0, 5, 2000, -8])
+def test_half_downloaded_catalogue_is_ignored(tmp_path, cut):
+    from petitka.catalog import BUNDLED, Catalog
+    whole = BUNDLED.read_bytes()
+    broken = tmp_path / "catalog.json.gz"
+    broken.write_bytes(whole[:cut])
+    assert Catalog.load(broken).origin == "bundled"
+
+
+def test_minutes_on_the_screen_go_on_within_an_hour(tmp_path):
+    from petitka.app import App
+    now = [datetime(2026, 12, 30, 11, 2, tzinfo=UTC)]
+    core = App(tmp_path, now=lambda: now[0])
+    first = core.day()
+    now[0] = datetime(2026, 12, 30, 11, 41, tzinfo=UTC)
+    assert core.day() is first
+    assert today.plan(core, {})["clock"]["local"].startswith("2026-12-30T12:41")
+    core.close()
+
+
+def test_click_on_an_outdated_card_spends_nothing(app):
+    """Окно показывало яблоко, а план тем временем предложил другой подарок."""
+    app.enter_demo()
+    gift, item, _, before = first_gift(app)
+    shown = today.card_view(app, gift)
+    bag.keep(app, {"id": item, "qty": None})
+    now = app.day().card(gift.id)
+    assert now is None or now.spend != gift.spend
+    with pytest.raises(UserError):
+        today.done(app, {"id": gift.id, "seen": shown["stamp"]})
+    assert app.store.data("stock", item)["qty"] == before
+    assert gift.id not in app.day().ctx.done
+    bag.keep(app, {"id": item, "qty": 0})
+    today.done(app, {"id": gift.id, "seen": shown["stamp"]})
+    assert gift.id in app.day().ctx.done
+
+
+def test_card_without_materials_cannot_be_ticked(app):
+    app.enter_demo()
+    blocked = next(card for card in app.day().cards if card.blocked)
+    with pytest.raises(UserError, match="Пока не получится"):
+        today.done(app, {"id": blocked.id})
+
+
+def test_catch_is_not_undone_while_its_fish_is_given_away(app):
+    fish = app.catalog.by_name("Белый амур")
+    bag.set_count(app, {"id": fish, "qty": 0})
+    with app.store.change("Поездка", "action") as trip:
+        adjust(app, trip, {}, {fish: 1})
+    with app.store.change("Подарок Морзу", "action") as given:
+        adjust(app, given, {fish: 1}, {})
+    with pytest.raises(UserError, match="уже потрачено: Белый амур"):
+        today.undo(app, {"change_id": trip.id})
+    today.undo(app, {"change_id": given.id})
+    today.undo(app, {"change_id": trip.id})
+    assert app.store.data("stock", fish) == {"qty": 0}
+
+
+@pytest.mark.parametrize(("recount", "expected"), [(None, 3), (13, 13)])
+def test_unticking_after_moving_to_a_new_computer(app, tmp_path, recount, expected):
+    """В копии нет журнала изменений. Подарок возвращается, но свежий пересчёт важнее."""
+    apple = app.catalog.by_name("Яблоко")
+    app.save_settings(onboarded=True)
+    today.resident(app, {"id": "neighbor.1010", "home": True})
+    bag.set_count(app, {"id": apple, "qty": 3})
+    today.done(app, {"id": "gift:neighbor.1010"})
+    assert app.store.data("stock", apple) == {"qty": 2}
+    other = App(tmp_path / "новый", now=lambda: app.clock().now)
+    settings._restore(other, settings.backup(app, {}).content)
+    if recount:
+        bag.set_count(other, {"id": apple, "qty": recount})
+    today.undone(other, {"id": "gift:neighbor.1010"})
+    assert other.store.data("stock", apple) == {"qty": expected}
+    assert not other.day().ctx.done
+    other.close()
+
+
+# Страницы одного предмета: без его имени в запросе они и должны отвечать отказом.
+NEED_QUERY = {("bag", "/item"), ("farm", "/layout"), ("farm", "/rare"), ("flowers", "/colour"), ("flowers", "/plot"), ("imports", "/crop"),
+              ("kitchen", "/dish"), ("neighbors", "/dinner"), ("neighbors", "/person"), ("travel", "/place")}
+GHOSTS = {"stock": {"qty": 7}, "keep": {"qty": 2}, "collect": {"caught": True, "donated": None, "stars": None},
+          "recipe": {"known": True, "skill": 2, "picks": {"0": "crop.ghost"}}, "price": {"price": 90, "until": "2027-01-01T11:00:00+00:00"},
+          "flower": {"plants": 3, "reserve": None, "harvests": 0, "harvested": None},
+          "bed": {"name": "Старая", "rows": 1, "cols": 2, "order": 9, "cells": [None, {
+              "crop": "ghost", "from": "2026-12-28", "need": 3, "cut": 0, "wet": [], "seen": "2026-12-28", "item": "ghost.1"}]},
+          "plot": {"name": "Старый", "rows": 1, "cols": 2, "cells": ["ghost.1", ""], "pairs": [], "planted": None, "watered": None,
+                   "created": "2026-12-28"}}
+
+
+def test_things_missing_from_a_new_catalogue_break_nothing(app):
+    """После обновления справочника предмет мог исчезнуть. Запас виден, его можно исправить, остальные разделы работают."""
+    app.enter_demo()
+    with app.store.change("Записи о том, чего больше нет") as change:
+        for kind, data in GHOSTS.items():
+            change.put(kind, "ghost.1", data)
+        for kind in today.GOAL_TYPES:
+            change.put("goal", f"ghost-{kind}", {"type": kind, "id": "ghost.1", "qty": 1})
+        change.put("neighbor", "neighbor.ghost", {"home": True, "bond": 3, "memo": True})
+    assert app.day().broken == []
+    today.plan(app, {})
+    for name, module in app.modules.items():
+        for (method, path), handler in module.router.handlers.items():
+            if method == "GET" and (name, path) not in NEED_QUERY:
+                assert handler(app, {}) is not None, f"/{name}{path}"
+    row = next(row for row in bag.listing(app, {})["rows"] if row["id"] == "ghost.1")
+    assert (row["qty"], row["group"]) == (7, "gone")
+    assert bag.item_card(app, {"id": "ghost.1"})["item"]["qty"] == 7
+    bag.set_count(app, {"id": "ghost.1", "qty": None})
+    assert app.store.get("stock", "ghost.1") is None
+
+
+def test_item_dropped_by_an_update_keeps_its_name(app):
+    apple = app.catalog.by_name("Яблоко")
+    fresh = {**app.catalog.data, "items": {key: item for key, item in app.catalog.items.items() if key != apple}}
+    assert Catalog(fresh, "updated").brief(apple)["ru"] == "Яблоко"

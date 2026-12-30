@@ -12,15 +12,23 @@ from .today import where
 router = Router("bag")
 STALE_HOURS = 72
 GROUPS = {"food": "Блюда", "crop": "Урожай", "forage": "Находки", "critter": "Существа", "seed": "Семена",
-          "furniture": "Мебель", "item": "Прочее"}
+          "furniture": "Мебель", "item": "Прочее", "gone": "Нет в новом справочнике"}
 
 
-def group_of(item: dict) -> str:
+def group_of(item: dict | None) -> str:
+    if item is None:
+        return "gone"
     if "dish" in item:
         return "food"
     if item["kind"] in ("crop", "forage", "critter", "furniture"):
         return item["kind"]
     return "seed" if "seed" in (item.get("cat") or "") or "Семена" in item["ru"] else "item"
+
+
+def require(app: App, key: str) -> None:
+    """Предмет известен справочнику либо уже лежит в сумке: после обновления справочника его нельзя потерять."""
+    if app.catalog.item(key) is None and app.store.get("stock", key) is None:
+        raise UserError("Такого предмета нет в справочнике.")
 
 
 def row_view(app: App, key: str) -> dict:
@@ -38,10 +46,7 @@ def row_view(app: App, key: str) -> dict:
 
 @router.get("/list")
 def listing(app: App, query: dict) -> dict:
-    rows = []
-    for key in app.store.all("stock"):
-        if item := app.catalog.item(key):
-            rows.append({**row_view(app, key), "group": group_of(item)})
+    rows = [{**row_view(app, key), "group": group_of(app.catalog.item(key))} for key in app.store.all("stock")]
     rows.sort(key=lambda row: (list(GROUPS).index(row["group"]), -(row.get("rarity") or 0), row["ru"]))
     return {"rows": rows, "groups": GROUPS, "value": sum((row.get("sell") or 0) * row["qty"] for row in rows)}
 
@@ -66,12 +71,11 @@ def search(app: App, query: dict) -> dict:
 def item_card(app: App, query: dict) -> dict:
     """Всё о предмете на одной карточке."""
     key = query.get("id", "")
-    item = app.catalog.item(key)
-    if item is None:
-        raise UserError("Такого предмета нет в справочнике.")
+    require(app, key)
     catalog = app.catalog
+    item = catalog.item(key) or {"kind": "unknown"}
     likes = {"loved": [], "liked": [], "disliked": [], "unsure": []}
-    for person in catalog.neighbors.values():
+    for person in catalog.neighbors.values() if key in catalog.items else ():
         if person["role"] == "neighbor" and (mood := taste(catalog, person["id"], key).mood) in likes:
             likes[mood].append(catalog.neighbor_brief(person["id"]))
     uses = [catalog.brief(use) | {"dish": "dish" in catalog.items[use]} for use in catalog.used_in.get(key, ())]
@@ -88,8 +92,7 @@ def item_card(app: App, query: dict) -> dict:
 def set_count(app: App, body: dict) -> dict:
     """Точное количество, которое игрок видит в игре. null: снова неизвестно."""
     key, qty = str(body.get("id")), body.get("qty")
-    if app.catalog.item(key) is None:
-        raise UserError("Такого предмета нет в справочнике.")
+    require(app, key)
     if qty is not None and not (isinstance(qty, int) and 0 <= qty <= 99999):
         raise UserError("Количество должно быть от 0 до 99 999.")
     with app.store.change(f"{app.catalog.name(key)}: {'неизвестно' if qty is None else qty}") as change:
@@ -104,8 +107,7 @@ def set_count(app: App, body: dict) -> dict:
 def keep(app: App, body: dict) -> dict:
     """Защита запаса. qty: сколько не тратить, null: не тратить совсем, 0: снять защиту."""
     key, qty = str(body.get("id")), body.get("qty")
-    if app.catalog.item(key) is None:
-        raise UserError("Такого предмета нет в справочнике.")
+    require(app, key)
     with app.store.change(f"Защита: {app.catalog.name(key)}") as change:
         if qty == 0:
             change.delete("keep", key)

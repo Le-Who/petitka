@@ -523,7 +523,7 @@ def session(app: App, query: dict) -> dict:
             )
             row["qty"] += slot["missing"]
             row["dishes"].append(order.name)
-    cards = {card.data.get("goal"): card.id for card in day.sections["kitchen"].cards if card.kind == "cook"}
+    cards = {card.data.get("goal"): {"id": card.id, "seen": card.stamp} for card in day.sections["kitchen"].cards if card.kind == "cook"}
     return {
         "orders": [
             {
@@ -567,7 +567,7 @@ def market(app: App, query: dict) -> dict:
         }
         for key, row in prices.wanted.items()
     ]
-    done = {card.id.split(":")[1]: card.id for card in day.sections["kitchen"].cards if card.kind == "sell"}
+    done = {card.id.split(":")[1]: {"id": card.id, "seen": card.stamp} for card in day.sections["kitchen"].cards if card.kind == "sell"}
     view = [{**row, "item": catalog.brief(row["id"])} for row in data["sell"]]
     return {
         "crops": crops,

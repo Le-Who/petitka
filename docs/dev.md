@@ -57,19 +57,33 @@ def demo(app: App, change: Change) -> None: ...           # данные мод�
 |---|---|---|
 | `stock` | предмет | `{"qty": 5}` |
 | `keep` | предмет | `{"qty": 2}` оставлять 2, `{"qty": null}` не тратить совсем |
-| `neighbor` | `neighbor.11` | `{"home": true, "bond": 1..8 или null, "memo": true}`; `memo`: рост ждёт задания дружбы |
+| `neighbor` | `neighbor.11` | `{"home": true, "bond": 1..8 или null, "memo": true}`; `memo`: рост ждёт задания доверия |
 | `collect` | существо, растение, предмет | `{"caught": bool или null, "donated": bool или null, "stars": 1..3 или null}` |
-| `recipe` | рецепт | `{"known": true}` |
-| `zone` | `hexia-h83` | `{"open": true}` |
-| `plot` | свой id | участок цветника |
-| `bed` | свой id | участок огорода |
+| `recipe` | рецепт | `{"known": true, "skill": 1..4 или null, "picks": {"0": предмет}}`; `skill`: мастерство, `picks`: выбранные игроком продукты |
+| `zone` | `hexia-h83` | `{"open": true, "late": bool, "landed": [островки]}`; `late`: видны все 12 островков |
+| `zone` | `home` | `{"planet": "hexia" или "tafa"}` |
+| `flower` | цветок | `{"plants": 5, "reserve": 2 или null, "harvests": 1, "harvested": дата}`; растения на клумбах, срезанные цветы лежат в `stock` |
+| `plot` | свой id | `{"name", "rows", "cols", "cells": [цветок, "path", "block" или ""], "pairs": [[a, b]], "planted", "watered", "created"}` |
+| `bed` | свой id | `{"name", "rows", "cols", "order", "cells": [null, {"block"} или растение], "scheme"}` |
+| `farm` | `regrow` | `{культура: дни}`: срок повторного урожая, который игрок поправил сам |
 | `goal` | свой id | `{"type": "dish, flower, crop, critter или item", "id": предмет, "qty": 2}` |
 | `price` | предмет | `{"price": 120, "until": время}` цена, которую игрок увидел сегодня |
-| `done` | `2026-12-30\|gift:neighbor.11` | отметка игровых суток. Запись делает `App.complete()` |
-| `day` | `2026-12-30\|<имя>` | прочее на текущие сутки |
-| `draft` | свой id | черновик импорта |
+| `done` | `2026-12-30\|gift:neighbor.11` | отметка игровых суток: `module, kind, title, person, spend, gain, change`. По `change` отметку снимают |
+| `day` | `2026-12-30\|<имя>` | прочее на текущие сутки: `shopping`, `weather`, `map`, `errands`, `market`, `ask:<сосед>` |
+| `day` | `2026-W53\|meals` | поправка счётчика совместных ужинов за неделю |
+| `import` | отпечаток снимка | `{"at": время}`: когда снимок добавили впервые |
 | `code` | промокод | `{"used": true}` |
-| `settings` | `app` | настройки, список в `app.py` |
+| `settings` | `app`, `meals` | настройки, список в `app.py`; `meals`: `{"open": bool}` |
+
+Растение на грядке: `{"crop", "from": дата, "need": дни, "cut": сборов, "wet": [даты полива], "seen", "feed", "grade", "keep", "item"}`.
+
+Черновик импорта лежит не в базе, а в папке `inbox`, пока игрок его не сохранит.
+
+Правила записи:
+
+- Все правки идут через `store.change()` и строго по одной: команды `POST` сервер выполняет под замком `app.changing`. Команда, которая ждёт интернет или окно, объявляется `@router.post(path, waits=True)`.
+- Трата и находка это `adjust()`, а не `put()`. Она сдвигает количество и оставляет прежними время и источник наблюдения. Поэтому отмена действия возвращает разницу, а свежий пересчёт важнее отмены.
+- Окно сообщает, какую планету показывает. Нажатие на примере не может попасть в данные игрока.
 
 ## Интерфейс
 
@@ -84,6 +98,23 @@ def demo(app: App, change: Change) -> None: ...           # данные мод�
 ## Проверки
 
 ```
+uv sync
 .venv\Scripts\python -m pytest
-.venv\Scripts\python -m ruff check src tests tools packaging
+.venv\Scripts\python -m ruff check
 ```
+
+`tests/test_acceptance.py` проходит критерии приёмки из задания на настоящем справочнике и на случайных планетах. `tests/test_upstream.py` сверяет расчёты с petit-mcp.
+
+Вид экранов: `tools/shot.py`. Точность чтения снимков: `tools/vision_bench.py`.
+
+## Выпуск
+
+1. Поднимите `version` в `pyproject.toml` и `src/petitka/__init__.py`.
+2. Проверьте локально: `.venv\Scripts\python packaging\build.py`, затем `packaging\smoke.py dist\Petitka-<версия>-windows-x64.zip`. Петитка в это время должна быть закрыта.
+3. Отправьте коммит и метку `v<версия>`. GitHub Actions соберёт архив, проверит его и создаст выпуск.
+
+Данные игрока лежат в `%LOCALAPPDATA%\Petitka` отдельно от программы, поэтому обновление их не трогает.
+
+## Справочник
+
+Снимок `src/petitka/data/catalog.json.gz` собирает `python -m petitka.catalog_build`. Правила игры с источниками лежат в `data/mechanics.json`; после правки запустите `tools/build_mechanics_doc.py`, он обновит [mechanics.md](mechanics.md).

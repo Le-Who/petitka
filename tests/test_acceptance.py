@@ -232,6 +232,7 @@ def test_catalogue_update_keeps_progress(app, monkeypatch):
     assert app.catalog.version == "2027-02-01"
     assert {kind: app.store.all(kind) for kind in before} == before
     assert app.day().broken == [], "предмет исчез из справочника, а план из-за этого сломался"
+    app.close()
     reopened = App(app.folder)
     assert reopened.catalog.version == "2027-02-01"
     reopened.close()

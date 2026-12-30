@@ -1,5 +1,5 @@
 // Сегодня: что полезнее всего сделать сейчас, список покупок и уже сделанное.
-import { html, useState, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Empty, Item, Fact, Badge,
+import { html, useState, useEffect, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Empty, Item, Fact, Badge,
   act, get, go, openItem, openSheet, cls, count, left, ago, date, num, toast, useNow, Out } from '../kit.js'
 import { openCatch } from './travel.js'
 
@@ -11,7 +11,7 @@ const WEATHER = { spring: 'flower', summer: 'sun', autumn: 'leaf', winter: 'snow
 /** Отметка карточки. Поездка сначала спрашивает, где высадились и что удалось найти. */
 export function finish(card) {
   if (card.kind === 'trip') return get('/travel/place?id=' + encodeURIComponent(card.data.place)).then(openCatch, error => toast(error.message, { bad: true }))
-  return act('/today/done', { id: card.id })
+  return act('/today/done', { id: card.id, seen: card.stamp })
 }
 
 const SECTIONS = { travel: 'Экспедиции', neighbors: 'Соседи', kitchen: 'Кухня', farm: 'Огород', flowers: 'Цветы' }
@@ -25,7 +25,7 @@ const Waiting = ({ cards }) => html`<div class="today-list">${cards.map(card => 
 export function Action({ card, compact }) {
   const picture = card.face
   const line = card.blocked || card.why[0]
-  const more = () => openSheet(card.title, () => html`<${Details} card=${card} />`)
+  const more = () => openSheet(card.title, close => html`<${Details} card=${card} close=${close} />`)
   return html`<article class=${cls('today-act', card.blocked && 'blocked')}>
     ${card.blocked ? html`<span class="today-check" style="border-style:dashed" title="Пока не хватает"></span>`
       : html`<button type="button" class="today-check" aria-label=${'Отметить: ' + card.title} title="Готово" onClick=${() => finish(card)}><${Icon} name="check" /></button>`}
@@ -42,7 +42,7 @@ function Visit({ person, cards, compact }) {
   return html`<article class="today-act today-visit"><span class="today-pic face"><${Person} person=${person} size=${58} /></span>
     <div><button type="button" class="today-text" onClick=${() => compact || go('/neighbors/' + person.id)}><span class="strong">${person.ru}</span></button>
       <div class="today-steps">${cards.map(card => html`<div class="today-step" key=${card.id}><button type="button" class="today-check" aria-label=${'Отметить: ' + card.title} title="Готово" onClick=${() => finish(card)}><${Icon} name="check" /></button>
-        <button type="button" class="today-text" onClick=${() => openSheet(card.title, () => html`<${Details} card=${card} />`)}><span class="strong">${VISIT[card.kind](card)}</span>${!compact && card.kind !== 'talk' && html` <span class="muted small">${card.why[0]}</span>`}</button></div>`)}</div></div>
+        <button type="button" class="today-text" onClick=${() => openSheet(card.title, close => html`<${Details} card=${card} close=${close} />`)}><span class="strong">${VISIT[card.kind](card)}</span>${!compact && card.kind !== 'talk' && html` <span class="muted small">${card.why[0]}</span>`}</button></div>`)}</div></div>
     ${!compact && html`<span class="today-meta">${cards.some(card => card.daily) && html`<${Badge} tone="sun">сегодня<//>`}<span>${Math.max(1, Math.round(cards.reduce((sum, card) => sum + card.minutes, 0)))} мин</span></span>`}</article>`
 }
 
@@ -59,11 +59,15 @@ export function Actions({ cards, compact }) {
   })}</div>`
 }
 
-function Details({ card }) {
+/** Подробности дела. Окно закрывается само, когда дело сделано или план предложил вместо него другое. */
+function Details({ card, close }) {
+  const { data } = useApi('/today/plan?minutes=0')
+  const stale = data && ![...data.now, ...data.later, ...data.blocked].some(row => row.id === card.id && row.stamp === card.stamp)
+  useEffect(() => { if (stale) close() }, [stale])
   return html`<div class="stack">${card.blocked && html`<${Badge} tone="berry" icon="warning-circle">${card.blocked}<//>`}
       <h3>Почему это полезно</h3><ul class="why">${card.why.map(text => html`<li><${Icon} name="check" /><span>${text}</span></li>`)}</ul></div>
     ${card.items.length > 0 && html`<div class="tiles">${card.items.map(row => html`<${Item} key=${row.id} item=${row.item} qty=${row.qty > 1 ? row.qty : undefined} />`)}</div>`}
-    ${card.needs.length > 0 && html`<div class="stack tight"><h3>Не хватает</h3>${card.needs.map(need => html`<span class="muted small">${need.why || ''} ${num(need.qty)}</span>`)}</div>`}
+    ${card.needs.length > 0 && html`<div class="stack tight"><h3>Не хватает</h3>${card.needs.map(need => html`<div class="row between"><span>${need.name}</span><span class="strong nowrap">${num(need.qty)}</span></div>`)}</div>`}
     ${card.facts.length > 0 && html`<div class="row wrap">${card.facts.map(id => html`<${Fact} key=${id} id=${id} />`)}</div>`}
     <div class="row wrap">${!card.blocked && html`<${Button} kind="leaf" icon="check-circle" onClick=${() => finish(card)}>Готово<//>`}
       <${Button} icon="arrow-right" href=${'#' + card.route.replace(/^#/, '')}>Открыть раздел<//></div>`

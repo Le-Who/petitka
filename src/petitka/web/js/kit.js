@@ -152,6 +152,19 @@ export function useNow(every = 30000) {
   return now
 }
 
+/** Время сервера прямо сейчас, «07:45». clock: ответ ядра, в нём есть смещение часового пояса. */
+export function serverTime(clock) {
+  const [, sign, hours, minutes] = /([+-])(\d\d):(\d\d)$/.exec(clock.local)
+  return new Date(Date.now() + (sign === '-' ? -1 : 1) * (hours * 60 + +minutes) * 60000).toISOString().slice(11, 16)
+}
+
+// С новым часом меняются план, таймеры и обитатели, поэтому экраны перечитываются сами. Работает и после сна компьютера.
+let hour = Math.floor(Date.now() / 3600000)
+setInterval(() => {
+  const now = Math.floor(Date.now() / 3600000)
+  if (now !== hour) { hour = now; refresh() }
+}, 15000)
+
 // Всплывающее --------------------------------------------------------------------------------------------
 
 let showOverlay = () => {}
@@ -235,8 +248,8 @@ export const Fail = ({ error, retry }) => html`<${Empty} icon="warning-circle" t
 
 /** Обёртка для данных useApi: загрузка, ошибка, готово. children: функция от данных. */
 export function Load({ from, children }) {
-  if (from.data && from.path) return children(from.data)
-  return from.error ? html`<${Fail} error=${from.error} retry=${from.reload} />` : html`<${Loading} />`
+  if (from.error) return html`<${Fail} error=${from.error} retry=${from.reload} />`
+  return from.data && from.path ? children(from.data) : html`<${Loading} />`
 }
 
 const KIND_ICONS = { critter: 'fish', crop: 'carrot', forage: 'plant', furniture: 'armchair', clothing: 't-shirt', recipe: 'book-open', item: 'package', currency: 'coins', unknown: 'question' }

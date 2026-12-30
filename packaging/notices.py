@@ -8,6 +8,8 @@ from pathlib import Path
 
 LICENSE_FILE = re.compile(r"(licen[cs]e|copying|copyright|notice|authors)", re.IGNORECASE)
 RULE = "=" * 78
+# Эти библиотеки не кладут текст лицензии в пакет. Он взят из их репозиториев.
+MISSING = Path(__file__).parent / "licenses"
 
 
 def is_license(path: Path) -> bool:
@@ -42,8 +44,12 @@ def build_notices(app: Path, site: Path, extra: dict[str, tuple[str, list[Path]]
     sections = [_section(title, [about], files) for title, (about, files) in extra.items()]
     for dist in sorted(distributions(path=[str(site)]), key=lambda d: d.metadata["Name"].lower()):
         files = sorted({Path(str(dist.locate_file(f))) for f in dist.files or [] if is_license(Path(f))})
+        name = dist.metadata["Name"]
+        texts = [f for f in files if f.is_file()] or [f for f in [MISSING / f"{name}.txt"] if f.is_file()]
+        if not texts:
+            raise SystemExit(f"Нет текста лицензии для {name}. Положите его в packaging/licenses/{name}.txt")
         facts = [f"Лицензия: {_license_name(dist)}", f"Адрес: {_homepage(dist)}"]
-        sections.append(_section(f"{dist.metadata['Name']} {dist.version}", facts, [f for f in files if f.is_file()]))
+        sections.append(_section(f"{name} {dist.version}", facts, texts))
     for path in sorted((site / "petitka").rglob("*")):
         if path.is_file() and is_license(path):
             name = re.sub(r"-?licen[cs]e", "", path.stem, flags=re.IGNORECASE) or path.parent.name

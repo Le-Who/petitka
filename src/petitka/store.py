@@ -27,7 +27,7 @@ SOURCES = {"manual": "вручную", "screenshot": "со снимка", "video
 
 
 def utc_now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
 @dataclass(frozen=True)
@@ -58,14 +58,20 @@ def _check(row: Record) -> None:
             raise ValueError
 
 
-def _same_count(now: dict | None, step: dict) -> bool:
-    """После действия запас меняли только другие действия, а игрок его не пересчитывал."""
+def _shifted_back(now: dict | None, step: dict) -> int | None:
+    """Сколько станет предмета, если вернуть одно действие, а более поздние оставить. None: игрок пересчитал запас сам."""
     before, after = step["before"], step["after"]
-    return step["kind"] == "stock" and bool(now and before and after) and now["observed_at"] == after["observed_at"]
+    if step["kind"] != "stock" or not (now and before and after) or now["observed_at"] != after["observed_at"]:
+        return None
+    return now["data"]["qty"] + before["data"]["qty"] - after["data"]["qty"]
 
 
 class BackupError(ValueError):
     """Файл копии нельзя восстановить. Текущие данные не изменены."""
+
+
+class StoreBusy(Exception):
+    """Папку с данными уже открыла другая копия приложения."""
 
 
 class Change:
@@ -108,9 +114,22 @@ class Store:
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
+        self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None, timeout=3)
+        try:
+            self._prepare()
+        except sqlite3.OperationalError as error:
+            self._db.close()
+            if "locked" in str(error):
+                raise StoreBusy from error
+            raise
+        self._cache: dict[str, dict[str, Record]] = {}
+        self._read_all()
+        self.version = 1
+
+    def _prepare(self) -> None:
+        """Файл открывает только одна копия приложения: записи живут в памяти, и вторая затёрла бы правки первой."""
         self._db.executescript("""
-            PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+            PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
             CREATE TABLE IF NOT EXISTS records(kind TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL,
                 observed_at TEXT NOT NULL, source TEXT NOT NULL, confidence REAL NOT NULL, updated_at TEXT NOT NULL,
                 PRIMARY KEY(kind, key)) WITHOUT ROWID;
@@ -118,9 +137,6 @@ class Store:
                 source TEXT NOT NULL, steps TEXT NOT NULL, undone_at TEXT);
             CREATE INDEX IF NOT EXISTS changes_at ON changes(at);
         """)
-        self._cache: dict[str, dict[str, Record]] = {}
-        self._read_all()
-        self.version = 1
 
     def _read_all(self) -> None:
         self._cache.clear()
@@ -190,7 +206,8 @@ class Store:
     def undo(self, change_id: str) -> dict:
         """Возвращает прежние значения. Записи, изменённые позже, не трогает: новое наблюдение важнее отмены.
 
-        Исключение: запасы, которые изменило действие. Пока их не пересчитали заново, возвращается разница.
+        Исключение: запасы, которые изменило действие. Пока их не пересчитали заново, возвращается разница. Если
+        полученное тем временем потратили, отмена не делает ничего: статус "spent" и предметы в "items".
         """
         with self._lock:
             row = self._db.execute("SELECT label, steps, undone_at, source FROM changes WHERE id=?", (change_id,)).fetchone()
@@ -198,28 +215,33 @@ class Store:
                 return {"status": "missing", "restored": 0, "kept": []}
             if row[2]:
                 return {"status": "already", "restored": 0, "kept": [], "label": row[0]}
-            restored, kept = 0, []
+            writes, kept, spent = [], [], []
+            for step in json.loads(row[1]):
+                kind, key = step["kind"], step["key"]
+                current = self._cache.get(kind, {}).get(key)
+                now = asdict(current) if current else None
+                back = _shifted_back(now, step) if row[3] == "action" else None
+                if now == step["after"]:
+                    writes.append((kind, key, step["before"]))
+                elif back is None:
+                    kept.append({"kind": kind, "key": key})
+                elif back < 0:
+                    spent.append(key)
+                else:
+                    writes.append((kind, key, {**now, "data": {"qty": back}, "updated_at": utc_now()}))
+            if spent:
+                return {"status": "spent", "restored": 0, "kept": [], "items": spent, "label": row[0]}
             self._db.execute("BEGIN IMMEDIATE")
             try:
-                for step in json.loads(row[1]):
-                    current = self._cache.get(step["kind"], {}).get(step["key"])
-                    now = asdict(current) if current else None
-                    if now == step["after"]:
-                        self._write(step["kind"], step["key"], step["before"])
-                    elif row[3] == "action" and _same_count(now, step):
-                        back = now["data"]["qty"] + step["before"]["data"]["qty"] - step["after"]["data"]["qty"]
-                        self._write("stock", step["key"], {**now, "data": {"qty": max(0, back)}, "updated_at": utc_now()})
-                    else:
-                        kept.append({"kind": step["kind"], "key": step["key"]})
-                        continue
-                    restored += 1
+                for write in writes:
+                    self._write(*write)
                 self._db.execute("UPDATE changes SET undone_at=? WHERE id=?", (utc_now(), change_id))
                 self._db.execute("COMMIT")
             except BaseException:
                 self._abandon()
                 raise
             self.version += 1
-            return {"status": "ok", "restored": restored, "kept": kept, "label": row[0]}
+            return {"status": "ok", "restored": len(writes), "kept": kept, "label": row[0]}
 
     def history(self, limit: int = 50) -> list[dict]:
         with self._lock:
@@ -268,6 +290,8 @@ class Store:
         except (KeyError, TypeError, ValueError):
             raise BackupError("В копии есть нечитаемые записи. Данные не изменены.") from None
         fresh = {(row.kind, row.key) for row in rows}
+        if len(fresh) != len(rows):
+            raise BackupError("В копии одна и та же запись встречается дважды. Данные не изменены.")
         with self.change("Восстановление из копии", "restore") as change:
             for kind, records in list(self._cache.items()):
                 for key in list(records):

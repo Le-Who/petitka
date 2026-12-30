@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Iterable
@@ -51,6 +53,12 @@ class Card:
     data: dict = field(default_factory=dict)  # поля модуля для своего обработчика complete()
     done: bool = False
 
+    @property
+    def stamp(self) -> str:
+        """Отпечаток того, что изменит отметка. По нему видно, что карточка на экране устарела."""
+        content = json.dumps([self.title, sorted(self.spend.items()), sorted(self.gain.items())], ensure_ascii=False)
+        return hashlib.sha256(content.encode()).hexdigest()[:12]
+
 
 @dataclass
 class Section:
@@ -72,7 +80,8 @@ class Context:
 
     @cached_property
     def counts(self) -> dict[str, int]:
-        return {key: record.data["qty"] for key, record in self.store.all("stock").items()}
+        """Запасы, которые знает справочник. Предмет, исчезнувший из него, остаётся в сумке, но в советах не участвует."""
+        return {key: record.data["qty"] for key, record in self.store.all("stock").items() if key in self.catalog.items}
 
     @cached_property
     def keeps(self) -> dict[str, int | None]:
@@ -90,7 +99,7 @@ class Context:
     @cached_property
     def _goals(self) -> list[dict]:
         rows = sorted(self.store.all("goal").items(), key=lambda row: row[1].observed_at)
-        return [{"goal": key, **record.data} for key, record in rows]
+        return [{"goal": key, **record.data} for key, record in rows if record.data["id"] in self.catalog.items]
 
     def goals(self, kind: str) -> list[dict]:
         """Цели игрока одного вида: dish, flower, crop, critter, item. Поля: goal, type, id, qty."""

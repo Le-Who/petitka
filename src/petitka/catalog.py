@@ -5,7 +5,8 @@ from __future__ import annotations
 import gzip
 import json
 import re
-from functools import cached_property
+import zlib
+from functools import cache, cached_property
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,12 @@ def fold(text: str) -> str:
     """Приводит текст к виду для сравнения: регистр, ё, кавычки и дефисы не мешают."""
     text = text.casefold().replace("ё", "е")
     return re.sub(r"[^\w]+", " ", text).strip()
+
+
+@cache
+def _shipped() -> dict[str, dict]:
+    """Предметы встроенного снимка. Помнит имена того, что из свежего справочника исчезло."""
+    return json.loads(gzip.decompress(BUNDLED.read_bytes()))["items"]
 
 
 class Catalog:
@@ -51,7 +58,7 @@ class Catalog:
                 data = json.loads(gzip.decompress(path.read_bytes()))
                 if data["meta"]["schema"] == SCHEMA:
                     found.append(cls(data, origin))
-            except (OSError, ValueError, KeyError):
+            except (OSError, EOFError, zlib.error, ValueError, KeyError):
                 continue
         if not found:
             raise RuntimeError("Справочник не найден. Переустановите приложение.")
@@ -65,14 +72,15 @@ class Catalog:
         return self.items.get(key)
 
     def name(self, key: str) -> str:
-        entry = self.items.get(key) or self.neighbors.get(key) or self.islets.get(key)
-        return entry["ru"] if entry else key
+        entry = self.items.get(key) or self.neighbors.get(key) or self.islets.get(key) or self.brief(key)
+        return entry["ru"]
 
     def brief(self, key: str) -> dict:
         """Короткая карточка для интерфейса."""
         item = self.items.get(key)
         if item is None:
-            return {"id": key, "ru": key, "en": key, "kind": "unknown"}
+            old = _shipped().get(key, {})
+            return {"id": key, "ru": old.get("ru", key), "en": old.get("en", key), "icon": old.get("icon"), "kind": "unknown"}
         out = {k: item[k] for k in ("id", "ru", "en", "kind", "icon", "sell", "rarity", "cat") if item.get(k) is not None}
         if "rarity" not in out:
             grade = item.get("flower", {}).get("tier")

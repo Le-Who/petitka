@@ -239,7 +239,7 @@ function Session() {
 }
 
 function Order({ row }) {
-  const done = () => row.card ? act('/today/done', { id: row.card }, 'Приготовлено') : toast('План обновляется, попробуйте ещё раз.')
+  const done = () => row.card ? act('/today/done', row.card, 'Приготовлено') : toast('План обновляется, попробуйте ещё раз.')
   return html`<article class="card kitchen-order"><${ItemRow} item=${row.item} note=${row.cookware} onClick=${() => go('/kitchen/' + row.item.id)}>
       <${Stepper} value=${row.qty} min=${1} max=${30} label=${'Порций: ' + row.item.ru} onChange=${qty => act('/today/goal', { type: 'dish', id: row.item.id, qty }, null)} />
       <${Button} kind="ghost" icon="x" title=${'Убрать из списка: ' + row.item.ru} onClick=${() => act('/today/goal/remove', { goal: row.goal }, 'Убрано из списка')} /><//>
@@ -281,7 +281,7 @@ function Crop({ row }) {
 function Pile({ title, rows, card }) {
   if (!rows.length) return null
   const total = rows.reduce((sum, row) => sum + row.sum, 0)
-  return html`<${Section} title=${title} note=${`примерно ${count(total, 'монетка', 'монетки', 'монеток')}`} aside=${card && html`<${Button} kind="leaf" small icon="check-circle" onClick=${() => act('/today/done', { id: card }, 'Продано')}>Продано всё<//>`}>
+  return html`<${Section} title=${title} note=${`примерно ${count(total, 'монетка', 'монетки', 'монеток')}`} aside=${card && html`<${Button} kind="leaf" small icon="check-circle" onClick=${() => act('/today/done', card, 'Продано')}>Продано всё<//>`}>
     <div class="card kitchen-pile">${rows.map(row => html`<${SaleRow} key=${row.id + row.qty} row=${row} />`)}</div><//>`
 }
 

@@ -8,7 +8,7 @@ import json
 import logging
 import os
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from functools import cached_property
 from pathlib import Path
@@ -24,11 +24,45 @@ from .store import Store, utc_now
 from .web import Events, UserError
 
 MODULES = ("bag", "neighbors", "kitchen", "travel", "flowers", "farm", "imports", "today", "settings", "desktop")
-SETTINGS = {
-    "server": "europe", "theme": "auto", "onboarded": False, "minutes": 20, "hotkey": "ctrl+shift+s", "region": None,
-    "chef_level": None, "farm_level": None, "home_level": None, "boat_level": None,
-    "cookware": None, "compact_opacity": 1.0, "window_title": None,
+
+
+def _one_of(names: Iterable[str]) -> Callable[[Any], bool]:
+    return lambda value: isinstance(value, str) and value in names
+
+
+def _whole(low: int, high: int) -> Callable[[Any], bool]:
+    return lambda value: type(value) is int and low <= value <= high
+
+
+def _maybe(check: Callable[[Any], bool]) -> Callable[[Any], bool]:
+    return lambda value: value is None or check(value)
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and len(value) <= 200
+
+
+def _is_region(value: Any) -> bool:
+    """Часть окна игры в долях его размера."""
+    return (isinstance(value, dict) and value.keys() == {"x", "y", "w", "h"}
+            and all(type(side) in (int, float) and 0 <= side <= 1 for side in value.values()) and value["w"] > 0 and value["h"] > 0)
+
+
+# Настройка: обычное значение и проверка. Значение из чужой копии, которое её не прошло, заменяется обычным.
+RULES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
+    "server": ("europe", _one_of(SERVERS)),
+    "theme": ("auto", _one_of(("auto", "day", "night"))),
+    "onboarded": (False, lambda value: type(value) is bool),
+    "minutes": (20, _whole(0, 600)),
+    "chef_level": (None, _maybe(_whole(0, 10))),
+    "farm_level": (None, _maybe(_whole(0, 12))),
+    "boat_level": (None, _maybe(_whole(0, 10))),
+    "hotkey": ("ctrl+shift+s", _is_text),
+    "region": (None, _maybe(_is_region)),
+    "window_title": (None, _maybe(_is_text)),
+    "compact_opacity": (1.0, lambda value: type(value) in (int, float) and 0 < value <= 1),
 }
+SETTINGS = {key: default for key, (default, _) in RULES.items()}
 # Настройки компьютера, а не планеты: пример планеты их не подменяет.
 DEVICE = {"theme", "hotkey", "region", "compact_opacity", "window_title"}
 log = logging.getLogger("petitka")
@@ -118,19 +152,15 @@ class App:
         self.events.publish("version", version=self.store.version)
 
     def settings(self) -> dict:
-        own = {key: value for key, value in self.own_store.data("settings", "app").items() if key in SETTINGS}
-        if own.get("server") not in SERVERS:
-            own.pop("server", None)
+        own = {key: value for key, value in self.own_store.data("settings", "app").items() if key in RULES and RULES[key][1](value)}
         if not self.is_demo:
             return {**SETTINGS, **own}
         return {**SETTINGS, **self.store.data("settings", "app"), **{key: own[key] for key in DEVICE & own.keys()}}
 
     def save_settings(self, **fields: Any) -> dict:
-        unknown = set(fields) - set(SETTINGS)
-        if unknown:
-            raise UserError("Неизвестная настройка: " + ", ".join(sorted(unknown)))
-        if fields.get("server", "europe") not in SERVERS:
-            raise UserError("Неизвестный сервер.")
+        wrong = [key for key, value in fields.items() if key not in RULES or not RULES[key][1](value)]
+        if wrong:
+            raise UserError("Не получилось сохранить настройку: " + ", ".join(sorted(wrong)))
         store = self.own_store if DEVICE >= fields.keys() else self.store
         with store.change("Настройки", quiet=True) as change:
             change.merge("settings", "app", **fields)
@@ -168,17 +198,25 @@ class App:
             key = (id(self.store), self.store.version, self.catalog.version, clock.game_day, clock.hour)
             if self._day is None or self._day[0] != key:
                 self._day = (key, Day(self))
-            return self._day[1]
+            day = self._day[1]
+            day.ctx.clock = clock  # внутри часа план тот же, а минуты на экране идут
+            return day
 
-    def complete(self, card_id: str, extra: dict | None = None) -> str:
-        """Отмечает карточку выполненной и списывает потраченное. Возвращает номер изменения для отмены."""
+    def complete(self, card_id: str, extra: dict | None = None, seen: str | None = None) -> str:
+        """Отмечает карточку выполненной и списывает потраченное. Возвращает номер изменения для отмены.
+
+        seen: отпечаток карточки на экране игрока. План мог смениться, пока она была открыта, а списать
+        нужно ровно то, что игрок видел.
+        """
         with self.changing:
             day = self.day()
             card = day.card(card_id)
-            if card is None:
-                raise UserError("План уже изменился. Посмотрите на обновлённый список.")
-            if card.done:
+            if card and card.done:
                 raise UserError("Это уже отмечено.")
+            if card is None or seen and seen != card.stamp:
+                raise UserError("План уже изменился. Посмотрите на обновлённый список.")
+            if card.blocked:
+                raise UserError(f"Пока не получится. {card.blocked}")
             with self.store.change(card.title, "action") as change:
                 change.put("done", f"{day.ctx.clock.game_day.isoformat()}|{card.id}",
                            {"module": card.module, "kind": card.kind, "title": card.title, "person": card.person,

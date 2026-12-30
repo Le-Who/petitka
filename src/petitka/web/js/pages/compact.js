@@ -1,5 +1,5 @@
 // Компактная панель рядом с игрой: ближайшие дела и снимок экрана.
-import { html, useState, useApi, Load, Segments, Button, Icon, Empty, act, post, toast, left, useNow } from '../kit.js'
+import { html, useState, useApi, Load, Segments, Button, Icon, Empty, act, post, toast, left, serverTime, useNow } from '../kit.js'
 import { Actions, TIMES } from './today.js'
 
 export default function Compact() {
@@ -9,7 +9,7 @@ export default function Compact() {
   const desktop = useApi('/desktop/status').data
   const choose = value => { setMinutes(value); act('/settings/save', { minutes: value }, null) }
   const shoot = () => post('/desktop/grab').catch(error => toast(error.message, { bad: true }))
-  return html`<div class="compact"><header class="compact-head">${state.data && html`<div class="row between small strong"><span class="row" style="gap:6px"><${Icon} name=${state.data.clock.is_day ? 'sun' : 'moon'} />${state.data.clock.local.slice(11, 16)} на сервере</span>
+  return html`<div class="compact"><header class="compact-head">${state.data && html`<div class="row between small strong"><span class="row" style="gap:6px"><${Icon} name=${state.data.clock.is_day ? 'sun' : 'moon'} />${serverTime(state.data.clock)} на сервере</span>
       <span class="muted">до нового дня ${left(state.data.clock.next_reset)}</span></div>
       <${Segments} label="Сколько есть времени" value=${state.data.minutes} options=${TIMES} onChange=${choose} />`}</header>
     <div class="compact-list"><${Load} from=${state}>${data => data.now.length ? html`<${Actions} cards=${data.now} compact />`

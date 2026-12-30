@@ -69,13 +69,12 @@ class IconCache:
         have = {entry.name for entry in self.folder.iterdir()} if self.folder.is_dir() else set()
         return [name for name in dict.fromkeys(names) if name.replace("/", "__") not in have]
 
-    def warm(self, names: Iterable[str], progress: Callable[[int, int], None] = lambda _done, _all: None,
-             stop: threading.Event | None = None) -> dict:
-        """Скачивает недостающие иконки. Можно прервать и продолжить позже."""
+    def warm(self, names: Iterable[str], progress: Callable[[int, int], None] = lambda _done, _all: None) -> dict:
+        """Скачивает недостающие иконки. Если приложение закрыть, в следующий раз докачаются остальные."""
         todo = self.missing(names)
         done = failed = 0
         with futures.ThreadPoolExecutor(8) as pool:
-            for path in pool.map(lambda name: None if stop and stop.is_set() else self.get(name), todo):
+            for path in pool.map(self.get, todo):
                 done += 1
                 failed += path is None
                 if done % 20 == 0 or done == len(todo):

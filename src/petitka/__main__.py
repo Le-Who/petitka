@@ -41,8 +41,12 @@ def main(argv: list[str] | None = None) -> int:
 
     from .app import App
     from .modules.settings import daily_copy
+    from .store import StoreBusy
     from .web import Server
-    app = App(folder)
+    try:
+        app = App(folder)
+    except StoreBusy:
+        raise SystemExit("Петитка с этими данными уже запущена. Закройте её и попробуйте ещё раз.") from None
     daily_copy(app)
     if args.demo:
         app.enter_demo()
@@ -80,5 +84,14 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def run() -> None:
+    """Точка входа. Недокачанные картинки не должны держать процесс, когда окно уже закрыто: данные к этому времени записаны."""
+    code = main()
+    logging.shutdown()
+    if sys.stdout:
+        sys.stdout.flush()
+    os._exit(code)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    run()

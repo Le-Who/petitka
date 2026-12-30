@@ -240,9 +240,18 @@ def bed_view(app: App, key: str, bed: dict, today: date) -> dict:
     }
 
 
+def known_part(app: App, bed: dict) -> dict:
+    """Культура могла исчезнуть из нового справочника. Клетка с ней считается пустой, схема с ней забывается."""
+    known = app.catalog.farm
+    bed = {**bed, "cells": [None if planted(cell) and cell["crop"] not in known else cell for cell in bed["cells"]]}
+    if any(spot and spot.get("crop") not in (None, *known) for spot in (bed.get("scheme") or {}).get("cells") or ()):
+        del bed["scheme"]
+    return bed
+
+
 def all_beds(app: App) -> dict[str, dict]:
     rows = sorted(app.store.all("bed").items(), key=lambda row: (row[1].data.get("order", 0), row[0]))
-    return {key: record.data for key, record in rows}
+    return {key: known_part(app, record.data) for key, record in rows}
 
 
 @router.get("/state")
@@ -443,7 +452,7 @@ def require_bed(app: App, key: Any) -> dict:
     record = app.store.get("bed", str(key))
     if record is None:
         raise UserError("Этой грядки уже нет.")
-    return json.loads(json.dumps(record.data))
+    return json.loads(json.dumps(known_part(app, record.data)))
 
 
 def spots(body: dict, bed: dict) -> list[int]:
@@ -687,8 +696,11 @@ def store_crops(app: App, change: Change, got: Counter, counts: dict | None) -> 
     for item, least in got.items():
         qty, before = known.get(item, least), app.store.get("stock", item)
         sure = min(before.confidence if before else 0.5, 1.0 if item in known else 0.6)
-        if qty:
-            change.put("stock", item, {"qty": (before.data["qty"] if before else 0) + qty}, confidence=sure)
+        if qty and before:  # урожай прибавляется к запасу, а не пересчитывает его
+            change.put("stock", item, {"qty": before.data["qty"] + qty}, observed_at=before.observed_at, source=before.source,
+                       confidence=sure)
+        elif qty:
+            change.put("stock", item, {"qty": qty}, confidence=sure)
         if not app.store.data("collect", item).get("caught"):
             change.put("collect", item, {"donated": None, "stars": None, **app.store.data("collect", item), "caught": True})
         if rules(app.catalog).items[item][1] in CROWNS and app.store.get("keep", item) is None:

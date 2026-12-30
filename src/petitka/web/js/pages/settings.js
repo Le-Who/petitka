@@ -1,6 +1,6 @@
 // Настройки: игра, вид, снимки, копии, история, справочник.
 import { html, useState, useApi, useJob, Load, Page, Card, Segments, Button, Switch, Stepper, Icon, Badge, Bar, Out, act, post, upload, download, toast,
-  confirm, openSheet, openFact, ago, date, time, num, count, left, useEffect, useRef } from '../kit.js'
+  confirm, openSheet, openFact, ago, date, time, num, count, left, serverTime, useNow, useEffect, useRef } from '../kit.js'
 
 const save = (fields, text = null) => act('/settings/save', fields, text)
 const Line = ({ title, note, children }) => html`<div class="set-line"><div><div class="strong">${title}</div>${note && html`<div class="muted small">${note}</div>`}</div><div class="row wrap" style="justify-content:flex-end">${children}</div></div>`
@@ -97,13 +97,14 @@ function Book({ data }) {
 }
 
 export default function Settings() {
+  useNow()
   const state = useApi('/settings/all')
   return html`<${Page} title="Настройки"><${Load} from=${state}>${data => {
     const { settings, clock } = data
     const level = (key, title, note, max) => html`<${Line} title=${title} note=${note}><${Stepper} value=${settings[key]} min=${1} max=${max} label=${title} onChange=${value => save({ [key]: value })} /><//>`
     return html`<div class="cols" style="--min:430px">
       <div class="stack loose"><${Card} title="Моя игра" icon="planet">
-        <${Line} title="Сервер" note=${`Сейчас там ${clock.local.slice(11, 16)}, новый день через ${left(clock.next_reset)}`}><select class="input" style="width:auto" aria-label="Сервер" value=${settings.server} onChange=${event => save({ server: event.target.value })}>${data.servers.map(([key, name]) => html`<option value=${key} key=${key}>${name}</option>`)}</select><//>
+        <${Line} title="Сервер" note=${`Сейчас там ${serverTime(clock)}, новый день через ${left(clock.next_reset)}`}><select class="input" style="width:auto" aria-label="Сервер" value=${settings.server} onChange=${event => save({ server: event.target.value })}>${data.servers.map(([key, name]) => html`<option value=${key} key=${key}>${name}</option>`)}</select><//>
         ${level('chef_level', 'Уровень повара', 'Какие блюда уже доступны', 10)}${level('farm_level', 'Уровень фермерства', 'Какие сорта урожая открыты', 12)}${level('boat_level', 'Уровень Звездоката', 'Для выбора экспедиций', 10)}<//>
         <${Card} title="Вид" icon="paint-brush"><${Line} title="Тема"><${Segments} label="Тема" value=${settings.theme} onChange=${theme => { window.setTheme(theme); save({ theme }) }} options=${[['day', 'День', 'sun'], ['night', 'Ночь', 'moon'], ['auto', 'Как в Windows']]} /><//><//><${Capture} /></div>
       <div class="stack loose"><${Copies} data=${data} /><${Book} data=${data} /></div></div>`

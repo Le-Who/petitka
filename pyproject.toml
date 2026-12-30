@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
-petitka = "petitka.__main__:main"
+petitka = "petitka.__main__:run"
 
 [dependency-groups]
 dev = ["pytest>=9", "ruff>=0.14"]

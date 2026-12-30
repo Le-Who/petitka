@@ -14,6 +14,7 @@ from ..catalog_build import AGENT
 from ..clock import SERVERS
 from ..store import SOURCES, BackupError
 from ..web import Download, Router, UserError
+from . import today
 
 router = Router("settings")
 log = logging.getLogger("petitka")
@@ -90,9 +91,12 @@ def daily_copy(app: App) -> None:
     target = folder / f"{date.today():%Y-%m-%d}.petitka"
     if target.exists() or not app.own_store.history(1):
         return
-    app.own_store.backup(target)
-    for old in sorted(folder.glob("????-??-??.petitka"), reverse=True)[KEEP_COPIES:]:
-        old.unlink(missing_ok=True)
+    try:
+        app.own_store.backup(target)
+        for old in sorted(folder.glob("????-??-??.petitka"), reverse=True)[KEEP_COPIES:]:
+            old.unlink(missing_ok=True)
+    except OSError:  # папку держит антивирус или кончилось место: запуску это мешать не должно
+        log.exception("daily backup")
 
 
 def own_planet(app: App) -> None:
@@ -107,6 +111,14 @@ def _restore(app: App, content: bytes) -> dict:
         result = app.own_store.restore(content)
     except BackupError as error:
         raise UserError(str(error)) from error
+    try:
+        today.state(app, {})
+        if broken := today.plan(app, {})["broken"]:
+            raise ValueError(f"sections failed: {broken}")
+    except Exception as error:
+        log.exception("restored data cannot be shown")
+        app.own_store.undo(result["change"])
+        raise UserError("В копии есть записи, которые Петитка не понимает. Данные не изменены.") from error
     return {"change_id": result["change"], "records": result["records"], "saved_at": result["saved_at"]}
 
 

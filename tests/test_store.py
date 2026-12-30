@@ -7,7 +7,7 @@ import zipfile
 
 import pytest
 
-from petitka.store import BackupError, Store
+from petitka.store import BackupError, Store, StoreBusy
 
 
 @pytest.fixture
@@ -132,3 +132,16 @@ def test_full_disk_leaves_memory_equal_to_the_file(tmp_path):
     again = Store(path)
     assert again.data("stock", "crop.1") == {"qty": 5}
     again.close()
+
+
+def test_second_copy_of_the_app_cannot_open_the_same_data(tmp_path):
+    """Записи живут в памяти, поэтому две копии на одной папке стирали бы правки друг друга."""
+    first = Store(tmp_path / "a.sqlite3")
+    put(first, "crop.1", 7)
+    with pytest.raises(StoreBusy):
+        Store(tmp_path / "a.sqlite3")
+    put(first, "crop.1", 8)
+    first.close()
+    second = Store(tmp_path / "a.sqlite3")
+    assert second.data("stock", "crop.1") == {"qty": 8}
+    second.close()
