@@ -1,4 +1,4 @@
-"""Команды окна: панель рядом с игрой, снимок, ярлык, выбор файлов."""
+"""Команды окна: панель рядом с игрой, снимок, ярлык, ссылки."""
 
 from __future__ import annotations
 
@@ -46,13 +46,6 @@ def compact(app: App, body: dict) -> dict:
     return desktop.status()
 
 
-@router.post("/on_top", waits=True)
-def on_top(app: App, body: dict) -> dict:
-    desktop = _desktop(app)
-    desktop.on_top(bool(body.get("on")))
-    return desktop.status()
-
-
 @router.post("/hotkey", waits=True)
 def hotkey(app: App, body: dict) -> dict:
     return _capture(app).set_hotkey(str(body.get("hotkey", "")))
@@ -80,9 +73,3 @@ def shortcut(app: App, body: dict) -> dict:
 def open_link(app: App, body: dict) -> dict:
     _desktop(app).open_external(str(body.get("url", "")))
     return {}
-
-
-@router.post("/pick", waits=True)
-def pick(app: App, body: dict) -> dict:
-    """{"kind": "images" | "video" | "backup"}. Пустой список, если игрок закрыл окно выбора."""
-    return {"files": [str(path) for path in _desktop(app).pick_files(str(body.get("kind", "")))]}

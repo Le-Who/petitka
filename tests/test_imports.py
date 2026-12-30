@@ -439,6 +439,21 @@ def test_same_picture_never_brings_spent_or_corrected_items_back(player):
     assert (player.have("Яблоко"), player.have("Рис")) == (3, 4)
 
 
+def test_spent_items_stay_spent_even_within_one_millisecond(player, monkeypatch):
+    """Кто последним менял запас, решает журнал изменений, а не часы: импорт и трата могут получить одно время."""
+    moment = datetime.now(UTC).isoformat(timespec="milliseconds")
+    monkeypatch.setattr("petitka.store.utc_now", lambda: moment)
+    player.shoot(10, player.see("Яблоко", 5))
+    other = player.picture(player.see("Яблоко", 5))
+    player.save()
+    with player.app.store.change("Съедено", "action") as change:
+        adjust(player.app, change, {player.key("Яблоко"): 2}, {})
+    player.add(other, 11)
+    assert player.row("Яблоко")["state"] == "newer"
+    player.app.store.undo(player.app.store.history(1)[0]["id"])
+    assert player.row("Яблоко")["state"] == "same"
+
+
 def test_later_picture_wins_even_if_the_earlier_one_was_saved_after_it_was_taken(player):
     player.shoot(10, player.see("Яблоко", 5))
     player.save()

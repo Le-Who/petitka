@@ -295,6 +295,18 @@ class Store:
             for i, at, label, source, steps, undone in rows
         ]
 
+    def writers(self, limit: int = 300) -> dict[tuple[str, str], str]:
+        """Чем последний раз менялась каждая запись: (вид, ключ) → источник изменения. Отменённые изменения не считаются."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT source, steps FROM changes WHERE undone_at IS NULL ORDER BY rowid DESC LIMIT ?", (limit,)
+            ).fetchall()
+        found: dict[tuple[str, str], str] = {}
+        for source, steps in rows:
+            for step in json.loads(steps):
+                found.setdefault((step["kind"], step["key"]), source)
+        return found
+
     # Копии --------------------------------------------------------------------
 
     def export(self) -> dict:

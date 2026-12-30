@@ -523,11 +523,11 @@ def agree(old: Row, new: Row) -> bool:
 
 def verdicts(app: App, draft: Draft) -> dict[str, str]:
     """Что будет с каждой строкой черновика при сохранении."""
-    writers = [(row["at"], row["source"]) for row in reversed(app.store.history(300))] if draft.rows else []
+    writers = app.store.writers() if draft.rows else {}
     return {row.id: verdict(row, app.store.get(row.kind, row.key) if row.key else None, writers) for row in draft.rows}
 
 
-def outlived(row: Row, record: Record, writers: list[tuple[str, str]]) -> bool:
+def outlived(row: Row, record: Record, writers: dict[tuple[str, str], str]) -> bool:
     """Запись знает больше снимка. Снимок того же времени уже записан, а число с тех пор исправили или потратили.
 
     Действие оставляет запасу прежнее время наблюдения, поэтому его видно только по журналу изменений.
@@ -535,12 +535,10 @@ def outlived(row: Row, record: Record, writers: list[tuple[str, str]]) -> bool:
     seen, shot = moment(record.observed_at), moment(row.at)
     if seen > shot or seen == shot and any(record.data.get(name) not in (None, value) for name, value in row.data.items()):
         return True
-    if moment(record.updated_at) <= shot:
-        return False
-    return next((source for at, source in writers if at >= record.updated_at), "action") == "action"
+    return moment(record.updated_at) > shot and writers.get((record.kind, record.key), "action") == "action"
 
 
-def verdict(row: Row, record: Record | None, writers: list[tuple[str, str]]) -> str:
+def verdict(row: Row, record: Record | None, writers: dict[tuple[str, str], str]) -> str:
     """dropped, doubt, same, newer, less, change или new."""
     data = row.data
     if row.dropped:

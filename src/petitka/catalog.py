@@ -24,7 +24,6 @@ KIND_NAMES = {
     "item": "Предмет",
     "currency": "Валюта",
 }
-RARITY_NAMES = {1: "Среднее", 2: "Высокое", 3: "Редкое", 4: "Особое", 5: "Чудесное"}
 SITE_PATHS = {
     "critter": "gallery",
     "crop": "gallery",

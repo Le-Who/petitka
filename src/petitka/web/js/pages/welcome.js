@@ -1,5 +1,5 @@
 // Первый запуск: сервер, соседи, уровни, картинки. Каждый шаг можно пропустить.
-import { html, useState, useApi, useJob, Load, Button, Stepper, Person, Icon, Segments, act, post, toast, go, cls, num } from '../kit.js'
+import { html, useState, useApi, useJob, Load, Button, Stepper, Person, Segments, act, post, toast, go, cls, num } from '../kit.js'
 import { JobLine } from './settings.js'
 
 const STEPS = 4

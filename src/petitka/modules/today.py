@@ -124,7 +124,7 @@ def plan(app: App, query: dict) -> dict:
             if row.data.get("home") and key in app.catalog.neighbors
         ],
         "freshness": freshness(app),
-        "goals": goals(app, {})["goals"],
+        "goals": goals(app),
         "broken": day.broken,
     }
 
@@ -287,10 +287,9 @@ def job(app: App, query: dict) -> dict:
     return app.jobs.state.get(query.get("key", ""), {})
 
 
-@router.get("/goals")
-def goals(app: App, query: dict) -> dict:
+def goals(app: App) -> list[dict]:
     rows = sorted(app.store.all("goal").items(), key=lambda row: row[1].observed_at)
-    return {"goals": [{"goal": key, **row.data, "item": app.catalog.brief(row.data["id"])} for key, row in rows]}
+    return [{"goal": key, **row.data, "item": app.catalog.brief(row.data["id"])} for key, row in rows]
 
 
 @router.post("/goal")

@@ -1,5 +1,5 @@
 // Настройки: игра, вид, снимки, копии, история, справочник.
-import { html, useState, useApi, useJob, Load, Page, Card, Segments, Button, Switch, Stepper, Icon, Badge, Bar, Out, act, post, upload, download, toast,
+import { html, useState, useApi, useJob, Load, Page, Card, Segments, Button, Stepper, Icon, Badge, Bar, Out, act, post, upload, download, toast,
   confirm, openSheet, openFact, ago, date, time, num, count, left, serverTime, useNow, useEffect, useRef } from '../kit.js'
 
 const save = (fields, text = null) => act('/settings/save', fields, text)

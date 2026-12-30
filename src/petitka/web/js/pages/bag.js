@@ -1,5 +1,5 @@
 // Сумка: всё, что приложение знает о запасах. Количество меняется прямо здесь.
-import { html, useState, useApi, Load, Page, Segments, Search, Item, ItemRow, Stepper, Button, Chip, Empty, Section, Badge, Icon,
+import { html, useState, useApi, Load, Page, Segments, Search, Item, ItemRow, Stepper, Button, Chip, Empty, Section,
   act, openPicker, openItem, num, count, ago } from '../kit.js'
 
 const SHOW = { all: () => true, free: row => row.free > 0, promised: row => row.promised.length > 0, locked: row => row.locked, old: row => row.stale || !row.sure }

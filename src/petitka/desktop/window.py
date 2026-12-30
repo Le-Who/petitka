@@ -29,11 +29,6 @@ MAIN_SIZE, MAIN_SMALLEST = (1280, 840), (980, 640)
 PANEL_SIZE, PANEL_SMALLEST = (360, 640), (300, 360)
 BACKGROUND = {"night": "#1b2148", "day": "#e6f1ee"}
 FAINTEST = 0.35
-FILTERS = {
-    "images": "Снимки (*.png;*.jpg;*.jpeg;*.webp;*.bmp)",
-    "video": "Записи экрана (*.mp4;*.mkv;*.mov;*.avi;*.webm)",
-    "backup": "Копии Петитки (*.petitka)",
-}
 NO_ACTIVATE = 0x08000000
 EXTENDED_STYLE = -20
 log = logging.getLogger("petitka")
@@ -121,7 +116,6 @@ class Desktop:
             min_size=MAIN_SMALLEST,
             text_select=True,
             maximized=self._memory.flag("maximized"),
-            on_top=self._memory.flag("on_top"),
             background_color=self._background(),
         )
         self._main.events.before_show += self._prepare_main
@@ -171,12 +165,6 @@ class Desktop:
         """Выводит главное окно на передний план."""
         if self._main and self._main.events.shown.wait(20):
             self._in_window(lambda: win32.bring_to_front(self._main.native.Handle.ToInt64()))
-
-    def on_top(self, flag: bool) -> None:
-        window = self._opened()
-        self._in_window(lambda: setattr(window, "on_top", flag))
-        self._memory.keep(on_top=flag)
-        self._announce()
 
     # Панель рядом с игрой ------------------------------------------------------------
 
@@ -234,30 +222,7 @@ class Desktop:
         if panel := self._panel:
             self._in_window(lambda: setattr(panel.native, "Opacity", self._opacity))
 
-    # Файлы, ссылки, ярлыки, уведомления --------------------------------------------------
-
-    def pick_files(self, kind: str) -> list[Path]:
-        if kind not in FILTERS:
-            raise UserError("Такие файлы открыть нельзя.")
-        window = self._opened()
-        return [
-            Path(name)
-            for name in self._in_window(
-                lambda: window.create_file_dialog(allow_multiple=kind == "images", file_types=(FILTERS[kind], "Все файлы (*.*)"))
-            )
-            or ()
-        ]
-
-    def save_as(self, suggested_name: str) -> Path | None:
-        """Спрашивает, куда сохранить файл. None, если игрок передумал."""
-        import webview
-
-        window = self._opened()
-        kinds = (FILTERS["backup"],) if suggested_name.endswith(".petitka") else ("Все файлы (*.*)",)
-        chosen = self._in_window(
-            lambda: window.create_file_dialog(webview.FileDialog.SAVE, save_filename=suggested_name, file_types=kinds)
-        )
-        return Path(chosen[0]) if chosen else None
+    # Ссылки, ярлыки, уведомления --------------------------------------------------
 
     def open_external(self, url: str) -> None:
         if urlsplit(url).scheme != "https" or not urlsplit(url).hostname:
@@ -296,7 +261,6 @@ class Desktop:
         return {
             "available": True,
             "compact": self._panel is not None,
-            "on_top": self._memory.flag("on_top"),
             "opacity": self._opacity,
             "portable": bool(os.environ.get("PETITKA_LAUNCHER")),
         }
