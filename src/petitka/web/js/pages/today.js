@@ -93,7 +93,7 @@ function Horizon({ data }) {
   return html`<section class=${cls('today-hero', mood)} aria-label="Моя планета">
     <svg class="today-sky" viewBox=${`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
       ${mood === 'dark' && stars.map(([a, b, r]) => html`<circle cx=${a} cy=${b} r=${r} fill="#fff" opacity=".75" />`)}
-      <polygon class="today-planet back" points=${`${curve} 1000,${HEIGHT} 0,${HEIGHT}`} transform="translate(-70 -16)" /><polygon class="today-planet" points=${`${curve} 1000,${HEIGHT} 0,${HEIGHT}`} /></svg>
+      <polygon class="today-planet back" points=${`${curve} 1000,${HEIGHT} 0,${HEIGHT}`} transform="translate(-70 -16) scale(1.1 1)" /><polygon class="today-planet" points=${`${curve} 1000,${HEIGHT} 0,${HEIGHT}`} /></svg>
     <span class="today-orb" style=${orb}><${Icon} name=${clock.is_day ? 'sun-fill' : 'moon-fill'} size="62px" /></span>
     ${TREES.map(([name, share, size]) => html`<span class="today-tree" key=${share} style=${{ left: share * 100 + '%', top: surface(share) + 8 + 'px' }}><${Icon} name=${name + '-fill'} size=${size + 'px'} /></span>`)}
     <div class="today-info"><h1>${new Date(clock.game_day + 'T12:00').toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</h1>
@@ -138,6 +138,8 @@ export default function Today() {
         <div class="today-bar"><${Segments} label="Сколько есть времени" value=${data.minutes} options=${TIMES} onChange=${choose} />
           <span class="muted">${data.now.length ? `${count(data.now.length, 'дело', 'дела', 'дел')}, около ${count(total, 'минуты', 'минут', 'минут')}` : ''}</span></div>
         <${Broken} names=${data.broken} />
+        ${!empty && !data.residents.length && html`<${Card} flat><div class="row top"><${Icon} name="users-three" size="26px" /><div class="grow stack tight"><div class="strong">Кто живёт на вашей планете?</div>
+          <div class="muted small">Отметьте соседей, и здесь появятся подарки, просьбы и совместные ужины.</div><div><${Button} small icon="users-three" href="#/neighbors">Отметить соседей<//></div></div></div><//>`}
         ${data.now.length > 0 && html`<${Actions} cards=${data.now} />`}
         ${empty && (data.done.length ? html`<${Empty} icon="confetti" title="На сегодня всё">Новый игровой день начнётся через ${left(data.clock.next_reset)}.<//>`
           : html`<${Empty} icon="scan" title="Покажите Петитке свою планету" action=${html`<${Button} kind="main" icon="scan" href="#/import">Добавить снимок сумки<//>`}>Нужны соседи и запасы. Хватит снимка экрана с открытой сумкой, остальное можно отметить парой нажатий.<//>`)}

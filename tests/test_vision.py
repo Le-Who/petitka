@@ -17,16 +17,24 @@ from petitka.vision.quantity import parse
 from petitka.vision.reader import merge
 
 PAPER, DARK = (229, 224, 202), (78, 64, 50)
-SHAPES = {"critter.1": ("Белый амур", "Grass Carp"), "crop.2": ("Помидор", "Tomato"), "forage.3": ("Морской ёж", "Sea Urchin"),
-          "furniture.4": ("Верстак", "DIY Bench"), "item.5": ("Лопата", "Shovel"), "recipe.6": ("Грибной суп", "Mushroom Soup")}
+SHAPES = {
+    "critter.1": ("Белый амур", "Grass Carp"),
+    "crop.2": ("Помидор", "Tomato"),
+    "forage.3": ("Морской ёж", "Sea Urchin"),
+    "furniture.4": ("Верстак", "DIY Bench"),
+    "item.5": ("Лопата", "Shovel"),
+    "recipe.6": ("Грибной суп", "Mushroom Soup"),
+}
 
 
 class TinyCatalog:
     """Только то, что читает `Reader`."""
 
     def __init__(self) -> None:
-        self.items = {key: {"id": key, "kind": key.split(".")[0], "ru": ru, "en": en, "icon": f"{key.replace('.', '_')}.png"}
-                      for key, (ru, en) in SHAPES.items()}
+        self.items = {
+            key: {"id": key, "kind": key.split(".")[0], "ru": ru, "en": en, "icon": f"{key.replace('.', '_')}.png"}
+            for key, (ru, en) in SHAPES.items()
+        }
         self.items["recipe.6"]["dish"] = {}
         self.neighbors = {"neighbor.7": {"id": "neighbor.7", "ru": "Мобай", "en": "Mobai"}}
 
@@ -38,11 +46,14 @@ def shape(key: str) -> Image.Image:
         draw.ellipse([8, 30, 78, 70], fill=(60, 60, 80), outline="black", width=3)
         draw.polygon([(74, 50), (96, 28), (96, 72)], fill=(90, 90, 120))
     elif key == "crop.2":
-        draw.ellipse([14, 20, 86, 90], fill=(215, 50, 35), outline=(90, 20, 10), width=3)
+        draw.ellipse([14, 20, 86, 90], fill=(225, 80, 60))
         draw.polygon([(50, 26), (30, 8), (70, 8)], fill=(40, 120, 50))
     elif key == "forage.3":
-        spikes = [(50 + (44 if i % 2 else 20) * math.cos(i * math.pi / 9), 50 + (44 if i % 2 else 20) * math.sin(i * math.pi / 9)) for i in range(18)]
-        draw.polygon(spikes, fill=(45, 30, 70))
+        spikes = [
+            (50 + (44 if i % 2 else 20) * math.cos(i * math.pi / 9), 50 + (44 if i % 2 else 20) * math.sin(i * math.pi / 9))
+            for i in range(18)
+        ]
+        draw.polygon(spikes, fill=(120, 100, 160))
     elif key == "furniture.4":
         draw.rectangle([10, 30, 90, 46], fill=(170, 110, 50), outline="black", width=2)
         for x in (18, 72):
@@ -51,7 +62,7 @@ def shape(key: str) -> Image.Image:
         draw.line([(24, 84), (70, 30)], fill=(150, 95, 45), width=9)
         draw.polygon([(60, 34), (76, 46), (94, 8)], fill=(150, 160, 170), outline="black")
     else:
-        draw.ellipse([8, 34, 92, 84], fill=(240, 235, 225), outline=(90, 60, 40), width=4)
+        draw.ellipse([8, 34, 92, 84], fill=(240, 235, 225))
         draw.ellipse([20, 38, 80, 64], fill=(190, 130, 60))
     return icon
 
@@ -65,6 +76,18 @@ def reader(tmp_path_factory: pytest.TempPathFactory) -> Reader:
     reader = Reader(catalog, IconCache(folder, cdn="http://127.0.0.1:9/"))  # type: ignore[arg-type]
     yield reader
     reader.close()
+
+
+def badge(text: str, height: float) -> Image.Image:
+    """Число тёмным по светлой кайме. Встроенный шрифт шире игрового, поэтому цифры стоят врозь, а затем сжаты."""
+    big = Image.new("RGBA", (115 * len(text) + 75, 180))
+    draw = ImageDraw.Draw(big)
+    font = ImageFont.load_default(size=100 / 0.72)
+    for width, fill in ((22, (238, 233, 214)), (3, DARK)):
+        for index, digit in enumerate(text):
+            draw.text((95 + 115 * index, 90), digit, font=font, anchor="mm", fill=fill, stroke_width=width, stroke_fill=fill)
+    scale = height / 106
+    return big.resize((round(big.width * scale * 0.7), round(180 * scale)), Image.Resampling.LANCZOS)
 
 
 def bag(cells: list[tuple[str, int]], size: tuple[int, int] = (1920, 1080), hide: int | None = None) -> Image.Image:
@@ -83,12 +106,11 @@ def bag(cells: list[tuple[str, int]], size: tuple[int, int] = (1920, 1080), hide
         icon = shape(key).resize((side, side), Image.Resampling.LANCZOS)
         page.paste(icon, (round(x - side / 2), round(y - side / 2)), icon)
         if qty > 1:
-            font = ImageFont.load_default(size=0.27 * radius / 0.70)
-            spot = (x + (0.655 if qty < 10 else 0.615) * radius, y + 0.572 * radius)
-            draw.text(spot, str(qty), font=font, anchor="mm", fill=(238, 233, 214), stroke_width=round(3 * unit), stroke_fill=(238, 233, 214))
-            draw.text(spot, str(qty), font=font, anchor="mm", fill=DARK)
+            stamp = badge(str(qty), 0.27 * radius)
+            left, middle = x + (0.655 if qty < 10 else 0.615) * radius, y + 0.572 * radius
+            page.paste(stamp, (round(left - stamp.width / 2), round(middle - stamp.height / 2)), stamp)
         if index == hide:
-            draw.ellipse([x - radius, y - radius, x + radius, y + radius], fill=(250, 210, 90))
+            draw.rectangle([x - radius * 0.6, y - radius * 0.6, x + radius * 0.6, y + radius * 0.6], fill=(250, 90, 200))
     return page
 
 
@@ -110,10 +132,10 @@ def test_boxes_point_at_the_original_picture(reader: Reader) -> None:
 
 
 def test_two_stacks_on_one_picture_add_up_and_scrolling_does_not_double(reader: Reader) -> None:
-    first = bag([("crop.2", 99), ("crop.2", 11), ("forage.3", 3)])
+    first = bag([("crop.2", 64), ("crop.2", 25), ("forage.3", 3)])
     second = bag([("forage.3", 3), ("item.5", 48)])
     _, seen = reader.read([first, second])
-    assert {s.key: s.qty for s in seen} == {"crop.2": 110, "forage.3": 3, "item.5": 48}
+    assert {s.key: s.qty for s in seen} == {"crop.2": 89, "forage.3": 3, "item.5": 48}
 
 
 def test_unknown_thing_is_not_guessed(reader: Reader) -> None:
@@ -134,9 +156,11 @@ def test_collection_page_gives_names_and_stars(reader: Reader) -> None:
     page = Image.new("RGB", (1920, 1080), (244, 244, 228))
     draw = ImageDraw.Draw(page)
     draw.rectangle([0, 0, 1920, 110], fill=(140, 215, 170))
-    for x, name, stars in ((250, "Белый амур", 2), (530, "???", 0), (800, "Sea Urchin", 0)):
+    for x, name, stars in ((250, "Grass Carp", 2), (530, "???", 0), (800, "Sea Urchin", 0)):
         colour = DARK if name != "???" else (170, 165, 150)
-        draw.text((x, 450), name, font=ImageFont.load_default(size=27), anchor="mm", fill=colour, stroke_width=1, stroke_fill=colour)
+        draw.text(
+            (x, 450), name, font=ImageFont.load_default(size=27), anchor="mm", fill=colour, stroke_width=1, stroke_fill=colour
+        )
         for index in range(stars):
             middle = x - 14 + 28 * index
             draw.polygon([(middle, 404), (middle + 9, 413), (middle, 422), (middle - 9, 413)], fill=(228, 180, 50))
@@ -199,13 +223,17 @@ def test_puzzle_disappears_when_another_frame_solves_it() -> None:
     assert one.key == "crop.2"
 
 
-@pytest.mark.parametrize(("text", "qty"), [("12", 12), ("999", 999), ("x3", 3), ("×40", 40), ("1.2k", 1200), ("3/5", None), ("abc", None), ("", None)])
+@pytest.mark.parametrize(
+    ("text", "qty"), [("12", 12), ("999", 999), ("x3", 3), ("×40", 40), ("1.2k", 1200), ("3/5", None), ("abc", None), ("", None)]
+)
 def test_count_formats(text: str, qty: int | None) -> None:
     assert parse(text) == qty
 
 
 def test_names_forgive_a_typo_but_not_ambiguity() -> None:
-    names = Names([("a", "Морская жемчужница"), ("b", "Семена дыни"), ("c", "Семена сныи"), ("d", "Светлячок"), ("e", "Светлячок")])
+    names = Names(
+        [("a", "Морская жемчужница"), ("b", "Семена дыни"), ("c", "Семена сныи"), ("d", "Светлячок"), ("e", "Светлячок")]
+    )
     assert names.find("Морская жемчужнща")[0] == "a"
     assert names.find("Семена днии")[0] is None
     key, _, options = names.find("Светлячок")

@@ -57,7 +57,7 @@ class Download:
 
 PYTHON = Download("https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
                   "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38")
-# onnxruntime и pyclipper требуют msvcp140*.dll, которых нет ни в Python, ни в чистой Windows.
+# onnxruntime требует msvcp140*.dll, которых нет ни в Python, ни в чистой Windows.
 VISUAL_CPP = Download("https://files.pythonhosted.org/packages/c2/6e/7ba5696e9d8c1bcb01352f06e441497c308e84f75aba598400646ab31ca7/"
                       "msvc_runtime-14.51.36231-cp313-cp313-win_amd64.whl",
                       "f3c3ac4f733a774f6ae209567e533bfde6f72dc1c10977733bfe09ce01e5b624")
@@ -68,7 +68,7 @@ UNUSED_PACKAGES = ("mcp", "pywin32", "pyjwt", "cryptography", "flatbuffers", "pr
 UNUSED_FILES = (
     "*/tests/*", "*/test/*", "*/__pycache__/*", "*.pyi", "*.h", "*.lib", "*.pdb", "*.pxd", "*.pyx",
     "bin/*", "Scripts/*",
-    "PIL/_avif.*.pyd", "numpy/f2py/*", "rapidocr/inference_engine/pytorch/*",
+    "PIL/_avif.*.pyd", "numpy/f2py/*",
     "onnxruntime/transformers/*", "onnxruntime/tools/*", "onnxruntime/quantization/*",
     "webview/lib/pywebview-android.jar", "clr_loader/ffi/dlls/x86/*",
 )

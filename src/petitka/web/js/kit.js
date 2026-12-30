@@ -263,11 +263,11 @@ export function Art({ item, size }) {
     ? html`<img src=${'/icons/' + name} alt="" loading="lazy" decoding="async" onError=${() => lose(name)} />` : html`<${Icon} name=${spare} />`}</span>`
 }
 
-/** Плитка предмета. qty: число, null (неизвестно) или undefined (не показывать). need: сколько нужно. */
-export function Item({ item, qty, need, name = true, mark, off, picked, onClick }) {
+/** Плитка предмета. qty: число, null (неизвестно) или undefined (не показывать). need: сколько нужно. title: подсказка вместо имени. */
+export function Item({ item, qty, need, name = true, mark, off, picked, title = item.ru, onClick }) {
   const short = need != null && (qty ?? 0) < need
   const label = need != null ? `${qty ?? '?'}/${need}` : qty === undefined ? null : qty === null ? '?' : num(qty)
-  return html`<button type="button" class=${cls('item', 'q' + (item.rarity || 1), off && 'off', picked && 'picked')} title=${item.ru}
+  return html`<button type="button" class=${cls('item', 'q' + (item.rarity || 1), off && 'off', picked && 'picked')} title=${title}
     onClick=${onClick || (() => openItem(item.id))}>
     <span class="item-pic"><${Art} item=${item} />${label != null && html`<span class=${cls('item-qty', short && 'short', qty === null && need == null && 'unknown')}>${label}</span>`}
     ${mark && html`<span class="item-mark"><${Icon} name=${mark} /></span>`}</span>${name && html`<span class="item-name">${item.ru}</span>`}</button>`

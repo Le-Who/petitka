@@ -37,8 +37,12 @@ names += ["starlette.applications", "uvicorn", "httpx", "webview.platforms.winfo
 for name in names:
     importlib.import_module(name)
 import numpy
-from rapidocr import RapidOCR
-RapidOCR()(numpy.full((120, 240, 3), 255, numpy.uint8))
+from PIL import Image, ImageDraw, ImageFont
+from petitka.vision.ocr import Ocr
+picture = Image.new("RGB", (120, 48), "white")
+ImageDraw.Draw(picture).text((10, 4), "137", "black", ImageFont.load_default(36))
+text, _ = Ocr().texts([numpy.asarray(picture)])[0]
+assert text.strip() == "137", f"вместо 137 прочитано {text!r}"
 print(len(names))
 """
 user32 = ctypes.WinDLL("user32")

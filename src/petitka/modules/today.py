@@ -78,7 +78,7 @@ def state(app: App, query: dict) -> dict:
         for card in app.day().cards:
             if not card.done and not card.blocked and card.daily:
                 badges[card.module] = badges.get(card.module, 0) + 1
-        badges["import"] = len(app.store.all("draft"))
+        badges["import"] = app.modules["imports"].pending(app)
     return {"demo": app.is_demo, "onboarded": settings["onboarded"], "theme": settings["theme"], "badges": badges,
             "desktop": app.desktop is not None}
 

@@ -48,6 +48,6 @@ uv run petitka
 
 - Данные игры: [Miracle Parade](https://miracleparade.com), открытый справочник сообщества.
 - Часть расчётов: [petit-mcp](https://github.com/Wolfsblvt/petit-mcp) (AGPL-3.0).
-- Иконки интерфейса: [Phosphor](https://phosphoricons.com) (MIT). Шрифты: Onest и Unbounded (OFL). Распознавание текста: [RapidOCR](https://github.com/RapidAI/RapidOCR) и модели PaddleOCR (Apache-2.0).
+- Иконки интерфейса: [Phosphor](https://phosphoricons.com) (MIT). Шрифты: Onest и Unbounded (OFL). Чтение текста на снимках: модель [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) в переводе [RapidOCR](https://github.com/RapidAI/RapidOCR) (Apache-2.0).
 
 Код распространяется по лицензии [AGPL-3.0-or-later](LICENSE). Петитка сделана игроками для игроков и не связана с HoYoverse. Petit Planet, её персонажи и изображения принадлежат HoYoverse. В репозитории и в релизах изображений из игры нет: приложение скачивает их на ваш компьютер с открытого справочника.

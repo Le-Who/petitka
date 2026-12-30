@@ -34,6 +34,7 @@ from ..app import App
 from ..catalog import Catalog, fold
 from ..store import SOURCES, Change, Record, Store, utc_now
 from ..web import Download, Router, UserError
+from ..words import count
 
 router = Router("imports")
 log = logging.getLogger("petitka")
@@ -46,7 +47,8 @@ STALE_HOURS = 72
 LABEL = "Импорт: "
 KINDS = ("stock", "collect", "neighbor", "recipe")
 DEFAULTS: dict[str, dict] = {"stock": {}, "collect": {"caught": True}, "neighbor": {"home": True}, "recipe": {"known": True}}
-KEY_DOUBTS, QTY_DOUBTS = {"icon", "name", "grade", "unsure"}, {"qty", "differs", "cut", "unsure"}
+TYPED_DOUBTS = {"name", "twins"}  # имя из списка: похоже, но не точно; так называются два предмета
+KEY_DOUBTS, QTY_DOUBTS = {"icon", "grade", "unsure", *TYPED_DOUBTS}, {"qty", "differs", "cut", "unsure"}
 # Эти поля в игре только растут: поимку, рецепт и дружбу нельзя потерять. Меньшее значение похоже на ошибку чтения.
 FIELDS = {"stock": (), "collect": ("caught", "donated", "stars"), "neighbor": ("home", "bond", "memo"), "recipe": ("known",)}
 GROWING = ("caught", "donated", "stars", "known", "bond")
@@ -66,12 +68,6 @@ def past(text: str | None) -> str:
     except ValueError:
         taken = now
     return taken.astimezone(UTC).isoformat(timespec="seconds")
-
-
-def amount(n: int, one: str, few: str, many: str) -> str:
-    tail = n % 100
-    word = many if 10 < tail < 20 else one if n % 10 == 1 else few if 1 < n % 10 < 5 else many
-    return f"{n} {word}"
 
 
 # Черновик --------------------------------------------------------------------------------------------
@@ -374,10 +370,10 @@ def read_picture(app: App, desk: Desk, picture: Picture, step: Callable[[str, fl
 
 def video_images(path: Path, numbers: set[int]) -> dict[int, Image.Image]:
     """Кадры записи, из которых нужны вырезки для проверки."""
-    from ..vision.reader import _video_frames
+    from ..vision.reader import video_frames
     if not numbers:
         return {}
-    frames = itertools.islice(_video_frames(path), max(numbers) + 1)
+    frames = itertools.islice(video_frames(path), max(numbers) + 1)
     return {number: Image.fromarray(rgb) for number, (rgb, _share) in enumerate(frames) if number in numbers}
 
 
@@ -443,7 +439,7 @@ def combine(draft: Draft, new: Row) -> None:
             if old.look and alike(old.look, new.look) and (old.key is None or old.checked_at or old.dropped):
                 old.pictures += new.pictures
                 return
-        elif old.key == new.key and "name" not in new.doubts:  # опечатка ещё не доказывает, что это тот же предмет
+        elif old.key == new.key and not TYPED_DOUBTS & set(new.doubts):  # догадка по имени ещё не тот же предмет
             draft.rows[index] = settle(old, new)
             return
     draft.rows.append(new)
@@ -486,8 +482,26 @@ def agree(old: Row, new: Row) -> bool:
 # Проверка и сохранение -------------------------------------------------------------------------------------------
 
 
-def verdict(row: Row, record: Record | None) -> str:
-    """Что будет со строкой при сохранении: dropped, doubt, same, newer, less, change или new."""
+def verdicts(app: App, draft: Draft) -> dict[str, str]:
+    """Что будет с каждой строкой черновика при сохранении."""
+    writers = [(row["at"], row["source"]) for row in reversed(app.store.history(300))] if draft.rows else []
+    return {row.id: verdict(row, app.store.get(row.kind, row.key) if row.key else None, writers) for row in draft.rows}
+
+
+def outlived(row: Row, record: Record, writers: list[tuple[str, str]]) -> bool:
+    """Запись знает больше снимка. Снимок того же времени уже записан, а число с тех пор исправили или потратили.
+
+    Действие оставляет запасу прежнее время наблюдения, поэтому его видно только по журналу изменений.
+    """
+    if moment(record.observed_at) >= moment(row.at):
+        return True
+    if moment(record.updated_at) <= moment(row.at):
+        return False
+    return next((source for at, source in writers if at >= record.updated_at), "action") == "action"
+
+
+def verdict(row: Row, record: Record | None, writers: list[tuple[str, str]]) -> str:
+    """dropped, doubt, same, newer, less, change или new."""
     data = row.data
     if row.dropped:
         return "dropped"
@@ -499,23 +513,22 @@ def verdict(row: Row, record: Record | None) -> str:
     if record is None:
         return "new"
     if not row.forced:
-        if moment(record.observed_at) > moment(row.at):
+        if outlived(row, record, writers):
             return "newer"
         if any(name in GROWING and (record.data.get(name) or 0) > value for name, value in data.items()):
             return "less"
     return "change"
 
 
-def row_view(app: App, row: Row) -> dict:
+def row_view(app: App, row: Row, state: str) -> dict:
     catalog, record = app.catalog, app.store.get(row.kind, row.key) if row.key else None
     brief = catalog.neighbor_brief if row.kind == "neighbor" else catalog.brief
-    state = verdict(row, record)
     return {"id": row.id, "kind": row.kind, "item": brief(row.key) if row.key else None, "qty": row.qty, "fields": row.fields,
             "state": state, "doubts": row.doubts, "options": row.options, "text": row.text, "at": row.at,
             "source": SOURCES[row.source], "confidence": row.confidence, "crop": bool(row.look), "checked": bool(row.checked_at),
             "candidates": [{"key": option["key"], "item": brief(option["key"])} for option in row.candidates[:6]
                            if option["key"] != row.key and valid_key(catalog, row.kind, option["key"])],
-            "was": record.data if record else None, "was_at": record.observed_at if record else None}
+            "was": record.data if record else None, "was_at": record.updated_at if record else None}
 
 
 @router.get("/draft")
@@ -523,7 +536,8 @@ def draft_view(app: App, query: dict) -> dict:
     desk = desk_of(app)
     start_reading(app, desk)  # после перезапуска приложения очередь продолжается сама
     with desk.lock:
-        rows = [row_view(app, row) for row in desk.draft.rows]
+        states = verdicts(app, desk.draft)
+        rows = [row_view(app, row, states[row.id]) for row in desk.draft.rows]
         pictures = [{name: value for name, value in asdict(picture).items() if name not in ("print", "file")}
                     for picture in desk.draft.pictures]
         return {"id": desk.draft.id, "job": desk.job, "reading": desk.reading, "rows": rows, "pictures": pictures}
@@ -633,7 +647,7 @@ def apply(app: App, body: dict) -> dict:
     with desk.lock:
         if desk.reading:
             raise UserError("Снимки ещё читаются. Подождите немного.")
-        states = {row.id: verdict(row, app.store.get(row.kind, row.key) if row.key else None) for row in desk.draft.rows}
+        states = verdicts(app, desk.draft)
         counted = Counter(states.values())
         ready = [row for row in desk.draft.rows if states[row.id] in ("new", "change")]
         seen_again = [row for row in desk.draft.rows if states[row.id] == "same" and not row.doubts]
@@ -656,7 +670,7 @@ def summary(rows: list[Row]) -> str:
              "collect": ("запись коллекции", "записи коллекции", "записей коллекции"),
              "neighbor": ("сосед", "соседа", "соседей"), "recipe": ("рецепт", "рецепта", "рецептов")}
     counts = Counter(row.kind for row in rows)
-    return ", ".join(amount(counts[kind], *names[kind]) for kind in KINDS if counts[kind]) or "всё уже записано, обновлено время"
+    return ", ".join(count(counts[kind], *names[kind]) for kind in KINDS if counts[kind]) or "всё уже записано, обновлено время"
 
 
 def main_source(draft: Draft) -> str:
@@ -690,7 +704,7 @@ def reread(app: App, body: dict) -> dict:
     with desk.lock:
         if desk.reading:
             raise UserError("Снимки уже читаются.")
-        desk.draft.rows = [row for row in desk.draft.rows if row.checked or row.dropped or not row.pictures]
+        desk.draft.rows = [row for row in desk.draft.rows if row.checked_at or row.dropped or not row.pictures]
         for picture in desk.draft.pictures:
             picture.status, picture.error, picture.found, picture.note = "waiting", None, 0, ""
         desk.save()
@@ -704,12 +718,13 @@ def reread(app: App, body: dict) -> dict:
 ENDINGS = ("ами", "ями", "ого", "его", "ому", "ему", "ыми", "ими", "ов", "ев", "ей", "ой", "ый", "ий", "ая", "яя",
            "ое", "ее", "ые", "ие", "ых", "их", "ом", "ем", "ам", "ям", "ах", "ях", "ую", "юю", "а", "я", "о", "е",
            "ы", "и", "у", "ю", "ь", "й")
-NUMBER = r"(?P<qty>\d+)"
+NUMBER = r"(?P<qty>\d{1,9})"
 UNIT = r"(?:(?:шт(?:ук[аи]?)?|pcs?)\.?)"
 THOUSANDS = re.compile(r"(?<=\d)[ \u00a0\u202f](?=\d{3}(?!\d))")
-TAIL = re.compile(rf"^(?P<name>.*\D)[\s\-–—:=xх×]*?\s*[xх×]?{NUMBER}\s*{UNIT}?\s*[.!]?$", re.IGNORECASE)
-HEAD = re.compile(rf"^{NUMBER}\s*(?:[xх×]\s+|{UNIT}\s+)?(?P<name>[^\d\s].*)$", re.IGNORECASE)
-HEADER = {"название", "предмет", "имя", "name", "item"}
+MARKER = re.compile(r"^\s*(?:\d{1,4}[.)]|[-–—*•·])\s+(?=\S)")  # «1. яблоко 5», «- яблоко 5»: номер строки это не число
+TAIL = re.compile(rf"^(?P<name>.*\D)[\s\-–—:=xх×]*?\s*[xх×(]?{NUMBER}\s*{UNIT}?\s*[.!)]?$", re.IGNORECASE)
+HEAD = re.compile(rf"^[xх×]?{NUMBER}\s*(?:[xх×]\s+|{UNIT}\s+)?(?P<name>[^\d\s].*)$", re.IGNORECASE)
+HEADER = {"название", "предмет", "имя", "name", "item", "количество", "кол во", "число", "qty", "quantity", "count"}
 OFTEN = {"crop": 0, "forage": 0, "critter": 0, "item": 0, "recipe": 1, "currency": 2, "furniture": 3, "clothing": 3}
 
 
@@ -784,27 +799,45 @@ def decode(content: bytes) -> str:
 def split_qty(part: str) -> tuple[str, int | None]:
     """«5 яблок», «яблоко x5», «яблоко: 5 шт» → имя и число."""
     if found := TAIL.match(part) or HEAD.match(part):
-        name = re.sub(r"(?:\s+[xх]|×)$", "", found["name"].strip(" \t-–—:="), flags=re.IGNORECASE)
+        name = re.sub(r"(?:\s+[xх]|×)$", "", found["name"].strip(" \t-–—:=|("), flags=re.IGNORECASE)
         return name.strip(), int(found["qty"])
     return part, None
+
+
+def cells(line: str) -> list[str]:
+    """Ячейки строки: разделитель запятая, точка с запятой или табуляция."""
+    line = THOUSANDS.sub("", MARKER.sub("", line))
+    if line.count('"') % 2:
+        line = line.replace('"', "")
+    try:
+        found = next(csv.reader(io.StringIO(re.sub(r"[;\t]", ",", line)), skipinitialspace=True), [])
+    except csv.Error:  # не строка списка, а кусок чужого файла
+        return []
+    return [cell.strip() for cell in found if cell.strip()]
 
 
 def split_list(text: str, names: Names) -> list[tuple[str, int | None]]:
     """Разбирает список игрока на пары «имя, число»."""
     out: list[tuple[str, int | None]] = []
     for line in text.splitlines():
-        line = THOUSANDS.sub("", line)
-        parts = [cell.strip() for cell in next(csv.reader(io.StringIO(re.sub(r"[;\t]", ",", line)), skipinitialspace=True), [])]
+        parts = cells(line)
         if parts and fold(parts[0]) in HEADER:
             continue
-        for part in filter(None, parts):
-            if part.isdigit():
-                if out and out[-1][1] is None:
-                    out[-1] = (out[-1][0], int(part))
+        first = None  # число стоит в строке раньше имени: «5;Яблоко»
+        for number, part in enumerate(parts):
+            if part.isdecimal():
+                qty = int(part[:9])
+                if number == 0 and len(parts) > 1:
+                    first = qty
+                elif out and out[-1][1] is None:
+                    out[-1] = (out[-1][0], qty)
             elif out and out[-1][1] is None and names.exact(whole := split_qty(f"{out[-1][0]}, {part}")[0]):
                 out[-1] = (whole, split_qty(part)[1])
             else:
                 out += [(piece, None) if names.exact(piece) else split_qty(piece) for piece in pieces(part, names)]
+                if first is not None and out[-1][1] is None:
+                    out[-1] = (out[-1][0], first)
+                first = None
     return out
 
 

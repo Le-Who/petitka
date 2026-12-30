@@ -24,6 +24,7 @@ def start_log(folder: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "4")  # иначе numpy заводит поток и память на каждое ядро
     parser = argparse.ArgumentParser(prog="petitka", description="Личный помощник для Petit Planet")
     parser.add_argument("--data", type=Path, help="папка с данными игрока")
     parser.add_argument("--port", type=int, default=0, help="порт, по умолчанию свободный")
