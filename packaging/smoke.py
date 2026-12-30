@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import marshal
 import os
 import socket
 import subprocess
@@ -181,12 +182,19 @@ def check_checksum(archive: Path) -> None:
     check(note.read_text("ascii").split()[0] == sha256(archive.read_bytes()).hexdigest(), "Контрольная сумма не совпала")
 
 
+def names_builder(path: Path) -> bool:
+    """Есть ли в файле путь компьютера сборки. В .pyc смотрим только имя исходника: numpy хранит в тексте путь своей сборки."""
+    home, data = str(Path.home()).lower(), path.read_bytes()
+    if path.suffix == ".pyc":
+        return home in marshal.loads(data[16:]).co_filename.lower()
+    return home.encode() in data.lower()
+
+
 def check_contents(package: Package) -> None:
     for name in ("Прочти меня.txt", "LICENSE", "Исходный код.txt", "Лицензии библиотек.txt"):
         check((package.folder / name).is_file(), f"В архиве нет файла {name}")
-    home = str(Path.home()).lower().encode()
     ours = [package.exe, *(p for kind in ("petitka/**/*", "**/*.pyc", "**/*.json") for p in package.site.glob(kind))]
-    leaks = [p.name for p in ours if p.is_file() and home in p.read_bytes().lower()]
+    leaks = [p.name for p in ours if p.is_file() and names_builder(p)]
     check(not leaks, f"В файлах остались пути компьютера сборки: {leaks[:5]}")
 
 
