@@ -1,0 +1,66 @@
+/* Соседи: карточки жильцов, страница соседа, совместный ужин */
+
+.neighbors-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); align-items: stretch; }
+.neighbors-card { grid-template-rows: auto 1fr auto; gap: 14px; padding: 16px 18px; }
+.neighbors-card.flat { grid-template-rows: auto 1fr; }
+.neighbors-card > .row > a { border-radius: 50%; }
+.neighbors-name { font: 600 17px/1.25 var(--display); color: var(--ink); text-decoration: none; }
+.neighbors-name:hover { color: var(--leaf); }
+
+.neighbors-bond { display: flex; align-items: center; margin-left: -3px; color: var(--ink-3); }
+.neighbors-bond button { border: 0; background: none; padding: 4px 2.5px; color: var(--ink-3); border-radius: 8px; line-height: 0; transition: transform .12s, color .12s; }
+.neighbors-bond button .i { width: 18px; height: 18px; vertical-align: 0; }
+.neighbors-bond button.on { color: var(--berry); }
+.neighbors-bond button:hover { transform: scale(1.18); color: var(--berry); }
+.neighbors-bond > .strong { margin-left: 7px; color: var(--ink); }
+.neighbors-bond.large button { padding: 5px 4px; } .neighbors-bond.large button .i { width: 25px; height: 25px; } .neighbors-bond.large > .strong { font-size: 19px; }
+
+.neighbors-offer { display: flex; align-items: center; gap: 12px; background: var(--paper-2); border-radius: 16px; padding: 9px 11px 9px 9px; min-height: 74px; }
+.neighbors-offer .item { width: 54px; flex: none; }
+.neighbors-offer .item-mark { width: 20px; height: 20px; left: -4px; top: -4px; }
+.neighbors-offer .strong { line-height: 1.25; }
+.neighbors-offer .small { line-height: 1.3; }
+.neighbors-offer.sun { background: var(--sun-soft); } .neighbors-offer.done { background: var(--leaf-soft); }
+.neighbors-offer.done .neighbors-pic { color: var(--leaf); } .neighbors-offer.sun .neighbors-pic { color: var(--amber); }
+.neighbors-pic { width: 54px; height: 54px; flex: none; display: grid; place-items: center; color: var(--ink-3); }
+.neighbors-text { color: inherit; text-decoration: none; }
+.neighbors-line, .neighbors-ask { display: flex; align-items: center; gap: 9px; border: 0; background: none; padding: 0; text-align: left; font-weight: 550; font-size: 14px; color: var(--ink); }
+.neighbors-line > .i { color: var(--ink-3); }
+.neighbors-ask { padding: 11px 12px; border-radius: 14px; background: var(--paper-2); font-size: 15px; } .neighbors-ask:hover { background: var(--paper-3); } .neighbors-ask .i { color: var(--ink-3); }
+
+.neighbors-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.neighbors-steps button { display: grid; justify-items: center; align-content: center; gap: 3px; border: 0; border-radius: 14px; background: var(--paper-2); padding: 8px 4px 7px; color: var(--ink-2); font-size: 12.5px; font-weight: 600; transition: background .14s, color .14s; }
+.neighbors-steps button:hover { background: var(--paper-3); color: var(--ink); }
+.neighbors-steps button.on { background: var(--leaf-soft); color: var(--leaf); }
+
+.neighbors-path { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 13.5px; line-height: 1.4; align-content: start; }
+.neighbors-path li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; color: var(--ink-2); } .neighbors-path .i { width: 17px; height: 17px; margin-top: 1px; color: var(--ink-3); }
+.neighbors-path .done .i { color: var(--leaf); } .neighbors-path .done span { color: var(--ink-3); }
+
+.neighbors-roster { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.neighbors-roster button { position: relative; display: grid; justify-items: center; gap: 8px; border: 2px solid transparent; border-radius: 20px; background: var(--paper-2); padding: 14px 6px 12px; font-weight: 600; }
+.neighbors-roster button:hover { background: var(--paper-3); } .neighbors-roster button.on { background: var(--leaf-soft); border-color: var(--leaf-bright); }
+.neighbors-roster i { position: absolute; right: 9px; top: 9px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--leaf-bright); color: var(--paper); }
+
+.neighbors-dinner { scroll-margin-top: 20px; }
+.neighbors-week { display: inline-flex; gap: 5px; }
+.neighbors-week button { width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--paper-3); color: var(--ink-3); } .neighbors-week button.on { background: var(--leaf-soft); color: var(--leaf); }
+.neighbors-guests { gap: 8px; }
+.neighbors-guests button { border: 0; background: none; padding: 3px; border-radius: 50%; line-height: 0; opacity: .6; } .neighbors-guests button:hover { opacity: 1; } .neighbors-guests button.on { opacity: 1; box-shadow: 0 0 0 3px var(--leaf-bright); }
+.neighbors-guests > .grow { flex: 1 1 240px; margin-left: 8px; }
+.neighbors-plates { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; background: var(--paper-2); border-radius: 16px; padding: 12px 16px; }
+.neighbors-portion { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 5px; border-radius: 99px; background: var(--paper-2); font-size: 13px; font-weight: 550; } .neighbors-portion.short { background: var(--berry-soft); color: var(--berry); }
+
+.neighbors-head { display: flex; gap: 24px; align-items: center; }
+.neighbors-back { display: inline-flex; gap: 6px; align-items: center; justify-self: start; text-decoration: none; font-weight: 600; font-size: 14px; }
+.neighbors-gift { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 20px; align-items: start; } .neighbors-gift h3 { font-size: 18px; }
+.neighbors-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px 14px; }
+.neighbors-option { display: flex; align-items: center; gap: 11px; border: 0; background: none; border-radius: 14px; padding: 6px; margin: 0 -6px; text-align: left; min-width: 0; line-height: 1.3; } .neighbors-option:hover:enabled { background: var(--paper-2); } .neighbors-option:disabled { cursor: default; }
+.neighbors-mood { color: var(--ink-3); } .neighbors-mood.loved { color: var(--berry); } .neighbors-mood.liked { color: var(--leaf); }
+.neighbors-tastes .badge { justify-self: start; }
+.neighbors-make { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 14px; align-items: start; padding-top: 12px; border-top: 1px solid var(--line); }
+.neighbors-now { display: grid; gap: 1px; }
+.neighbors-levels { list-style: none; margin: 0; padding: 0; display: grid; gap: 13px; }
+.neighbors-levels li { display: grid; grid-template-columns: 32px 1fr; gap: 12px; } .neighbors-levels b { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--berry-soft); color: var(--berry); } .neighbors-levels .done { opacity: .6; } .neighbors-memo { color: var(--amber); }
+.neighbors-dinner .fact, .neighbors-gift .fact { vertical-align: -.2em; } .neighbors-dinner .why .fact .i { color: inherit; margin: 0; }
+@media (max-width: 1080px) { .neighbors-side { display: block; columns: 2; column-gap: 18px; } .neighbors-side > .card { break-inside: avoid; margin-bottom: 18px; } .neighbors-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); } }

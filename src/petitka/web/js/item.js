@@ -31,7 +31,7 @@ export function ItemCard({ id }) {
       <div class="stack tight"><${Fact} name="Где взять">${data.where}<//><${Fact} name="Обитает">${facts.zone && `${facts.zone}${facts.habitat_name ? ', ' + facts.habitat_name : ''}`}<//>
         <${Fact} name="Когда">${spawn(facts)}<//><${Fact} name="Тень">${facts.shadow}<//><${Fact} name="Цена по звёздам">${facts.stars?.map(num).join(' · ')}<//>
         ${data.made_by && html`<${Fact} name="Чертёж">${data.made_by.ru}<//>`}</div>
-      <${People} title="Обожают" people=${likes.loved} tone="berry" icon="heart" /><${People} title="Нравится" people=${likes.liked} tone="leaf" icon="thumbs-up" /><${People} title="Вернут обратно" people=${likes.disliked} icon="prohibit" />
+      <${People} title="Обожают" people=${likes.loved} tone="berry" icon="heart" /><${People} title="Нравится" people=${likes.liked} tone="leaf" icon="thumbs-up" /><${People} title="Может не понравиться" people=${likes.unsure} tone="sun" icon="question" /><${People} title="Вернут обратно" people=${likes.disliked} icon="prohibit" />
       ${data.dish && html`<${Button} icon="cooking-pot" onClick=${() => { closeSheet(); go('/kitchen/' + id) }}>Рецепт на кухне<//>`}
       <${Uses} title="Подходит для блюд" items=${data.dishes} /><${Uses} title="Нужен для изготовления" items=${data.crafts} />
       ${data.link && html`<p class="small muted">Источник: <${Out} href=${data.link}>Miracle Parade<//></p>`}`

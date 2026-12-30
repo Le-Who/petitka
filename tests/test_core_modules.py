@@ -8,7 +8,7 @@ import pytest
 
 from petitka import news
 from petitka.modules import bag, settings, today
-from petitka.plan import Card, pick
+from petitka.plan import Card, adjust, pick
 from petitka.web import UserError
 
 
@@ -42,17 +42,69 @@ def test_free_play_shows_everything_that_can_be_done():
     assert later == []
 
 
-def test_unticking_returns_what_was_spent_even_after_later_changes(app):
-    app.enter_demo()
+def first_gift(app):
     gift = next(row for row in app.day().cards if row.kind == "gift" and row.spend and not row.blocked)
     item, qty = next(iter(gift.spend.items()))
-    before = app.store.data("stock", item)["qty"]
-    today.done(app, {"id": gift.id})
-    with app.store.change("Нашлось ещё") as change:
-        change.put("stock", item, {"qty": before - qty + 5})
+    return gift, item, qty, app.store.data("stock", item)["qty"]
+
+
+def test_unticking_returns_what_was_spent_even_after_other_actions(app):
+    app.enter_demo()
+    gift, item, qty, before = first_gift(app)
+    change_id = today.done(app, {"id": gift.id})["change_id"]
+    with app.store.change("Ещё одно дело", "action") as change:
+        adjust(app, change, {}, {item: 4})
     today.undone(app, {"id": gift.id})
-    assert app.store.data("stock", item)["qty"] == before + 5
+    assert app.store.data("stock", item)["qty"] == before + 4
     assert not app.day().ctx.is_done(gift.id)
+    assert app.store.undo(change_id)["status"] == "already", "вторая отмена того же дела вернула бы предмет дважды"
+
+
+def test_a_fresh_count_is_trusted_more_than_an_undo(app):
+    app.enter_demo()
+    gift, item, qty, before = first_gift(app)
+    today.done(app, {"id": gift.id})
+    with app.store.change("Пересчёт", observed_at="2026-12-30T12:00:00+00:00") as change:
+        change.put("stock", item, {"qty": 7})
+    today.undone(app, {"id": gift.id})
+    assert app.store.data("stock", item)["qty"] == 7
+    assert not app.day().ctx.is_done(gift.id)
+
+
+def test_an_action_does_not_make_an_old_count_fresh(app):
+    app.enter_demo()
+    gift, item, qty, before = first_gift(app)
+    seen = app.store.get("stock", item)
+    today.done(app, {"id": gift.id})
+    after = app.store.get("stock", item)
+    assert (after.observed_at, after.source, after.data["qty"]) == (seen.observed_at, seen.source, before - qty)
+
+
+def test_unticking_after_a_restored_backup_keeps_everything_else(app):
+    """Отметка из копии принадлежит изменению «Восстановление». Отменять его целиком нельзя."""
+    apple = app.catalog.by_name("Яблоко")
+    for body in ({"id": "neighbor.1010", "home": True},):
+        today.resident(app, body)
+    bag.set_count(app, {"id": apple, "qty": 3})
+    today.done(app, {"id": "gift:neighbor.1010"})
+    content = settings.backup(app, {}).content
+    settings.wipe(app, {})
+    settings._restore(app, content)
+    today.undone(app, {"id": "gift:neighbor.1010"})
+    assert app.store.data("stock", apple)["qty"] == 3
+    assert app.store.data("neighbor", "neighbor.1010")["home"] is True
+
+
+def test_sample_planet_cannot_wipe_or_replace_real_data(app):
+    bag.set_count(app, {"id": app.catalog.by_name("Яблоко"), "qty": 5})
+    content = settings.backup(app, {}).content
+    app.enter_demo()
+    with pytest.raises(UserError):
+        settings.wipe(app, {})
+    with pytest.raises(UserError):
+        settings._restore(app, content)
+    app.leave_demo()
+    assert app.store.data("stock", app.catalog.by_name("Яблоко"))["qty"] == 5
 
 
 def test_same_card_cannot_be_ticked_twice(app):

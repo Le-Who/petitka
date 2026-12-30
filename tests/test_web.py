@@ -3,6 +3,7 @@
 import json
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -58,3 +59,26 @@ def test_icon_name_cannot_leave_the_folder(app):
     assert app.icons.path("../petitka.sqlite3") is None
     assert app.icons.path("a/../../x.png") is None
     assert app.icons.path("30220_Item.webp").parent == app.icons.folder
+
+
+def test_double_click_spends_once(call, app):
+    """Два нажатия приходят одновременно в разных потоках. Засчитывается одно."""
+    apple = app.catalog.by_name("Яблоко")
+    with app.store.change("Планета") as change:
+        change.put("neighbor", "neighbor.1010", {"home": True, "bond": 3, "memo": False})
+        change.put("stock", apple, {"qty": 3})
+    assert app.day().card("gift:neighbor.1010").spend == {apple: 1}
+    with ThreadPoolExecutor(8) as pool:
+        answers = list(pool.map(lambda _: call("/api/today/done", {"id": "gift:neighbor.1010"})[0], range(8)))
+    assert sorted(answers) == [200] + [400] * 7
+    assert app.store.data("stock", apple)["qty"] == 2
+
+
+def test_click_on_the_sample_never_lands_on_the_real_planet(call, app):
+    apple = app.catalog.by_name("Яблоко")
+    call("/api/bag/set", {"id": apple, "qty": 3}, **{"X-Planet": "own"})
+    call("/api/settings/demo", {"on": True}, **{"X-Planet": "own"})
+    call("/api/settings/demo", {"on": False}, **{"X-Planet": "demo"})
+    status, answer = call("/api/bag/set", {"id": apple, "qty": 99}, **{"X-Planet": "demo"})
+    assert status == 400, answer
+    assert app.store.data("stock", apple)["qty"] == 3

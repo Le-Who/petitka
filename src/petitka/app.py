@@ -82,6 +82,7 @@ class App:
         self.capture: Any = None  # захват снимка по горячей клавише
         self._day: tuple[tuple, Day] | None = None
         self._day_lock = threading.RLock()
+        self.changing = threading.RLock()  # правки игрока идут по одной, чтобы два нажатия не потратили предмет дважды
 
     # Данные ---------------------------------------------------------------------
 
@@ -98,20 +99,28 @@ class App:
         from .demo import fill
         store = Store(":memory:")
         store.version = self.store.version + 1
-        self.demo_store = store
-        fill(self)
+        with self.changing:
+            self.demo_store = store
+            try:
+                fill(self)
+            except BaseException:
+                self.demo_store = None
+                raise
         self.events.publish("version", version=self.store.version)
 
     def leave_demo(self) -> None:
-        if self.demo_store:
+        with self.changing:
+            if not self.demo_store:
+                return
             version = self.demo_store.version
-            self.demo_store.close()
             self.demo_store = None
             self.own_store.version = max(self.own_store.version, version) + 1
-            self.events.publish("version", version=self.store.version)
+        self.events.publish("version", version=self.store.version)
 
     def settings(self) -> dict:
-        own = self.own_store.data("settings", "app")
+        own = {key: value for key, value in self.own_store.data("settings", "app").items() if key in SETTINGS}
+        if own.get("server") not in SERVERS:
+            own.pop("server", None)
         if not self.is_demo:
             return {**SETTINGS, **own}
         return {**SETTINGS, **self.store.data("settings", "app"), **{key: own[key] for key in DEVICE & own.keys()}}
@@ -163,19 +172,20 @@ class App:
 
     def complete(self, card_id: str, extra: dict | None = None) -> str:
         """Отмечает карточку выполненной и списывает потраченное. Возвращает номер изменения для отмены."""
-        day = self.day()
-        card = day.card(card_id)
-        if card is None:
-            raise UserError("План уже изменился. Посмотрите на обновлённый список.")
-        if card.done:
-            raise UserError("Это уже отмечено.")
-        with self.store.change(card.title, "action") as change:
-            change.put("done", f"{day.ctx.clock.game_day.isoformat()}|{card.id}",
-                       {"module": card.module, "kind": card.kind, "title": card.title, "person": card.person,
-                        "spend": card.spend, "gain": card.gain, "at": utc_now()})
-            adjust(self, change, card.spend, card.gain)
-            if hook := getattr(self.modules.get(card.module), "complete", None):
-                hook(self, change, card, extra or {})
+        with self.changing:
+            day = self.day()
+            card = day.card(card_id)
+            if card is None:
+                raise UserError("План уже изменился. Посмотрите на обновлённый список.")
+            if card.done:
+                raise UserError("Это уже отмечено.")
+            with self.store.change(card.title, "action") as change:
+                change.put("done", f"{day.ctx.clock.game_day.isoformat()}|{card.id}",
+                           {"module": card.module, "kind": card.kind, "title": card.title, "person": card.person,
+                            "spend": card.spend, "gain": card.gain, "at": utc_now(), "change": change.id})
+                adjust(self, change, card.spend, card.gain)
+                if hook := getattr(self.modules.get(card.module), "complete", None):
+                    hook(self, change, card, extra or {})
         return change.id
 
     def receive_capture(self, image: Any, meta: dict) -> None:

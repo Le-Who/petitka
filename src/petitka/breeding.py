@@ -82,7 +82,8 @@ class Garden:
         self.pairs: dict[str, list[Pair]] = {}
         for row in catalog.flower_pairs:
             self.pairs.setdefault(row["result"], []).append((row["a"], row["b"]))
-        self.results: dict[frozenset[str], str] = {frozenset(pair): result for result, pairs in self.pairs.items() for pair in pairs}
+        self.results: dict[frozenset[str], str] = {frozenset(pair): result
+                                                   for result, pairs in self.pairs.items() for pair in pairs}
 
     @cached_property
     def children(self) -> dict[str, list[str]]:
@@ -185,7 +186,8 @@ class Garden:
 
     def _effort(self, route: Route) -> tuple:
         sources = [self.source(colour) for colour in route.needs]
-        rare = sum(ISLET_GRADES.index(self.grade(colour) or "обычный") for colour in route.needs if self.source(colour) == "islet")
+        dug = [colour for colour in route.needs if self.source(colour) == "islet"]
+        rare = sum(ISLET_GRADES.index(self.grade(colour) or "обычный") for colour in dug)
         single = sum((step.result, *step.pair) in SINGLE_SOURCE for step in route.steps)
         return sources.count("unknown"), route.generations, len(route.steps), rare, single, [step.pair for step in route.steps]
 

@@ -6,6 +6,7 @@ from ..app import App
 from ..catalog import KIND_NAMES
 from ..store import SOURCES
 from ..web import Router, UserError
+from .neighbors import taste
 from .today import where
 
 router = Router("bag")
@@ -68,15 +69,11 @@ def item_card(app: App, query: dict) -> dict:
     item = app.catalog.item(key)
     if item is None:
         raise UserError("Такого предмета нет в справочнике.")
-    catalog, tags = app.catalog, set(item.get("tags") or ())
-    likes = {"loved": [], "liked": [], "disliked": []}
+    catalog = app.catalog
+    likes = {"loved": [], "liked": [], "disliked": [], "unsure": []}
     for person in catalog.neighbors.values():
-        if person["role"] != "neighbor":
-            continue
-        for mood in ("loved", "disliked", "liked"):
-            if key in person[mood] or (mood != "loved" and tags & set(person.get(f"{mood}_tags") or ())):
-                likes[mood].append(catalog.neighbor_brief(person["id"]))
-                break
+        if person["role"] == "neighbor" and (mood := taste(catalog, person["id"], key).mood) in likes:
+            likes[mood].append(catalog.neighbor_brief(person["id"]))
     uses = [catalog.brief(use) | {"dish": "dish" in catalog.items[use]} for use in catalog.used_in.get(key, ())]
     collect = app.store.get("collect", key)
     return {"item": row_view(app, key), "kind": KIND_NAMES.get(item["kind"]), "desc": item.get("desc"), "sell": item.get("sell"),

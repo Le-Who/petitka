@@ -54,23 +54,28 @@ class Router:
     get:    handler(app, query: dict) -> dict
     post:   handler(app, body: dict) -> dict
     upload: handler(app, path: Path, query: dict) -> dict; временный файл живёт до конца вызова
+
+    Правки идут строго по одной. waits=True: команда ждёт интернет или окно и не должна задерживать остальные.
     """
 
     def __init__(self, name: str):
         self.name = name
         self.handlers: dict[tuple[str, str], Callable[..., Any]] = {}
+        self.waiting: set[Callable[..., Any]] = set()
 
-    def _add(self, method: str, path: str) -> Callable:
+    def _add(self, method: str, path: str, waits: bool = False) -> Callable:
         def keep(handler: Callable) -> Callable:
             self.handlers[method, path] = handler
+            if waits:
+                self.waiting.add(handler)
             return handler
         return keep
 
     def get(self, path: str) -> Callable:
         return self._add("GET", path)
 
-    def post(self, path: str) -> Callable:
-        return self._add("POST", path)
+    def post(self, path: str, *, waits: bool = False) -> Callable:
+        return self._add("POST", path, waits)
 
     def upload(self, path: str) -> Callable:
         return self._add("UPLOAD", path)
@@ -147,6 +152,13 @@ def build(app: App, token: str, port: int) -> Starlette:
                 **headers, "Content-Disposition": f"attachment; filename*=UTF-8''{quote(result.name)}"})
         return JSONResponse(result if result is not None else {}, headers=headers)
 
+    def change(handler: Callable, planet: str | None, *args: Any) -> Any:
+        """Одна правка. planet: какую планету видел игрок, когда нажал кнопку."""
+        with app.changing:
+            if planet not in (None, "demo" if app.is_demo else "own"):
+                raise UserError("Уже открыта другая планета. Посмотрите на обновлённый экран.")
+            return handler(app, *args)
+
     async def call(request: Request, module: str, path: str, query: dict) -> Any:
         if request.method == "GET":
             handler = app.handler(module, "GET", path)
@@ -161,7 +173,7 @@ def build(app: App, token: str, port: int) -> Starlette:
                             raise UserError("Файл слишком большой. Предел: 600 МБ.")
                         file.write(chunk)
                 before = app.store.version
-                result = await run_in_threadpool(handler, app, target, query)
+                result = await run_in_threadpool(change, handler, request.headers.get("x-planet"), target, query)
         else:
             handler = app.handler(module, "POST", path)
             raw = await request.body()
@@ -171,7 +183,10 @@ def build(app: App, token: str, port: int) -> Starlette:
             if not isinstance(body, dict):
                 raise UserError("Непонятный запрос.")
             before = app.store.version
-            result = await run_in_threadpool(handler, app, body)
+            if handler in app.modules[module].router.waiting:
+                result = await run_in_threadpool(handler, app, body)
+            else:
+                result = await run_in_threadpool(change, handler, request.headers.get("x-planet"), body)
         if app.store.version != before:
             app.events.publish("version", version=app.store.version)
         return result

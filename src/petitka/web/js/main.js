@@ -1,6 +1,6 @@
 // Оболочка: меню, страницы, всплывающие панели и сообщения.
-import { html, render, useState, useEffect, useRef, Icon, Button, Loading, Fail, cls, useApi, useRoute, bindOverlay, connect,
-  isCompact, act, Search, Item, Empty, get, listen, toast, openPicker, openItem } from './kit.js'
+import { html, render, useState, useEffect, useMemo, useRef, Icon, Button, Loading, Fail, cls, useApi, useRoute, bindOverlay, connect,
+  isCompact, act, planet, Search, Item, Empty, get, listen, toast, openPicker, openItem } from './kit.js'
 import { ItemCard } from './item.js'
 
 const PAGES = [
@@ -54,6 +54,29 @@ function PickerBody({ options, close }) {
       : found && html`<${Empty} icon="magnifying-glass" title=${text ? 'Ничего не нашлось' : 'Начните вводить название'} />`}`
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([hidden]), select, textarea, [tabindex="0"]'
+
+/** Боковая панель. Фокус остаётся внутри, а после закрытия возвращается туда, откуда панель открыли. */
+function Sheet({ sheet, close }) {
+  const box = useRef(), opener = useMemo(() => document.activeElement, [])
+  useEffect(() => {
+    (box.current.querySelector('[autofocus]') || box.current).focus()
+    return () => opener?.isConnected && opener.focus()
+  }, [])
+  const hold = event => {
+    if (event.key !== 'Tab') return
+    const all = [...box.current.querySelectorAll(FOCUSABLE)].filter(node => node.offsetParent)
+    const edge = event.shiftKey ? all[0] : all.at(-1), next = event.shiftKey ? all.at(-1) : all[0]
+    if (document.activeElement === edge || document.activeElement === box.current && event.shiftKey) { event.preventDefault(); next?.focus() }
+  }
+  const body = sheet.kind === 'item' ? html`<${ItemCard} id=${sheet.item} />`
+    : sheet.kind === 'picker' ? html`<${PickerBody} options=${sheet} close=${close} />` : sheet.render(close)
+  return html`<div class=${cls('veil', sheet.center && 'center')} onMouseDown=${event => event.target === event.currentTarget && close()}>
+    <aside class=${cls('sheet', sheet.wide && 'wide')} role="dialog" aria-modal="true" aria-label=${sheet.title || 'Подробнее'} tabindex="-1" ref=${box} onKeyDown=${hold}>
+      <header><h2>${sheet.title || (sheet.kind === 'picker' ? 'Выберите предмет' : '')}</h2><${Button} kind="ghost" icon="x" title="Закрыть" onClick=${close} /></header>
+      ${body}</aside></div>`
+}
+
 function Overlay() {
   const [sheets, setSheets] = useState([]), [toasts, setToasts] = useState([])
   const serial = useRef(0)
@@ -77,13 +100,8 @@ function Overlay() {
     return () => removeEventListener('keydown', keys)
   }, [])
   const undo = row => { setToasts(list => list.filter(other => other.id !== row.id)); act('/today/undo', { change_id: row.undo }, 'Отменено') }
-  const body = sheet => sheet.kind === 'item' ? html`<${ItemCard} id=${sheet.item} />`
-    : sheet.kind === 'picker' ? html`<${PickerBody} options=${sheet} close=${close} />` : sheet.render(close)
-  return html`${sheets.map(sheet => html`<div class=${cls('veil', sheet.center && 'center')} key=${sheet.id} onMouseDown=${event => event.target === event.currentTarget && close()}>
-      <aside class=${cls('sheet', sheet.wide && 'wide')} role="dialog" aria-modal="true" aria-label=${sheet.title || 'Подробнее'}>
-        <header><h2>${sheet.title || (sheet.kind === 'picker' ? 'Выберите предмет' : '')}</h2><${Button} kind="ghost" icon="x" title="Закрыть" onClick=${close} /></header>
-        ${body(sheet)}</aside></div>`)}
-    <div class="toasts" role="status">${toasts.map(row => html`<div class=${cls('toast', row.bad && 'bad')} key=${row.id}>${row.text}
+  return html`${sheets.map(sheet => html`<${Sheet} key=${sheet.id} sheet=${sheet} close=${close} />`)}
+    <div class=${cls('toasts', sheets.length > 0 && 'up')} role="status">${toasts.map(row => html`<div class=${cls('toast', row.bad && 'bad')} key=${row.id}>${row.text}
       ${row.undo && html`<${Button} small icon="arrow-counter-clockwise" onClick=${() => undo(row)}>Отменить<//>`}</div>`)}</div>`
 }
 
@@ -96,6 +114,7 @@ function Shell() {
   if (state.error && !state.data) return html`<${Fail} error=${state.error} retry=${state.reload} />`
   if (!state.data) return null
   const { demo, onboarded, badges, theme } = state.data
+  planet.shown = demo ? 'demo' : 'own'
   if (localStorage.getItem('petitka-theme') !== theme) window.setTheme(theme)
   if (isCompact) return html`<${Screen} name="compact" args=${args} />`
   if (!onboarded && !demo) return html`<div class="main" style="height:100vh"><${Screen} name="welcome" args=${args} /></div>`

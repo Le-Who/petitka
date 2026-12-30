@@ -155,6 +155,7 @@ button.card:hover, a.card:hover { transform: translateY(-2px); box-shadow: 0 1px
 .field { display: grid; gap: 6px; } .field > span { font-weight: 600; font-size: 14px; }
 
 /* Метки */
+.stack > .badge { justify-self: start; }
 .badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; background: var(--paper-3); color: var(--ink-2); white-space: nowrap; }
 .badge.leaf { background: var(--leaf-soft); color: var(--leaf); } .badge.sun { background: var(--sun-soft); color: var(--amber); }
 .badge.berry { background: var(--berry-soft); color: var(--berry); } .badge.water { background: var(--water-soft); color: var(--water); } .badge.plum { background: var(--plum-soft); color: var(--plum); }
@@ -162,7 +163,7 @@ button.card:hover, a.card:hover { transform: translateY(-2px); box-shadow: 0 1px
 .why { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--ink-2); }
 .why li { display: grid; grid-template-columns: 16px 1fr; gap: 7px; } .why .i { margin-top: 2px; color: var(--leaf); }
 .i { flex: none; width: 1.25em; height: 1.25em; display: inline-block; vertical-align: -.25em; }
-.fact { border: 0; background: none; padding: 0; color: var(--ink-3); display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; border-radius: 6px; }
+.fact { border: 0; background: none; padding: 0; vertical-align: text-bottom; color: var(--ink-3); display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; border-radius: 6px; }
 .fact:hover { color: var(--ink); } .fact.reported, .fact.disputed { color: var(--amber); } .fact.unknown { color: var(--berry); }
 .bar { height: 8px; border-radius: 99px; background: var(--paper-3); overflow: hidden; } .bar i { display: block; height: 100%; border-radius: 99px; background: var(--leaf-bright); transition: width .3s; }
 .bar.sun i { background: var(--sun-deep); } .bar.berry i { background: var(--berry); }
@@ -198,6 +199,7 @@ button.item-row:hover { background: rgb(var(--shade) / .06); } [data-theme="nigh
 .loading { display: grid; gap: 14px; } .loading i { display: block; height: 96px; border-radius: var(--radius); background: var(--paper); opacity: .55; animation: breathe 1.4s ease-in-out infinite alternate; }
 @keyframes breathe { to { opacity: .25; } }
 .toasts { position: fixed; left: 50%; bottom: 22px; translate: -50% 0; display: grid; gap: 8px; z-index: 60; justify-items: center; pointer-events: none; width: max-content; max-width: calc(100vw - 24px); }
+.toasts.up { bottom: auto; top: 18px; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; background: var(--ink); color: var(--paper); border-radius: 999px; padding: 8px 10px 8px 18px; font-weight: 550; box-shadow: 0 16px 40px -14px rgb(0 0 0 / .5); animation: rise .22s ease-out; }
 .toast.bad { background: var(--berry); color: #fff; border-radius: 20px; padding-right: 18px; } [data-theme="night"] .toast.bad { color: #35101a; }
 .toast .btn { background: transparent; color: var(--sun); min-height: 30px; padding: 4px 10px; } [data-theme="night"] .toast .btn { color: var(--leaf-soft); }
@@ -206,6 +208,7 @@ button.item-row:hover { background: rgb(var(--shade) / .06); } [data-theme="nigh
 .veil.center { place-items: center; padding: 24px; }
 @keyframes fade { from { opacity: 0; } }
 .sheet { width: min(470px, 100vw); height: 100vh; background: var(--paper); padding: 20px 22px 30px; overflow-y: auto; display: grid; gap: 18px; align-content: start; box-shadow: -20px 0 60px -30px rgb(0 0 0 / .6); animation: slide .22s ease-out; }
+.sheet:focus { outline: none; }
 .sheet.wide { width: min(760px, 100vw); }
 .veil.center .sheet { height: auto; max-height: calc(100vh - 48px); border-radius: 26px; animation: rise .2s ease-out; }
 @keyframes slide { from { transform: translateX(40px); opacity: 0; } }

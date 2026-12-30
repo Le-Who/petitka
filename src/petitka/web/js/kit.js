@@ -9,6 +9,8 @@ export const isCompact = params.get('view') === 'compact'
 // Запросы ---------------------------------------------------------------------------------------
 
 let version = 0
+/** Какая планета сейчас на экране: своя или пример. Правка для другой планеты будет отклонена. */
+export const planet = { shown: null }
 const watchers = new Set()
 const listeners = new Set()
 const refresh = () => watchers.forEach(load => load())
@@ -23,7 +25,7 @@ function noteVersion(next) {
 async function call(method, path, body, headers) {
   let response
   try {
-    response = await fetch('/api' + path, { method, body, headers: { 'X-Petitka': token, ...headers } })
+    response = await fetch('/api' + path, { method, body, headers: { 'X-Petitka': token, ...(planet.shown && { 'X-Planet': planet.shown }), ...headers } })
   } catch {
     throw new Error('Петитка закрыта. Запустите её снова.')
   }
@@ -210,7 +212,7 @@ export function Stepper({ value, onChange, min = 0, max = 9999, label = 'Кол�
 
 export const Search = ({ value, onChange, placeholder = 'Название на русском или английском', autofocus }) => html`<label class="search">
   <${Icon} name="magnifying-glass" /><input class="input" type="search" value=${value} placeholder=${placeholder} aria-label=${placeholder}
-  ref=${node => autofocus && node && !node.dataset.ready && (node.dataset.ready = 1, node.focus())} onInput=${e => onChange(e.target.value)} /></label>`
+  autofocus=${autofocus} onInput=${e => onChange(e.target.value)} /></label>`
 
 export const Field = ({ label, note, children }) => html`<label class="field"><span>${label}</span>${children}${note && html`<small class="muted">${note}</small>`}</label>`
 export const Badge = ({ tone, icon, children, title }) => html`<span class=${cls('badge', tone)} title=${title}>${icon && html`<${Icon} name=${icon} />`}${children}</span>`

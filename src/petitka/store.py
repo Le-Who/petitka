@@ -45,6 +45,25 @@ class Record:
         return (datetime.now(UTC) - datetime.fromisoformat(self.observed_at)).total_seconds() / 3600
 
 
+def _check(row: Record) -> None:
+    """Запись из чужого файла. С неверным количеством план дня не посчитается, поэтому такую копию лучше не принимать."""
+    texts = (row.kind, row.key, row.source, row.updated_at)
+    if not all(isinstance(text, str) for text in texts) or not isinstance(row.data, dict):
+        raise TypeError
+    if not 0 <= float(row.confidence) <= 1 or datetime.fromisoformat(row.observed_at).tzinfo is None:
+        raise ValueError
+    if row.kind in ("stock", "keep"):
+        qty = row.data["qty"]
+        if not (type(qty) is int and qty >= 0 or qty is None and row.kind == "keep"):
+            raise ValueError
+
+
+def _same_count(now: dict | None, step: dict) -> bool:
+    """После действия запас меняли только другие действия, а игрок его не пересчитывал."""
+    before, after = step["before"], step["after"]
+    return step["kind"] == "stock" and bool(now and before and after) and now["observed_at"] == after["observed_at"]
+
+
 class BackupError(ValueError):
     """Файл копии нельзя восстановить. Текущие данные не изменены."""
 
@@ -157,16 +176,24 @@ class Store:
                                      (change.id, utc_now(), label, source, json.dumps(steps, ensure_ascii=False)))
                 self._db.execute("COMMIT")
             except BaseException:
-                self._db.execute("ROLLBACK")
-                self._read_all()
+                self._abandon()
                 raise
             if steps:
                 self.version += 1
 
+    def _abandon(self) -> None:
+        """Возвращает память к тому, что на диске. Когда место кончилось, SQLite уже откатил операцию сам."""
+        if self._db.in_transaction:
+            self._db.execute("ROLLBACK")
+        self._read_all()
+
     def undo(self, change_id: str) -> dict:
-        """Возвращает прежние значения. Записи, изменённые позже, не трогает: новое наблюдение важнее отмены."""
+        """Возвращает прежние значения. Записи, изменённые позже, не трогает: новое наблюдение важнее отмены.
+
+        Исключение: запасы, которые изменило действие. Пока их не пересчитали заново, возвращается разница.
+        """
         with self._lock:
-            row = self._db.execute("SELECT label, steps, undone_at FROM changes WHERE id=?", (change_id,)).fetchone()
+            row = self._db.execute("SELECT label, steps, undone_at, source FROM changes WHERE id=?", (change_id,)).fetchone()
             if row is None:
                 return {"status": "missing", "restored": 0, "kept": []}
             if row[2]:
@@ -177,27 +204,22 @@ class Store:
                 for step in json.loads(row[1]):
                     current = self._cache.get(step["kind"], {}).get(step["key"])
                     now = asdict(current) if current else None
-                    if now != step["after"]:
+                    if now == step["after"]:
+                        self._write(step["kind"], step["key"], step["before"])
+                    elif row[3] == "action" and _same_count(now, step):
+                        back = now["data"]["qty"] + step["before"]["data"]["qty"] - step["after"]["data"]["qty"]
+                        self._write("stock", step["key"], {**now, "data": {"qty": max(0, back)}, "updated_at": utc_now()})
+                    else:
                         kept.append({"kind": step["kind"], "key": step["key"]})
                         continue
-                    self._write(step["kind"], step["key"], step["before"])
                     restored += 1
                 self._db.execute("UPDATE changes SET undone_at=? WHERE id=?", (utc_now(), change_id))
                 self._db.execute("COMMIT")
             except BaseException:
-                self._db.execute("ROLLBACK")
-                self._read_all()
+                self._abandon()
                 raise
             self.version += 1
             return {"status": "ok", "restored": restored, "kept": kept, "label": row[0]}
-
-    def change_of(self, kind: str, key: str) -> str | None:
-        """Последнее неотменённое изменение, которое создало текущую запись."""
-        with self._lock:
-            for change_id, steps in self._db.execute("SELECT id, steps FROM changes WHERE undone_at IS NULL ORDER BY rowid DESC"):
-                if any(step["kind"] == kind and step["key"] == key and step["after"] for step in json.loads(steps)):
-                    return change_id
-        return None
 
     def history(self, limit: int = 50) -> list[dict]:
         with self._lock:
@@ -238,11 +260,11 @@ class Store:
         if not isinstance(packet, dict) or packet.get("app") != "petitka" or packet.get("format") != FORMAT:
             raise BackupError("Копия сделана другой версией приложения.")
         try:
+            if not isinstance(packet["records"], list):
+                raise TypeError
             rows = [Record(**row) for row in packet["records"]]
             for row in rows:
-                if not (isinstance(row.kind, str) and isinstance(row.key, str) and isinstance(row.data, dict)):
-                    raise TypeError
-                datetime.fromisoformat(row.observed_at)
+                _check(row)
         except (KeyError, TypeError, ValueError):
             raise BackupError("В копии есть нечитаемые записи. Данные не изменены.") from None
         fresh = {(row.kind, row.key) for row in rows}

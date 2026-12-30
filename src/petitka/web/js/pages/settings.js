@@ -70,12 +70,14 @@ function Copies({ data }) {
   }
   const old = () => openSheet('Автоматические копии', close => html`<p class="muted">Петитка сама сохраняет копию раз в день и хранит последние семь.</p>${data.copies.length === 0 && html`<p>Первая копия появится завтра.</p>`}
     ${data.copies.map(copy => html`<${Line} key=${copy.name} title=${copy.name.replace('.petitka', '')} note=${`${date(copy.at)}, ${time(copy.at)}`}><${Button} small onClick=${async () => { if (await act('/settings/restore-copy', { name: copy.name }, 'Копия восстановлена')) close() }}>Вернуть<//><//>`)}`)
+  const sample = html`<${Line} title="Пример планеты" note="Посмотреть, как всё выглядит с данными. Ваши записи не меняются."><${Button} small icon="planet" onClick=${() => act('/settings/demo', { on: !data.demo }, null)}>${data.demo ? 'Вернуться к своей' : 'Посмотреть'}<//><//>`
+  if (data.demo) return html`<${Card} title="Мои данные" icon="floppy-disk"><p class="muted small">Сейчас открыт пример. Копии, история и очистка появятся, когда вернётесь к своей планете.</p>${sample}<//>`
   return html`<${Card} title="Мои данные" icon="floppy-disk"><p class="muted small">${count(data.records, 'запись', 'записи', 'записей')} на этом компьютере. Никуда не отправляются.</p>
     <${Line} title="Резервная копия" note="Один файл. Его можно перенести на другой компьютер."><${Button} small icon="download-simple" onClick=${() => download('/settings/backup')}>Сохранить<//>
       <${Button} small icon="upload-simple" onClick=${() => file.current.click()}>Восстановить<//><input type="file" accept=".petitka" hidden ref=${file} onChange=${restore} /><//>
     <${Line} title="Автоматические копии" note=${data.copies.length ? `Последняя: ${date(data.copies[0].at)}` : 'Раз в день при запуске'}><${Button} small onClick=${old}>Показать<//><//>
     <${Line} title="История изменений" note="Любую правку и импорт можно отменить."><${Button} small icon="arrow-counter-clockwise" onClick=${() => openSheet('История изменений', () => html`<${History} />`)}>Открыть<//><//>
-    <${Line} title="Пример планеты" note="Посмотреть, как всё выглядит с данными. Ваши записи не меняются."><${Button} small icon="planet" onClick=${() => act('/settings/demo', { on: !data.demo }, null)}>${data.demo ? 'Вернуться к своей' : 'Посмотреть'}<//><//>
+    ${sample}
     <${Line} title="Начать заново" note="Очистит всё, кроме настроек. Копия сохранится автоматически."><${Button} small kind="danger" onClick=${() => confirm('Очистить все данные?', 'Запасы, соседи, коллекции, участки и цели станут пустыми. Перед этим сохранится копия.', 'Очистить', () => act('/settings/wipe', {}, 'Данные очищены'))}>Очистить<//><//><//>`
 }
 

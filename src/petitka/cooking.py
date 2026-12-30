@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
@@ -11,7 +10,7 @@ from math import floor
 
 from .catalog import Catalog, fold
 from .plan import Context
-from .stock import Stock, allocate
+from .stock import Cover, Stock, allocate
 
 Span = tuple[int, int]  # от и до. Одинаковые числа значат, что цена известна точно
 
@@ -20,7 +19,19 @@ GRADES = {2: "Редкое", 3: "Особое"}
 # У свободных слотов («Веганское блюдо / Мясное блюдо») точного списка нет. По наблюдениям игроков, это любые
 # овощи, рыба и морепродукты. Приложение даёт выбрать их вручную, но само не подставляет.
 VEGETABLE = {"vegetables", "mushroom", "bamboo-shoot"}
-MEAT = {"meat", "milk", "egg", "freshwater-fish", "saltwater-fish", "seafood", "crab", "shrimp", "lobster", "shellfish", "sea-urchin"}
+MEAT = {
+    "meat",
+    "milk",
+    "egg",
+    "freshwater-fish",
+    "saltwater-fish",
+    "seafood",
+    "crab",
+    "shrimp",
+    "lobster",
+    "shellfish",
+    "sea-urchin",
+}
 
 
 def grade(item: dict) -> int:
@@ -33,16 +44,29 @@ def special_reason(item: dict) -> str | None:
     if grade(item) == 1:
         return None
     if "crop" in item:
-        return {"strange": "Удивительный сорт", "plump": "Наливной сорт", "dreamcrown": "Сказочный сорт",
-                "radiant": "Королевский сорт"}[item["crop"]["grade"]]
+        return {
+            "strange": "Удивительный сорт",
+            "plump": "Наливной сорт",
+            "dreamcrown": "Сказочный сорт",
+            "radiant": "Королевский сорт",
+        }[item["crop"]["grade"]]
     return "Редкий цветок" if item["kind"] == "forage" else "Редкий улов"
 
 
 def _open_fits(catalog: Catalog, slot: dict) -> list[str]:
     classes = (VEGETABLE if "Vegetable" in slot["label_en"] else set()) | (MEAT if "Meat" in slot["label_en"] else set())
     level = (slot["grade"] or 2) - 1
-    return [key for key, item in catalog.items.items() if classes & set(item.get("counts") or ())
-            and (slot["grade"] is None or grade(item) == level)]
+    return [
+        key
+        for key, item in catalog.items.items()
+        if classes & set(item.get("counts") or ()) and (slot["grade"] is None or grade(item) == level)
+    ]
+
+
+def cost(catalog: Catalog, key: str) -> float:
+    """Чего стоит потратить продукт. Из равных по цене первым идёт более простой."""
+    item = catalog.items[key]
+    return (item.get("sell") or 0) + 0.01 * grade(item)
 
 
 @lru_cache(maxsize=2)
@@ -55,15 +79,30 @@ def base_slots(catalog: Catalog) -> dict[str, list[dict]]:
             is_open = not slot["fits"]
             every = _open_fits(catalog, slot) if is_open else slot["fits"]
             plain = [] if is_open else [fit for fit in every if slot["grade"] or grade(catalog.items[fit]) == 1]
-            rows.append({"index": index, "label": slot["label"], "grade": slot["grade"], "qty": slot["qty"], "fits": plain,
-                         "all": every, "open": is_open, "exact": slot["exact"], "count": slot["count"], "pick": None})
+            plain.sort(key=lambda fit: cost(catalog, fit))
+            rows.append(
+                {
+                    "index": index,
+                    "label": slot["label"],
+                    "grade": slot["grade"],
+                    "qty": slot["qty"],
+                    "fits": plain,
+                    "all": every,
+                    "open": is_open,
+                    "exact": slot["exact"],
+                    "count": slot["count"],
+                    "pick": None,
+                }
+            )
     return book
 
 
 def slots_for(catalog: Catalog, recipe: str, picks: dict[str, str]) -> list[dict]:
     """Слоты блюда с учётом того, что игрок выбрал сам."""
-    return [{**slot, "fits": [picks[key]], "pick": picks[key]} if (key := str(slot["index"])) in picks else slot
-            for slot in base_slots(catalog)[recipe]]
+    return [
+        {**slot, "fits": [picks[key]], "pick": picks[key]} if (key := str(slot["index"])) in picks else slot
+        for slot in base_slots(catalog)[recipe]
+    ]
 
 
 @lru_cache(maxsize=2)
@@ -92,14 +131,18 @@ def fans(catalog: Catalog) -> dict[str, list[tuple[str, str]]]:
 @lru_cache(maxsize=2)
 def tiers(catalog: Catalog) -> list[dict]:
     """Ступени мастерства блюда: на сколько процентов оно дороже."""
-    return [{"level": row["level"], "name": row["name"]["ru"], "from": row["from"], "bonus": int(row["price"]), "fail": row["fail"]}
-            for row in catalog.table("cooking", "proficiency")]
+    return [
+        {"level": row["level"], "name": row["name"]["ru"], "from": row["from"], "bonus": int(row["price"]), "fail": row["fail"]}
+        for row in catalog.table("cooking", "proficiency")
+    ]
 
 
 @lru_cache(maxsize=2)
 def meal_effects(catalog: Catalog) -> dict[str, dict]:
-    return {row["effect"]["ru"]: {"what": row["what"]["ru"], "length": (row.get("length") or {}).get("ru")}
-            for row in catalog.table("cooking", "meal-effects")}
+    return {
+        row["effect"]["ru"]: {"what": row["what"]["ru"], "length": (row.get("length") or {}).get("ru")}
+        for row in catalog.table("cooking", "meal-effects")
+    }
 
 
 # Деньги ----------------------------------------------------------------------------------------------------
@@ -111,8 +154,11 @@ class Prices:
     def __init__(self, ctx: Context):
         self.catalog = ctx.catalog
         now = ctx.clock.now
-        self.typed = {key: row.data["price"] for key, row in ctx.store.all("price").items()
-                      if datetime.fromisoformat(row.data["until"]) > now}
+        self.typed = {
+            key: row.data["price"]
+            for key, row in ctx.store.all("price").items()
+            if datetime.fromisoformat(row.data["until"]) > now
+        }
         self.wanted = wanted_crops(ctx)
         self.bonuses = {row["level"]: row["bonus"] for row in tiers(ctx.catalog)}
 
@@ -145,7 +191,9 @@ class Prices:
     def made(self, recipe: str, skill: int | None) -> Span | None:
         """Цена готового блюда из сумки. Из чего его сварили, уже не узнать, поэтому только вилка справочника."""
         dish = self.catalog.dishes[recipe]["dish"]
-        return None if None in (dish["low"], dish["high"]) else self.dish((dish["low"], dish["high"]), skill if dish["slots"] else 1)
+        return (
+            None if None in (dish["low"], dish["high"]) else self.dish((dish["low"], dish["high"]), skill if dish["slots"] else 1)
+        )
 
     def usual_profit(self, recipe: str, skill: int | None) -> Span | None:
         """Прибавка за мастерство на обычных продуктах, когда своих для расчёта не хватает."""
@@ -176,22 +224,52 @@ def wanted_crops(ctx: Context) -> dict[str, dict]:
         for group in week["groups"]:
             for crop in group["crops"]:
                 row = rows[fold(crop["en"])]
-                out[row["crop"][0]["ref"]] = {"min": row["min"], "max": row["max"], "base": row["base"],
-                                              "sure": group["value"] == 100, "until": week["end"]}
+                out[row["crop"][0]["ref"]] = {
+                    "min": row["min"],
+                    "max": row["max"],
+                    "base": row["base"],
+                    "sure": group["value"] == 100,
+                    "until": week["end"],
+                }
     return out
 
 
 # Порции ----------------------------------------------------------------------------------------------------
 
 
-def portions(slots: list[dict], counts: dict[str, int], price: Callable[[str], float], limit: int = MAX_PORTIONS) -> int:
+def cover(catalog: Catalog, slots: list[dict], counts: dict[str, int]) -> Cover:
+    """Закрывает слоты самыми простыми продуктами.
+
+    Всего нужно N штук, поэтому каждому слоту хватает самых дешёвых продуктов общим числом N: любой более дорогой
+    всегда можно заменить свободным из них. Отсечение не меняет ответ, но сильно ускоряет расчёт.
+    """
+    total = sum(slot["qty"] for slot in slots)
+    found = allocate(
+        [{**slot, "fits": _cheapest(slot["fits"], counts, total)} for slot in slots], counts, lambda key: cost(catalog, key)
+    )
+    found.slots = [{**row, "fits": slot["fits"]} for row, slot in zip(found.slots, slots, strict=True)]
+    return found
+
+
+def _cheapest(fits: list[str], counts: dict[str, int], total: int) -> list[str]:
+    kept, amount = [], 0
+    for fit in fits:
+        if (have := counts.get(fit, 0)) > 0:
+            kept.append(fit)
+            amount += have
+            if amount >= total:
+                break
+    return kept
+
+
+def portions(catalog: Catalog, slots: list[dict], counts: dict[str, int], limit: int = MAX_PORTIONS) -> int:
     """Сколько порций выйдет из этих количеств."""
     if not slots:
         return 0
     low, high = 0, min([limit, *(sum(counts.get(fit, 0) for fit in slot["fits"]) // slot["qty"] for slot in slots)])
     while low < high:
         middle = (low + high + 1) // 2
-        if allocate(times(slots, middle), counts, price).ok:
+        if cover(catalog, times(slots, middle), counts).ok:
             low = middle
         else:
             high = middle - 1
@@ -222,35 +300,38 @@ class Order:
         return self.use + self.held
 
 
-def arrange(orders: list[Order], stock: Stock) -> None:
+def arrange(catalog: Catalog, orders: list[Order], stock: Stock) -> None:
     """Делит общий запас между блюдами. Кто раньше в списке, тот первый, но продукты подбираются на все блюда сразу.
 
     Если первому блюду подходит и помидор, и капуста, а второму только помидор, первое получит капусту.
     """
     accepted: list[tuple[Order, list[dict]]] = []
+    counts = stock.free_counts()
 
     def fits(order: Order, qty: int) -> bool:
-        return stock.cover([slot for _, slots in accepted for slot in slots] + times(order.slots, qty)).ok
+        return cover(catalog, [slot for _, slots in accepted for slot in slots] + times(order.slots, qty), counts).ok
 
     for order in orders:
-        low, high = 0, order.qty if order.slots else 0
+        high = portions(catalog, order.slots, counts, order.qty)
+        low = high if high and fits(order, high) else 0  # чаще всего хватает сразу на всё
+        high = high if low else max(0, high - 1)
         while low < high:
             middle = (low + high + 1) // 2
             low, high = (middle, high) if fits(order, middle) else (low, middle - 1)
         order.ready = low
         if low:
             accepted.append((order, times(order.slots, low)))
-    joint = stock.cover([slot for _, slots in accepted for slot in slots])
+    joint = cover(catalog, [slot for _, slots in accepted for slot in slots], counts)
     start = 0
     for order, slots in accepted:
-        order.filled = joint.slots[start:start + len(slots)]
+        order.filled = joint.slots[start : start + len(slots)]
         order.use = sum((Counter(slot["use"]) for slot in order.filled), Counter())
         start += len(slots)
         claim(stock, order, order.use)
     for order in orders:
         if rest := order.qty - order.ready:
-            cover = stock.cover(order.slots, rest)
-            order.held, order.lack = cover.items, [slot for slot in cover.slots if slot["missing"]]
+            partial = cover(catalog, times(order.slots, rest), stock.free_counts())
+            order.held, order.lack = partial.items, [slot for slot in partial.slots if slot["missing"]]
             claim(stock, order, order.held)
 
 

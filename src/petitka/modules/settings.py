@@ -95,8 +95,14 @@ def daily_copy(app: App) -> None:
         old.unlink(missing_ok=True)
 
 
+def own_planet(app: App) -> None:
+    """Пока открыт пример, свои данные не видны, поэтому и менять их целиком нельзя."""
+    if app.is_demo:
+        raise UserError("Сейчас открыт пример планеты. Сначала вернитесь к своей.")
+
+
 def _restore(app: App, content: bytes) -> dict:
-    app.leave_demo()
+    own_planet(app)
     try:
         result = app.own_store.restore(content)
     except BackupError as error:
@@ -125,7 +131,7 @@ def history(app: App, query: dict) -> dict:
 @router.post("/wipe")
 def wipe(app: App, body: dict) -> dict:
     """Начать заново. Настройки остаются, перед очисткой делается копия."""
-    app.leave_demo()
+    own_planet(app)
     app.own_store.backup(app.folder / "backups" / f"перед очисткой {datetime.now():%Y-%m-%d %H-%M}.petitka")
     with app.own_store.change("Начать заново") as change:
         for kind in set(app.own_store.kinds()) - {"settings"}:
@@ -147,7 +153,7 @@ def _numbers(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.lstrip("v").split(".") if part.isdigit())
 
 
-@router.post("/update")
+@router.post("/update", waits=True)
 def update(app: App, body: dict) -> dict:
     """Спрашивает GitHub о новой версии. Только по кнопке."""
     try:

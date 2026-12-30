@@ -1,5 +1,10 @@
 """Хранилище: неизвестное не равно нулю, любую правку можно отменить, копия переносится целиком."""
 
+import io
+import json
+import sqlite3
+import zipfile
+
 import pytest
 
 from petitka.store import BackupError, Store
@@ -89,3 +94,41 @@ def test_broken_backup_is_refused_and_changes_nothing(store, content):
     with pytest.raises(BackupError):
         store.restore(content)
     assert store.get("stock", "crop.1").data["qty"] == 5
+
+
+@pytest.mark.parametrize("records", [
+    {}, [{"kind": "stock"}], [["stock", "crop.1", {"qty": 1}]],
+    *([{"kind": "stock", "key": "crop.1", "data": data, "observed_at": "2026-12-30T10:00:00+00:00", "source": "manual",
+        "confidence": 1.0, "updated_at": "2026-12-30T10:00:00+00:00"}]
+      for data in ({}, {"qty": -1}, {"qty": "5"}, {"qty": None}, {"qty": True}, [])),
+])
+def test_damaged_backup_is_refused_and_nothing_changes(tmp_path, records):
+    store = Store(tmp_path / "a.sqlite3")
+    with store.change("Запас") as change:
+        change.put("stock", "crop.1", {"qty": 5})
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as archive:
+        archive.writestr("petitka.json", json.dumps({"app": "petitka", "format": 1, "records": records}))
+    with pytest.raises(BackupError):
+        store.restore(packed.getvalue())
+    assert store.data("stock", "crop.1") == {"qty": 5}
+    store.close()
+
+
+def test_full_disk_leaves_memory_equal_to_the_file(tmp_path):
+    """Когда место кончилось, SQLite откатывает операцию сам. Память приложения должна вернуться вместе с ней."""
+    path = tmp_path / "a.sqlite3"
+    store = Store(path)
+    with store.change("Запас") as change:
+        change.put("stock", "crop.1", {"qty": 5})
+    pages = store._db.execute("PRAGMA page_count").fetchone()[0]
+    store._db.execute(f"PRAGMA max_page_count={pages}")
+    with pytest.raises(sqlite3.Error), store.change("Много") as change:
+        change.put("stock", "crop.1", {"qty": 1})
+        for number in range(400):
+            change.put("day", f"запись {number}", {"text": "длинный текст " * 200})
+    assert store.data("stock", "crop.1") == {"qty": 5}
+    store.close()
+    again = Store(path)
+    assert again.data("stock", "crop.1") == {"qty": 5}
+    again.close()

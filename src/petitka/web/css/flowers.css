@@ -1,0 +1,68 @@
+/* Цветы: каталог, дерево цепочки и клумба. */
+
+.flowers-book { gap: 0; padding-block: 6px; }
+.flowers-species { display: grid; grid-template-columns: 138px minmax(0, 1fr); gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+.flowers-species:first-child { border-top: 0; }
+.flowers-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px 10px; }
+.flowers-tile { display: grid; justify-items: center; gap: 5px; align-content: start; min-width: 0; }
+.flowers-tile .stepper { padding: 2px; } .flowers-tile .stepper button { width: 25px; height: 25px; } .flowers-tile .stepper input { width: 28px; font-size: 13px; }
+.flowers-tiles .item-pic { width: 78px; } .flowers-tiles .item-name { -webkit-line-clamp: 3; }
+
+.flowers-mixes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; }
+.flowers-mix { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 6px; margin-inline: -6px; border-radius: 14px; text-align: left; min-width: 0; }
+.flowers-mix:hover { background: var(--paper-2); }
+.flowers-sum { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--ink-3); }
+
+.flowers-tree-box { overflow-x: auto; padding: 6px 2px 10px; }
+.flowers-tree { display: flex; align-items: center; width: max-content; }
+.flowers-branch { position: relative; padding-right: 18px; }
+.flowers-branch::after { content: ""; position: absolute; right: 0; top: calc(50% - 1px); width: 18px; height: 2px; background: var(--line); }
+.flowers-twig { position: relative; padding: 5px 18px 5px 0; display: flex; justify-content: flex-end; }
+.flowers-twig::after { content: ""; position: absolute; right: 0; top: calc(50% - 1px); width: 18px; height: 2px; background: var(--line); }
+.flowers-twig::before { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.flowers-twig:first-child::before { top: calc(50% - 1px); } .flowers-twig:last-child::before { bottom: calc(50% - 1px); }
+.flowers-twig:only-child::before { display: none; }
+.flowers-node { width: 116px; display: grid; justify-items: center; gap: 4px; border: 0; background: none; padding: 6px 4px; border-radius: 14px; text-align: center; }
+.flowers-node:not(.root):hover { background: var(--paper-2); }
+.flowers-node .item-dot { position: relative; width: 60px; height: 60px; --s: 46px; border-radius: 16px; }
+.flowers-node.root .item-dot { width: 84px; height: 84px; --s: 66px; border-radius: 20px; } .flowers-node.root { cursor: default; }
+.flowers-node .item-qty { right: -7px; bottom: -3px; }
+.flowers-node-name { font-size: 12.5px; line-height: 1.25; font-weight: 600; }
+.flowers-node-from { font-size: 12px; color: var(--ink-2); } .flowers-node-from.have { color: var(--leaf); font-weight: 600; }
+
+.flowers-gather { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px 18px; }
+.flowers-step { grid-template-columns: 28px minmax(0, 1fr) 168px; align-items: center; gap: 14px; padding: 14px 18px; }
+.flowers-number { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--paper-3); font-weight: 700; font-size: 14px; }
+.flowers-parents { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--ink-3); } .flowers-parents > .i { flex: none; }
+.flowers-bush { display: grid; justify-items: center; align-content: start; align-self: start; gap: 6px; border: 0; background: none; padding: 0; text-align: center; flex: 1 1 0; min-width: 0; color: var(--ink); border-radius: 12px; }
+.flowers-step-side { justify-items: stretch; } .flowers-step-side .row { flex-wrap: wrap; gap: 4px; }
+
+.flowers-cuts { display: flex; gap: 4px; } .flowers-cuts i { flex: 1; height: 8px; border-radius: 99px; background: var(--paper-3); } .flowers-cuts i.on { background: var(--leaf-bright); }
+.flowers-cuts i.late { box-shadow: inset 0 0 0 1.5px var(--berry); } .flowers-cuts i.late.on { background: var(--berry); }
+
+.flowers-mini { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 2px; background: var(--paper-2); border-radius: var(--radius-s); padding: 10px; max-width: calc(var(--cols) * 34px + 20px); width: 100%; }
+.flowers-mini i { display: grid; aspect-ratio: 1; border-radius: 4px; background: var(--paper-3); min-width: 0; overflow: hidden; } .flowers-mini i.path { background: var(--sun-soft); } .flowers-mini i.block { background: var(--ink-3); }
+.flowers-mini .art { --s: 100%; }
+
+.flowers-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.flowers-swatch { width: 40px; height: 40px; display: grid; place-items: center; border: 1.5px solid var(--line); border-radius: 12px; background: none; padding: 0; }
+.flowers-swatch.on { border-color: var(--leaf-bright); background: var(--leaf-soft); }
+.flowers-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 4px; width: 100%; max-width: calc(var(--cols) * 62px); margin-inline: auto; touch-action: none; user-select: none; }
+.flowers-grid.dense { gap: 2px; }
+.flowers-cell { position: relative; display: grid; place-items: center; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 22%; background: var(--paper-2); color: var(--ink-3); }
+.flowers-grid .flowers-cell:hover { filter: brightness(.95); } .flowers-grid .flowers-cell:focus-visible { z-index: 1; }
+.flowers-cell .art { --s: 84%; pointer-events: none; } .flowers-cell .i { width: 44%; height: 44%; pointer-events: none; }
+.flowers-cell.sprout { background: var(--leaf-soft); } .flowers-cell.sprout > i { width: 24%; aspect-ratio: 1; border-radius: 50%; background: var(--leaf-bright); opacity: .7; }
+.flowers-cell.path { background: var(--sun-soft); color: var(--amber); } .flowers-cell.block { background: var(--ink-3); color: var(--paper); }
+.flowers-cell.plant { background: var(--r1-soft); } .flowers-cell.q2 { background: var(--r2-soft); } .flowers-cell.q3 { background: var(--r3-soft); } .flowers-cell.q4 { background: var(--r4-soft); }
+.flowers-cell.bad { box-shadow: inset 0 0 0 2px var(--berry); }
+.flowers-total { display: inline-flex; align-items: center; gap: 4px; }
+.flowers-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; } .flowers-legend > span { display: inline-flex; align-items: center; gap: 7px; } .flowers-legend .flowers-cell { width: 18px; flex: none; }
+.flowers-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 24px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--ink-2); }
+.flowers-rules .fact, .flowers-chance .fact { vertical-align: text-bottom; }
+
+@media (max-width: 1080px) {
+  .flowers-species { grid-template-columns: 116px minmax(0, 1fr); }
+  .flowers-step { grid-template-columns: 28px minmax(0, 1fr); } .flowers-step-side { grid-column: 2; display: flex; align-items: center; gap: 10px; }
+}
+.flowers-cell.grown { box-shadow: inset 0 0 0 2px var(--plum); }

@@ -192,7 +192,10 @@ def _by_value(card: Card) -> tuple:
 
 
 def adjust(app: App, change: Any, spend: dict[str, int], gain: dict[str, int]) -> None:
-    """Списывает и добавляет предметы. Неизвестное количество остаётся неизвестным, а не становится нулём."""
+    """Списывает и добавляет предметы. Неизвестное количество остаётся неизвестным, а не становится нулём.
+
+    Время и источник наблюдения прежние: действие не пересчитывает запас, а только сдвигает его.
+    """
     moves: dict[str, int] = defaultdict(int)
     for item, qty in gain.items():
         moves[item] += qty
@@ -201,7 +204,8 @@ def adjust(app: App, change: Any, spend: dict[str, int], gain: dict[str, int]) -
     for item, delta in moves.items():
         record = app.store.get("stock", item)
         if record:
-            change.put("stock", item, {"qty": max(0, record.data["qty"] + delta)}, confidence=record.confidence)
+            change.put("stock", item, {"qty": max(0, record.data["qty"] + delta)}, observed_at=record.observed_at,
+                       source=record.source, confidence=record.confidence)
         elif delta > 0:
             # Сколько было раньше, неизвестно: сейчас точно не меньше добавленного.
             change.put("stock", item, {"qty": delta}, confidence=0.5)

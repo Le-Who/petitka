@@ -13,7 +13,13 @@ from math import ceil
 
 from .catalog import Catalog
 
-GOALS = {"plump": "Наливной", "strange": "Удивительный", "dreamcrown": "Сказочный", "radiant": "Сияющий", "regular": "Обычный урожай"}
+GOALS = {
+    "plump": "Наливной",
+    "strange": "Удивительный",
+    "dreamcrown": "Сказочный",
+    "radiant": "Сияющий",
+    "regular": "Обычный урожай",
+}
 MODES = {"collection": "Коллекция", "profit": "Прибыль", "recipes": "Для рецептов", "easy": "Меньше действий"}
 CROWNS = ("dreamcrown", "radiant")
 MAX_SIDE = 16
@@ -21,9 +27,21 @@ PLOT_LIMIT = 90
 YIELD, QUALITY, SPEED = "item.20080", "item.20081", "item.20082"
 QUALITY_BONUS, YIELD_BONUS = 100, 60
 # Цветы нужного цвета, которые советует гайд Miracle Parade.
-FLOWERS = {"Red": "forage.52022", "Yellow": "forage.52004", "Green or cyan": "forage.56204", "Cyan": "forage.50306",
-           "Blue": "forage.50205", "Purple": "forage.56201"}
-CROP_COLORS = {"Red": "color:red", "Yellow": "color:yellow", "Green or cyan": "color:green", "Blue": "color:blue", "Purple": "color:purple"}
+FLOWERS = {
+    "Red": "forage.52022",
+    "Yellow": "forage.52004",
+    "Green or cyan": "forage.56204",
+    "Cyan": "forage.50306",
+    "Blue": "forage.50205",
+    "Purple": "forage.56201",
+}
+CROP_COLORS = {
+    "Red": "color:red",
+    "Yellow": "color:yellow",
+    "Green or cyan": "color:green",
+    "Blue": "color:blue",
+    "Purple": "color:purple",
+}
 
 
 def words(n: int, one: str, few: str, many: str) -> str:
@@ -32,12 +50,13 @@ def words(n: int, one: str, few: str, many: str) -> str:
     return f"{n} {form}"
 
 
-def beds(n: int) -> str:
-    return words(n, "грядка", "грядки", "грядок")
+def plants(n: int) -> str:
+    return words(n, "растение", "растения", "растений")
 
 
 def percent(part: float) -> str:
-    value = part * 100
+    """Проценты для игрока. Случайность не бывает полной, поэтому 100 не показываем."""
+    value = min(99.0, part * 100)
     return f"{value:.1f}".replace(".", ",") if value < 10 and round(value, 1) != round(value) else str(round(value))
 
 
@@ -50,11 +69,14 @@ class Rules:
     def __init__(self, catalog: Catalog):
         self.catalog = catalog
         self.levels = {row["level"]: row for row in catalog.table("farming", "levels")}
-        self.grade_level = {"regular": 1, "stunted": 1, "plump": 1, "strange": 1, "dreamcrown": 6, "radiant": 12}
+        self.grade_level = {"regular": 0, "stunted": 0, "plump": 1, "strange": 1, "dreamcrown": 6, "radiant": 12}
         self.items = {row["item"]: (key, row["grade"]) for key, crop in catalog.farm.items() for row in crop["grades"]}
-        self.seed_level = {f"item.{row['itemId']}": level for level, entry in self.levels.items()
-                           for row in (entry.get("unlockedItems") or []) + (entry.get("reward") or [])
-                           if level <= 6 and row.get("itemId")}
+        self.seed_level = {
+            f"item.{row['itemId']}": level
+            for level, entry in self.levels.items()
+            for row in (entry.get("unlockedItems") or []) + (entry.get("reward") or [])
+            if level <= 6 and row.get("itemId")
+        }
 
     def grade_item(self, crop: str, grade: str) -> str:
         return next(row["item"] for row in self.catalog.farm[crop]["grades"] if row["grade"] == grade)
@@ -64,7 +86,11 @@ class Rules:
 
     def _step(self, table: str, crop: str, points: int) -> dict:
         name = self.catalog.farm[crop]["en"]
-        rows = [row for row in self.catalog.table("farming", table) if name in row["crops"]["en"].split(", ") and row["points"] <= points]
+        rows = [
+            row
+            for row in self.catalog.table("farming", table)
+            if name in row["crops"]["en"].split(", ") and row["points"] <= points
+        ]
         return max(rows, key=lambda row: row["points"])
 
     def odds(self, crop: str, watered: int, quality: bool = False, friend: bool = False) -> dict:
@@ -84,8 +110,16 @@ class Rules:
         name = self.catalog.farm[crop]["en"]
         rows = [row for row in self.catalog.table("farming", "radiant-colors") if row["crop"]["en"] == name]
         total = sum(row["base"] for row in rows)
-        return [{"item": row["variant"][0]["ref"], "color": row["color"]["en"], "color_ru": row["color"]["ru"].lower(),
-                 "base": row["base"] / total, "boosted": row["boosted"] / (total - row["base"] + row["boosted"])} for row in rows]
+        return [
+            {
+                "item": row["variant"][0]["ref"],
+                "color": row["color"]["en"],
+                "color_ru": row["color"]["ru"].lower(),
+                "base": row["base"] / total,
+                "boosted": row["boosted"] / (total - row["base"] + row["boosted"]),
+            }
+            for row in rows
+        ]
 
 
 # Геометрия --------------------------------------------------------------------------------------------
@@ -159,9 +193,11 @@ class Pair:
 
 def solid(grid: Grid, free: int, count: int, same: int = 0, other: int = 0) -> int:
     """Сплошной блок одной культуры: у как можно большего числа грядок три одинаковых соседа."""
+
     def score(mask: int) -> int:
         touches, crowded = grid.touching(mask, mask | same)
         return 5 * touches + 10 * crowded - 5 * grid.touching(mask, other)[0]
+
     return max(grid.windows(free, count), key=score, default=0)
 
 
@@ -175,15 +211,21 @@ def checkered(grid: Grid, free: int, count: int, same: int = 0) -> tuple[int, in
 
     area = max(grid.windows(free, count), key=score, default=0)
     halves = [(area & dark, area & ~dark), (area & ~dark, area & dark)]
-    return max(halves, key=lambda half: (half[0].bit_count() - 4 * grid.touching(half[0], same)[0]))
+    return max(halves, key=lambda half: half[0].bit_count() - 4 * grid.touching(half[0], same)[0])
 
 
-def crown_pairs(grid: Grid, free: int, plump: set[int], strange: set[int], young: int, count: int) -> list[Pair]:
-    """Расставляет пары: сначала там, где работают оба квадрата, затем там, где родителей не надо пересаживать."""
+def crown_pairs(
+    grid: Grid, free: int, plump: set[int], strange: set[int], young: int, count: int, roomy: bool = False
+) -> list[Pair]:
+    """Расставляет пары: сначала там, где работают оба квадрата, затем там, где родителей не надо пересаживать.
+
+    roomy оставляет вокруг место для растений нужного цвета.
+    """
     found: list[Pair] = []
+    whole = free
     plump, strange = set(plump), set(strange)
     while len(found) < count:
-        best = max(_pair_options(grid, free, plump, strange, young), key=lambda option: option[0], default=None)
+        best = max(_pair_options(grid, free, plump, strange, young, roomy), key=lambda option: option[0], default=None)
         if best is None:
             break
         pair = best[1]
@@ -193,12 +235,14 @@ def crown_pairs(grid: Grid, free: int, plump: set[int], strange: set[int], young
         young &= ~used
         plump -= set(pair.plump)
         strange -= set(pair.strange)
-    if count == 2 and sum(len(pair.new) for pair in found) < 8 and not plump and not strange and (cross := _cross(grid, free, found)):
+    if count == 2 and sum(len(pair.new) for pair in found) < 8 and not plump and not strange and (cross := _cross(grid, whole)):
         return [cross]
     return found
 
 
-def _pair_options(grid: Grid, free: int, plump: set[int], strange: set[int], young: int) -> Iterator[tuple[tuple, Pair]]:
+def _pair_options(
+    grid: Grid, free: int, plump: set[int], strange: set[int], young: int, roomy: bool
+) -> Iterator[tuple[tuple, Pair]]:
     for row in range(grid.rows):
         for col in range(grid.cols):
             for down, right in ((0, 1), (1, 0)):
@@ -207,22 +251,22 @@ def _pair_options(grid: Grid, free: int, plump: set[int], strange: set[int], you
                     continue
                 new = []
                 for step in (-1, 1):
-                    side = grid.bit(row + step * right, col + step * down) | grid.bit(row + down + step * right, col + right + step * down)
+                    side = grid.bit(row + step * right, col + step * down) | grid.bit(
+                        row + down + step * right, col + right + step * down
+                    )
                     if side.bit_count() == 2 and side & (free | young) == side:
                         new += grid.cells(side)
                 if not new:
                     continue
+                room = (grid.ring(first | second | sum(1 << cell for cell in new)) & free).bit_count() if roomy else 0
                 for a, b in ((first, second), (second, first)):
                     p, s = a.bit_length() - 1, b.bit_length() - 1
                     if (a & free or p in plump) and (b & free or s in strange):
-                        yield (len(new), (p in plump) + (s in strange), -row, -col), Pair((p,), (s,), tuple(new))
+                        yield (len(new), (p in plump) + (s in strange), room, -row, -col), Pair((p,), (s,), tuple(new))
 
 
-def _cross(grid: Grid, free: int, taken: list[Pair]) -> Pair | None:
+def _cross(grid: Grid, free: int) -> Pair | None:
     """Крест: две пары в центре квадрата 4 на 4 и восемь новых растений вокруг."""
-    for pair in taken:
-        free |= sum(1 << cell for cell in (*pair.plump, *pair.strange, *pair.new))
-        free |= grid.ring(free) & free
     for row in range(grid.rows - 3):
         for col in range(grid.cols - 3):
             at = [[grid.bit(row + r, col + c) for c in range(4)] for r in range(4)]
@@ -308,8 +352,10 @@ def choose_crop(farmer: Farmer, request: Request) -> tuple[str, str]:
     if request.mode == "easy":
         crop = max(crops, key=lambda key: (names[key]["harvests"], (farmer.seeds(key) or 0) > 0))
         return crop, f"Одна посадка даёт {words(names[crop]['harvests'], 'сбор', 'сбора', 'сборов')}, пересаживать нужно реже."
-    reason = "Самая высокая выручка с грядки за день."
-    return max(crops, key=farmer.income), ("Целям сейчас ничего не нужно с огорода. " if request.mode == "recipes" else "") + reason
+    crop = max(crops, key=farmer.income)
+    today = farmer.rules.grade_item(crop, "regular") in farmer.prices
+    reason = f"Приносит больше всего монеток с грядки за день роста{', по сегодняшней цене рынка' if today else ''}."
+    return crop, ("Целям сейчас ничего не нужно с огорода. " if request.mode == "recipes" else "") + reason
 
 
 def choose_mate(farmer: Farmer, request: Request, crop: str) -> str:
@@ -317,9 +363,16 @@ def choose_mate(farmer: Farmer, request: Request, crop: str) -> str:
     farm = farmer.catalog.farm
     needed = Counter({row["crop"]: row["qty"] for row in farmer.wanted}) if request.mode == "recipes" else Counter()
     others = [key for key in farm if key != crop and farmer.can_get(key)] or [key for key in farm if key != crop]
-    return max(others, key=lambda key: (farm[key]["days"] == farm[crop]["days"], needed[key],
-                                        request.mode == "collection" and farmer.missing(key, "strange"),
-                                        (farmer.seeds(key) or 0) > 0, farmer.income(key)))
+    return max(
+        others,
+        key=lambda key: (
+            farm[key]["days"] == farm[crop]["days"],
+            needed[key],
+            request.mode == "collection" and farmer.missing(key, "strange"),
+            (farmer.seeds(key) or 0) > 0,
+            farmer.income(key),
+        ),
+    )
 
 
 class Planner:
@@ -331,7 +384,7 @@ class Planner:
         self.grid = Grid(request.rows, request.cols)
         self.crop, self.crop_why = choose_crop(farmer, request)
         self.free = self.grid.full & ~sum(1 << cell for cell in request.blocked | set(request.standing))
-        self.limit = min(PLOT_LIMIT - len(request.standing), request.seeds or PLOT_LIMIT)
+        self.limit = min(max(0, PLOT_LIMIT - len(request.standing)), request.seeds or PLOT_LIMIT)
         self.quality = request.mode != "easy" and (farmer.level is None or farmer.level >= 3)
 
     def plan(self) -> dict:
@@ -348,24 +401,44 @@ class Planner:
             steps = [self._strange()]
         else:
             steps = self._crown()
-        return {"goal": goal, "goal_name": GOALS[goal], "mode": self.request.mode, "crop": self._crop(self.crop), "crop_why": self.crop_why,
-                "level": level, "locked": locked, "steps": [step for step in steps if step],
-                "variants": [{**row, "item": self.farmer.catalog.brief(row["item"]), "have": row["item"] in self.farmer.collected}
-                             for row in self.rules.variants(self.crop)] if goal == "radiant" else []}
+        return {
+            "goal": goal,
+            "goal_name": GOALS[goal],
+            "mode": self.request.mode,
+            "crop": self._crop(self.crop),
+            "crop_why": self.crop_why,
+            "level": level,
+            "locked": locked,
+            "steps": [step for step in steps if step],
+            "variants": [
+                {**row, "item": self.farmer.catalog.brief(row["item"]), "have": row["item"] in self.farmer.collected}
+                for row in self.rules.variants(self.crop)
+            ]
+            if goal == "radiant"
+            else [],
+        }
 
     def _crop(self, key: str) -> dict:
         return {"key": key, "item": self.farmer.catalog.brief(self.rules.grade_item(key, "regular"))}
 
     def _path(self, level: int, need: int) -> list[dict]:
-        return [{"level": step, "goal": self.rules.levels[step]["goal"]["ru"], "perk": self.rules.levels[step]["perk"]["ru"]}
-                for step in range(level + 1, need + 1)]
+        return [
+            {"level": step, "goal": self.rules.levels[step]["goal"]["ru"], "perk": self.rules.levels[step]["perk"]["ru"]}
+            for step in range(level + 1, need + 1)
+        ]
 
     def _mask(self, test) -> int:
         return sum(1 << cell for cell, plant in self.request.standing.items() if test(plant))
 
     def _parents(self) -> dict[str, set[int]]:
-        return {grade: {cell for cell, plant in self.request.standing.items()
-                        if plant["crop"] == self.crop and plant["ripe"] and plant["grade"] == grade} for grade in ("plump", "strange")}
+        return {
+            grade: {
+                cell
+                for cell, plant in self.request.standing.items()
+                if plant["crop"] == self.crop and plant["ripe"] and plant["grade"] == grade
+            }
+            for grade in ("plump", "strange")
+        }
 
     # Шаги ---------------------------------------------------------------------
 
@@ -386,10 +459,14 @@ class Planner:
             for cell in area[:count]:
                 cells[cell] = {"role": "grow", "crop": crop}
             area = area[count:]
+        names = ", ".join(dict.fromkeys(self.farm[crop]["ru"].lower() for crop, _ in parts))
         boost = self.request.mode in ("profit", "recipes") and (self.farmer.level is None or self.farmer.level >= 2)
-        why = [*reasons, "Одинаковые культуры стоят рядом: так их быстрее сажать, поливать и собирать.",
-               "При ежедневном поливе четыре одинаковых соседа не приводят вредителей, а без полива риск растёт."]
-        return self._step("Посадить", cells, why, YIELD if boost else None, ["farm.watering", "farm.pests"])
+        why = [
+            *reasons,
+            "Одинаковые культуры стоят рядом: так их быстрее сажать, поливать и собирать.",
+            "При ежедневном поливе четыре одинаковых соседа не приводят вредителей, а без полива риск растёт.",
+        ]
+        return self._step(f"Обычный урожай: {names}", cells, why, YIELD if boost else None, ["farm.watering", "farm.pests"])
 
     def _plump(self, free: int | None = None, limit: int | None = None) -> dict:
         free, limit = self.free if free is None else free, limit or self.limit
@@ -401,11 +478,19 @@ class Planner:
         for cell in self.grid.cells(mask):
             cells[cell] = {"role": "grow", "crop": self.crop}
         _, crowded = self.grid.touching(mask, mask | same)
-        why = ["Наливной сорт любит соседей той же культуры, поэтому блок сплошной, без просветов.",
-               f"Три и больше таких соседа будут у {crowded} из {mask.bit_count()}: у них лучший сорт чаще уходит в наливной.",
-               "Соседи считаются с четырёх сторон, диагональ в расчёт не взята."]
-        return self._step(f"Блок для наливного: {self.farm[self.crop]['ru'].lower()}", cells, why, self._quality_item(),
-                          ["farm.plump", "farm.diagonal", "farm.odds"], target="plump")
+        why = [
+            "Наливной сорт любит соседей той же культуры, поэтому блок сплошной, без просветов.",
+            f"Три и больше таких соседа будут у {crowded} из {mask.bit_count()}: у них лучший сорт чаще уходит в наливной.",
+            "Соседи считаются с четырёх сторон, диагональ в расчёт не взята.",
+        ]
+        return self._step(
+            f"Блок для наливного: {self.farm[self.crop]['ru'].lower()}",
+            cells,
+            why,
+            self._quality_item(),
+            ["farm.plump", "farm.diagonal", "farm.odds"],
+            target="plump",
+        )
 
     def _strange(self, free: int | None = None, limit: int | None = None) -> dict:
         free, limit = self.free if free is None else free, limit or self.limit
@@ -419,13 +504,22 @@ class Planner:
             for cell in self.grid.cells(mask):
                 cells[cell] = {"role": role, "crop": crop}
         _, varied = self.grid.touching(main | side, main | side)
-        why = ["Удивительный сорт любит соседей другой культуры, поэтому две культуры чередуются в шахматном порядке.",
-               "Рядом нет одинаковых растений, и лучший сорт не уходит в наливной.",
-               f"У {varied} из {(main | side).bit_count()} три и больше разных соседа: на них реже заводятся вредители.",
-               f"{self.farm[mate]['ru']} созревает в тот же день и тоже может вырасти удивительной культурой."
-               if self.farm[mate]["days"] == self.farm[self.crop]["days"] else "Вторая культура созревает в другой день."]
-        return self._step(f"Шахматный порядок: {self.farm[self.crop]['ru'].lower()} и {self.farm[mate]['ru'].lower()}", cells, why,
-                          self._quality_item(), ["farm.strange", "farm.diagonal", "farm.odds"], target="strange")
+        why = [
+            "Удивительный сорт любит соседей другой культуры, поэтому две культуры чередуются в шахматном порядке.",
+            "Рядом нет одинаковых растений, и лучший сорт не уходит в наливной.",
+            f"У {varied} из {(main | side).bit_count()} три и больше разных соседа: на них реже заводятся вредители.",
+            f"{self.farm[mate]['ru']} созревает в тот же день и тоже может вырасти удивительной культурой."
+            if self.farm[mate]["days"] == self.farm[self.crop]["days"]
+            else "Вторая культура созревает в другой день.",
+        ]
+        return self._step(
+            f"Шахматный порядок: {self.farm[self.crop]['ru'].lower()} и {self.farm[mate]['ru'].lower()}",
+            cells,
+            why,
+            self._quality_item(),
+            ["farm.strange", "farm.diagonal", "farm.odds"],
+            target="strange",
+        )
 
     def _crown(self) -> list[dict]:
         """Сначала недостающие родители, затем грядка для сказочного урожая."""
@@ -436,6 +530,10 @@ class Planner:
             steps = self._both()
         elif lacking:
             steps = [self._plump() if lacking[0] == "plump" else self._strange()]
+        elif self.farmer.level is not None and self.farmer.level < self.rules.grade_level["dreamcrown"] and self.free:
+            waiting = self._ordinary()
+            waiting["note"] = "Каждый сбор приближает 6 уровень, а готовая пара подождёт на грядке."
+            return [waiting, self._crown_bed(ready, False)]
         for step in steps:
             step["note"] = "Собирать наливной и удивительный не нужно: они должны остаться на грядке спелыми."
         return [*steps, self._crown_bed(ready, bool(lacking))]
@@ -446,13 +544,27 @@ class Planner:
         if min(rows, cols) < 3 or max(rows, cols) < 6 or self.limit < 18:
             return [self._plump(), self._strange()]
         along = cols >= rows
-        half = sum(self.grid.bit(row, col) for row in range(rows) for col in range(cols) if (col if along else row) < (cols if along else rows) // 2)
+        half = sum(
+            self.grid.bit(row, col)
+            for row in range(rows)
+            for col in range(cols)
+            if (col if along else row) < (cols if along else rows) // 2
+        )
         block, chess = self._plump(self.free & half, self.limit // 2), self._strange(self.free & ~half, self.limit // 2)
         cells = [a if a and a["role"] != "stay" else b for a, b in zip(block["cells"], chess["cells"], strict=True)]
-        why = ["Грядка разделена пополам: сплошной блок для наливного, шахматный порядок для удивительного.",
-               "Так оба родителя вырастут одновременно.", *block["why"][1:2], chess["why"][1]]
-        step = self._step(f"Вырастить пару: {self.farm[self.crop]['ru'].lower()}", cells, why, self._quality_item(),
-                          ["farm.plump", "farm.strange", "farm.odds"])
+        why = [
+            "Грядка разделена пополам: сплошной блок для наливного, шахматный порядок для удивительного.",
+            "Так оба родителя вырастут одновременно.",
+            *block["why"][1:2],
+            chess["why"][1],
+        ]
+        step = self._step(
+            f"Вырастить пару: {self.farm[self.crop]['ru'].lower()}",
+            cells,
+            why,
+            self._quality_item(),
+            ["farm.plump", "farm.strange", "farm.odds"],
+        )
         step["chance"] = [*block["chance"], *chess["chance"]]
         return [step]
 
@@ -461,11 +573,17 @@ class Planner:
         free = self.free if not later else self.grid.full & ~sum(1 << cell for cell in self.request.blocked)
         young = self._mask(lambda plant: plant["crop"] == self.crop and not plant["ripe"])
         wanted = max(1, min(len(ready["plump"]), len(ready["strange"]), (self.request.seeds or 99) // 4))
-        pairs = crown_pairs(self.grid, free, ready["plump"], ready["strange"], young, wanted)
+        pairs = crown_pairs(self.grid, free, ready["plump"], ready["strange"], young, wanted, self.request.goal == "radiant")
         crop, name = self.crop, self.farm[self.crop]["ru"].lower()
         if not pairs:
-            return self._step(f"Сказочный сорт: {name}", self._blank(), ["Здесь не хватает места. Нужен свободный прямоугольник 2 на 3."], None,
-                              ["farm.dreamcrown-layout"], later=later)
+            return self._step(
+                f"Сказочный сорт: {name}",
+                self._blank(),
+                ["Здесь не хватает места. Нужен свободный прямоугольник 2 на 3."],
+                None,
+                ["farm.dreamcrown-layout"],
+                later=later,
+            )
         cells = self._blank() if not later else self._blank(standing=False)
         for pair in pairs:
             for role, group in (("plump", pair.plump), ("strange", pair.strange), ("new", pair.new)):
@@ -475,19 +593,32 @@ class Planner:
         fresh = sum(len(pair.new) for pair in pairs)
         parents = [cell for pair in pairs for cell in (*pair.plump, *pair.strange)]
         moves = 0 if later else sum(cell not in self.request.standing for cell in parents)
-        why = ["Для сказочного сорта в квадрате 2 на 2 нужны спелый наливной, спелый удивительный и два новых ростка той же культуры.",
-               "Пара стоит посередине и входит сразу в два квадрата, поэтому шанс есть у четырёх ростков вместо двух."
-               if fresh >= 4 * len(pairs) else "Место есть только с одной стороны пары, поэтому шанс есть у двух ростков.",
-               "Одна пара даёт один сказочный урожай: он займёт весь квадрат, а родители исчезнут.",
-               "Не вырос с первого раза: соберите только новые ростки и попробуйте снова вокруг той же пары."]
+        why = [
+            "Для сказочного сорта в квадрате 2 на 2 нужны спелые наливной и удивительный и два новых ростка той же культуры.",
+            "Пара стоит посередине и входит сразу в два квадрата, поэтому шанс есть у четырёх ростков вместо двух."
+            if fresh >= 4 * len(pairs)
+            else "Место есть только с одной стороны пары, поэтому шанс есть у двух ростков.",
+            "Одна пара даёт один сказочный урожай: он займёт весь квадрат, а родители исчезнут.",
+            "Не вырос с первого раза: соберите только новые ростки и попробуйте снова вокруг той же пары.",
+        ]
         if moves:
-            why.insert(0, "Выкопайте родителей лопатой целиком и пересадите на отмеченные места. Собранный урожай родителем не станет.")
+            why.insert(
+                0, "Выкопайте родителей лопатой целиком и пересадите на отмеченные места. Собранный урожай родителем не станет."
+            )
         facts = ["farm.dreamcrown", "farm.dreamcrown-layout", "farm.dreamcrown-chance", "farm.parents"]
         if self.request.goal == "radiant":
             why += self._paint(cells, free)
             facts += ["farm.radiant", "farm.radiant-colors"]
-        step = self._step(f"Грядка для {'сияющего' if self.request.goal == 'radiant' else 'сказочного'} сорта: {name}", cells, why,
-                          self._quality_item(), facts, target="dreamcrown", fresh=fresh, later=later)
+        step = self._step(
+            f"Грядка для {'сияющего' if self.request.goal == 'radiant' else 'сказочного'} сорта: {name}",
+            cells,
+            why,
+            self._quality_item(),
+            facts,
+            target="dreamcrown",
+            fresh=fresh,
+            later=later,
+        )
         step["note"] = "Наливной и удивительный должны стоять на грядке всё время, пока растут новые."
         need = self.rules.grade_level["dreamcrown"]
         if self.farmer.level is not None and self.farmer.level < need:
@@ -497,19 +628,37 @@ class Planner:
     def _paint(self, cells: list[dict | None], free: int) -> list[str]:
         """Растения нужного цвета вокруг грядки сдвигают раскраску сияющего урожая."""
         rows, catalog = self.rules.variants(self.crop), self.farmer.catalog
-        aim = next((row for row in rows if row["item"] == self.request.variant), None) \
-            or next((row for row in rows if row["item"] not in self.farmer.collected), rows[0])
+        aim = next((row for row in rows if row["item"] == self.request.variant), None) or next(
+            (row for row in rows if row["item"] not in self.farmer.collected), rows[0]
+        )
         core = sum(1 << cell for cell, spot in enumerate(cells) if spot and spot["role"] in ("plump", "strange", "new"))
         tint = CROP_COLORS.get(aim["color"])
-        crops = [key for key in self.farm if key != self.crop and self.farm[key]["seed_price"] and self.farmer.can_get(key)
-                 and tint in (catalog.items[self.rules.grade_item(key, "regular")].get("tags") or ())]
-        spot = {"role": "color", "crop": max(crops, key=self.farmer.income)} if crops else {"role": "color", "flower": FLOWERS[aim["color"]]}
+        crops = [
+            key
+            for key in self.farm
+            if key != self.crop
+            and self.farm[key]["seed_price"]
+            and self.farmer.can_get(key)
+            and tint in (catalog.items[self.rules.grade_item(key, "regular")].get("tags") or ())
+        ]
+        spot = (
+            {"role": "color", "crop": max(crops, key=self.farmer.income)}
+            if crops
+            else {"role": "color", "flower": FLOWERS[aim["color"]]}
+        )
         for cell in self.grid.cells(self.grid.ring(core) & free):
             if cells[cell] is None:
                 cells[cell] = dict(spot)
-        return [f"Вокруг растения подходящего цвета ({aim['color_ru']}). Они сдвигают раскраску к сорту «{catalog.name(aim['item'])}»: "
-                f"по весам Miracle Parade примерно с {percent(aim['base'])}% до {percent(aim['boosted'])}% среди сияющих.",
-                "Сколько таких растений достаточно, неизвестно. Считаются цветы, деревья, кусты и другие культуры рядом."]
+        low, high = (
+            self.rules.odds(self.crop, self.farm[self.crop]["stages"], quality=quality)["top"] / 1000 for quality in (False, True)
+        )
+        return [
+            "С 12 уровня сказочный иногда вырастает сияющим, это не меньше 10% сказочных: "
+            f"на каждый росток примерно от {percent(low)} до {percent(high)}%.",
+            f"Вокруг растения подходящего цвета ({aim['color_ru']}). Они сдвигают окраску к сорту «{catalog.name(aim['item'])}»: "
+            f"по весам Miracle Parade примерно с {percent(aim['base'])}% до {percent(aim['boosted'])}% среди сияющих.",
+            "Сколько таких растений достаточно, неизвестно. Считаются цветы, деревья, кусты и другие культуры рядом.",
+        ]
 
     # Числа ----------------------------------------------------------------------
 
@@ -524,33 +673,80 @@ class Planner:
             cells[cell] = {"role": "stay", "crop": plant["crop"], "grade": plant["grade"]}
         return cells
 
-    def _step(self, title: str, cells: list[dict | None], why: list[str], feed: str | None, facts: list[str], *,
-              target: str | None = None, fresh: int = 0, later: bool = False) -> dict:
-        planted = Counter(cell["crop"] for cell in cells if cell and cell["role"] in ("grow", "mate", "new", "color") and cell.get("crop"))
+    def _step(
+        self,
+        title: str,
+        cells: list[dict | None],
+        why: list[str],
+        feed: str | None,
+        facts: list[str],
+        *,
+        target: str | None = None,
+        fresh: int = 0,
+        later: bool = False,
+    ) -> dict:
+        planted = Counter(
+            cell["crop"] for cell in cells if cell and cell["role"] in ("grow", "mate", "new", "color") and cell.get("crop")
+        )
         aimed = fresh or sum(1 for cell in cells if cell and cell["role"] == "grow" and cell["crop"] == self.crop)
         stages = max((self.farm[crop]["stages"] for crop in planted), default=0)
         low = sum(count * self.farm[crop]["harvests"] for crop, count in planted.items())
-        high = sum(count * self.farm[crop]["harvests"] * self.rules.per_plant(crop, feed == YIELD) for crop, count in planted.items())
+        high = sum(
+            count * self.farm[crop]["harvests"] * self.rules.per_plant(crop, feed == YIELD) for crop, count in planted.items()
+        )
         money = sum(count * self.farm[crop]["harvests"] * self.farmer.price(crop) for crop, count in planted.items())
         return {
-            "title": title, "rows": self.request.rows, "cols": self.request.cols, "cells": cells, "why": why, "facts": facts, "later": later,
-            "legend": self._legend(cells), "seeds": self._seeds(planted), "plants": planted.total(),
+            "title": title,
+            "rows": self.request.rows,
+            "cols": self.request.cols,
+            "cells": cells,
+            "why": why,
+            "facts": facts,
+            "later": later,
+            "legend": self._legend(cells),
+            "seeds": self._seeds(planted),
+            "plants": planted.total(),
             "fertilizer": {**self.farmer.catalog.brief(feed), "have": self.farmer.counts.get(feed)} if feed else None,
-            "waterings": stages, "days": max((self.farm[crop]["days"] for crop in planted), default=0),
+            "waterings": stages,
+            "days": max((self.farm[crop]["days"] for crop in planted), default=0),
             "harvests": max((self.farm[crop]["harvests"] for crop in planted), default=0),
-            "harvest": [low, round(high)], "money": round(money), "chance": self._chance(target, aimed) if target and aimed else [],
-            "note": None, "locked": None}
+            "harvest": None if fresh else [low, round(high)],
+            "money": None if fresh else round(money),
+            "chance": self._chance(target, aimed) if target and aimed else [],
+            "note": None,
+            "locked": None,
+        }
 
     def _legend(self, cells: list[dict | None]) -> list[dict]:
-        texts = {"grow": "сажаем", "mate": "сосед другой культуры", "plump": "спелый наливной, не собирать",
-                 "strange": "спелый удивительный, не собирать", "new": "новый росток", "color": "растение нужного цвета", "stay": "уже растёт"}
-        counts = Counter((cell["role"], cell.get("crop"), cell.get("flower"), cell.get("grade")) for cell in cells if cell and cell["role"] != "block")
+        texts = {
+            "plump": "спелый наливной, не собирать",
+            "strange": "спелый удивительный, не собирать",
+            "new": "новый росток",
+            "grow": "сажаем",
+            "mate": "сосед другой культуры",
+            "color": "растение нужного цвета",
+            "stay": "уже растёт",
+        }
+        counts = Counter(
+            (cell["role"], cell.get("crop"), cell.get("flower"), cell.get("grade"))
+            for cell in cells
+            if cell and cell["role"] != "block"
+        )
         rows = []
         for (role, crop, flower, grade), count in counts.items():
             shown = role if role in ("plump", "strange") else grade or "regular"
             item = flower or self.rules.grade_item(crop, shown)
-            rows.append({"role": role, "item": self.farmer.catalog.brief(item), "text": texts[role], "count": count})
-        return rows
+            rows.append(
+                {
+                    "role": role,
+                    "item": self.farmer.catalog.brief(item),
+                    "text": texts[role],
+                    "count": count,
+                    "crop": crop,
+                    "grade": grade,
+                }
+            )
+        return sorted(rows, key=lambda row: list(texts).index(row["role"]))
 
     def _seeds(self, planted: Counter) -> list[dict]:
         rows = []
@@ -558,10 +754,20 @@ class Planner:
             info, have = self.farm[crop], self.farmer.seeds(crop)
             buy = max(0, count - (have or 0))
             limit = info["seed_limit"]
-            rows.append({"item": self.farmer.catalog.brief(info["seed"]["id"]), "crop": crop, "qty": count, "have": have, "buy": buy,
-                         "price": info["seed_price"], "cost": buy * info["seed_price"] if info["seed_price"] else None, "limit": limit,
-                         "days": ceil(buy / limit) if limit else None,
-                         "where": self.farmer.catalog.items[info["seed"]["id"]].get("how")})
+            rows.append(
+                {
+                    "item": self.farmer.catalog.brief(info["seed"]["id"]),
+                    "crop": crop,
+                    "qty": count,
+                    "have": have,
+                    "buy": buy,
+                    "price": info["seed_price"],
+                    "cost": buy * info["seed_price"] if info["seed_price"] else None,
+                    "limit": limit,
+                    "days": ceil(buy / limit) if limit else None,
+                    "where": self.farmer.catalog.items[info["seed"]["id"]].get("how"),
+                }
+            )
         return rows
 
     def _chance(self, target: str, plants: int) -> list[dict]:
@@ -569,6 +775,13 @@ class Planner:
         stages, key = self.farm[self.crop]["stages"], "top" if target == "dreamcrown" else "rare"
         plain = self.rules.odds(self.crop, stages)[key] / 100
         better = self.rules.odds(self.crop, stages, quality=self.quality, friend=not self.quality)[key] / 100
-        return [{"grade": target, "name": GOALS[target], "plants": plants, "each": [percent(plain), percent(better)],
-                 "any": [percent(1 - (1 - plain) ** plants), percent(1 - (1 - better) ** plants)],
-                 "with": "с удобрением «Суперкачество»" if self.quality else "если каждый день поливает и друг"}]
+        return [
+            {
+                "grade": target,
+                "name": GOALS[target],
+                "plants": plants,
+                "each": [percent(plain), percent(better)],
+                "any": [percent(1 - (1 - plain) ** plants), percent(1 - (1 - better) ** plants)],
+                "with": "с удобрением «Суперкачество»" if self.quality else "если каждый день поливает и друг",
+            }
+        ]

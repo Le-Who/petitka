@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from dataclasses import asdict
 from functools import cache
 from pathlib import Path
 
-from .. import news
+from .. import news, words
 from ..app import App
 from ..clock import SERVERS
 from ..plan import Card, adjust, pick
@@ -48,16 +49,23 @@ def shopping_view(app: App) -> list[dict]:
     return sorted(rows, key=lambda row: (row["got"], row["item"]["ru"]))
 
 
+PLACES = ("how", "picked_from", "grown_from", "grows_on", "dropped_by", "habitat_name")
+
+
 def where(app: App, item_id: str) -> str | None:
     """Одна строка о том, где взять предмет."""
     item = app.catalog.item(item_id) or {}
     if sources := item.get("sources"):
         first = sources[0]
-        price = f", {first['price']} {first.get('currency') or ''}".rstrip() if first.get("price") else ""
-        return f"{first['label']}{price}" if first.get("label") else None
+        cost = f", {words.price(first['price'], first.get('currency'))}" if first.get("price") else ""
+        return f"{first['label']}{cost}" if first.get("label") else None
     if item_id in app.catalog.made_by:
         return "Можно изготовить"
-    return next((item[key] for key in ("how", "picked_from", "grown_from", "grows_on", "dropped_by", "habitat_name") if item.get(key)), None)
+    text = next((item[key] for key in PLACES if item.get(key)), "")
+    text = re.sub(r"^Рекоменд\w+: ", "", text)
+    text = re.sub(r"(\d+) (Монетка|Веха)\b", lambda found: words.price(int(found[1]), found[2]), text)
+    # Нескольких строк нет в русской версии каталога, английскую подсказку лучше не показывать.
+    return text[0].upper() + text[1:] if re.search("[а-яё]", text) else None
 
 
 @router.get("/state")
@@ -118,13 +126,12 @@ def undone(app: App, body: dict) -> dict:
     record = app.store.get("done", key)
     if record is None:
         raise UserError("Отметки уже нет.")
-    change_id = app.store.change_of("done", key)
-    kept = app.store.undo(change_id)["kept"] if change_id else []
-    changed_later = {row["key"] for row in kept if row["kind"] == "stock"}
-    with app.store.change("Снята отметка", "action") as change:
-        change.delete("done", key)
-        adjust(app, change, {item: qty for item, qty in record.data["gain"].items() if item in changed_later},
-               {item: qty for item, qty in record.data["spend"].items() if item in changed_later})
+    found = app.store.undo(record.data.get("change", ""))["status"] == "ok"
+    if app.store.get("done", key):
+        with app.store.change("Снята отметка", "action") as change:
+            change.delete("done", key)
+            if not found:  # данные восстановлены из копии, а журнала изменений в ней нет
+                adjust(app, change, record.data["gain"], record.data["spend"])
     return {}
 
 
