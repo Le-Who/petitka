@@ -88,7 +88,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           (cd dist && sha256sum --check ./*.sha256)
-          awk -v head="## ${TAG#v}" '$0 == head { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
-          test -s notes.md
+          awk -v head="## ${TAG#v}" '$0 == head { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > news.md
+          test -s news.md
+          sed "s/VERSION/${TAG#v}/" .github/install.md | cat - news.md > notes.md
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Петитка ${TAG#v}" --notes-file notes.md
           gh release upload "$TAG" dist/* --clobber
