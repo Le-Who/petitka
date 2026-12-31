@@ -190,3 +190,89 @@ def test_refuse_nonsense_without_fetching_anything(api):
         with pytest.raises(UserError):
             call("shop", **fields)
     assert not requests
+
+
+def history(app, section="shop", item="furniture.2198", server="europe"):
+    query = {"section": section, "server": server}
+    if item is not None:
+        query["item"] = item
+    return app.handler("market", "GET", "/history")(app, query)
+
+
+def test_history_is_local_hourly_and_separate_by_market_and_region(app, api):
+    replies, requests, call = api
+    assert history(app)["points"] == []
+    start = app.clock().now
+    version = app.store.version
+    for minutes, price in [(0, 100), (5, 85), (60, 110), (120, 115)]:
+        app._now = lambda m=minutes: start + timedelta(minutes=m)
+        feed = board() | {"now": app.clock().now.isoformat()}
+        feed["shop"][0]["best"] = price
+        replies.append(feed)
+        call("shop")
+        call("shop")  # Второе окно видит тот же снимок.
+    call("crops")
+    assert len(requests) == 4
+    app._now = lambda: start + timedelta(hours=3)
+    assert call("shop")["stale"]
+    points = history(app)["points"]
+    assert [point["price"] for point in points] == [85, 110, 115]
+    assert points[0]["at"] == (start + timedelta(minutes=5)).isoformat()
+    assert history(app, server="america")["points"] == []
+    assert history(app, section="crops")["points"] == []
+    assert history(app, section="crops", item="rice")["points"][0]["price"] == 19
+    saved = history(app, item=None)["rows"][0]
+    assert saved["price"] == 115 and "Сад камней" in saved["item"]["ru"]
+    assert "codes" not in saved and "code" not in saved
+    assert app.store.version == version and len(requests) == 5
+    app._now = lambda: start + timedelta(days=8)
+    assert history(app)["points"] == [] and history(app, item=None)["rows"] == []
+
+
+def test_history_never_uses_demo_or_expired_readings(app, api):
+    replies, _, call = api
+    replies.append(board())
+    app.enter_demo()
+    call("shop")
+    assert history(app)["demo"]
+    app.leave_demo()
+    assert not history(app)["points"]
+    replies.append(board() | {"shopUntil": FROM})
+    now = app.clock().now
+    app._now = lambda: now + timedelta(minutes=2)
+    with pytest.raises(UserError):
+        call("shop")
+    assert not history(app)["points"]
+
+
+def test_history_database_failure_does_not_break_market(app, api):
+    replies, _, call = api
+    (app.folder / "market-history.sqlite3").write_bytes(b"bad")
+    replies.append(board())
+    assert call("shop")["rows"][0]["price"] == 93
+    with pytest.raises(UserError, match="истори"):
+        history(app)
+
+
+def test_price_history_follows_source_time_and_survives_restart(app, api):
+    from petitka.app import App
+
+    replies, _, call = api
+    before = app.clock().now
+    feed = {
+        "eu": {
+            "items": [{"id": 14, "name": "Tree Sap", "price": 13, "n": 1, "codes": [CODE]}],
+            "racks": 1,
+            "checked": int(before.timestamp()),
+        }
+    }
+    replies.extend(["window.RACKS=" + json.dumps(feed)] * 2)
+    call("racks")
+    app._now = lambda: before + timedelta(hours=2)
+    call("racks")
+    app.close()
+    restarted = App(app.folder, now=app._now)
+    try:
+        assert history(restarted, "racks", "14")["points"] == [{"price": 13, "at": before.isoformat()}]
+    finally:
+        restarted.close()

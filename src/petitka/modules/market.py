@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
+from .. import market_history
 from ..catalog_build import AGENT, API
 from ..clock import SERVERS
 from ..web import Router, UserError
@@ -155,6 +156,8 @@ def _board(catalog: Catalog, server: str, now: datetime) -> dict:
             "at": _time(data["now"]).isoformat(),
             "planets": data["planets" if selling else "shopPlanets"],
         }
+        if not selling and _amount(data.get("shopItems")) and data["shopItems"] > len(rows):
+            result[section]["partial"] = True
     return result
 
 
@@ -193,10 +196,21 @@ def regions(app: App, query: dict) -> dict:
     return {"home": app.settings()["server"], "names": {key: name for key, (name, _) in SERVERS.items()}}
 
 
+@router.get("/history")
+def history(app: App, query: dict) -> dict:
+    server, section, item = _region(query), query.get("section"), query.get("item")
+    if section not in ("shop", "racks", "crops"):
+        raise UserError("Такой доски нет.")
+    if item is not None and (not isinstance(item, str) or not 1 <= len(item) <= 128):
+        raise UserError("Выберите товар на доске.")
+    return market_history.read(app, server, section, item)
+
+
 @router.post("/board", waits=True)
 def board(app: App, body: dict) -> dict:
     server, section = _region(body), body.get("section")
     now, refresh = app.clock().now, body.get("refresh") is True
+    demo = app.is_demo
     catalog = app.catalog
     if section == "racks":
         snapshot = app.boards.snapshot(("racks", catalog.version))
@@ -214,6 +228,8 @@ def board(app: App, body: dict) -> dict:
             result = {**result, "rows": [r for r in result["rows"] if not r.get("code") or _time(r["code_until"]) > now]}
     else:
         raise UserError("Такой доски нет.")
+    if not demo and not data["stale"]:
+        market_history.record(app, server, section, result, now)
     return {**result, "stale": data["stale"], "server": server, "section": section}
 
 
