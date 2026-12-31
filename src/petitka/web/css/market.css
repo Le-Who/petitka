@@ -29,6 +29,10 @@
 .market-copy:hover { filter: brightness(.94); }
 .market-copy.saved { color: var(--leaf); background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--leaf-bright); }
 .market-others { display: grid; gap: 7px; }
+.market-same { display: grid; gap: 6px; min-width: 0; }
+.market-same .item-row { margin-inline: 0; }
+.market-others .market-copy { flex: none; }
+.market-item .strong .i { color: var(--leaf); vertical-align: middle; }
 .market-others > .row + .row { border-top: 1px solid var(--line); padding-top: 7px; }
 .market-warning { background: var(--sun-soft); color: var(--amber); padding: 8px 12px; border-radius: 10px; font-size: 14px; }
 .market-site { display: grid; gap: 10px; }

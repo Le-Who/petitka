@@ -26,6 +26,7 @@ MARKET = f"{API}/market"
 RACKS = "https://glennsgoods.com/data/racks.js"
 REGIONS = {"europe": ("eu", "EUR"), "america": ("us", "USA"), "asia": ("asia", "ASIA"), "tw_hk_mo": ("cht", "THM")}
 PAGE = 12
+FEED_LIMIT = 8 * 1024 * 1024
 
 
 def api_server(server: str) -> str:
@@ -48,15 +49,20 @@ def _code(server: str, value: str) -> bool:
 
 
 def _get(url: str, **params: str | int) -> dict:
-    response = httpx.get(url, params=params, timeout=12, headers={"User-Agent": AGENT})
-    response.raise_for_status()
+    content = bytearray()
+    with httpx.stream("GET", url, params=params, timeout=12, headers={"User-Agent": AGENT}) as response:
+        response.raise_for_status()
+        for chunk in response.iter_bytes(128 * 1024):
+            if len(content) + len(chunk) > FEED_LIMIT:
+                raise ValueError
+            content.extend(chunk)
     if url == RACKS:
         # Статический файл содержит присваивание. Читаем только JSON, без выполнения скрипта.
-        prefix, sep, payload = response.text.partition("=")
+        prefix, sep, payload = content.decode("utf-8").partition("=")
         if not sep or prefix.strip() != "window.RACKS":
             raise ValueError
         return json.loads(payload.strip().removesuffix(";"))
-    return response.json()
+    return json.loads(content)
 
 
 @dataclass
@@ -73,7 +79,7 @@ class _Snapshot:
                 try:
                     self.data = fetch()
                     self.failed = False
-                except (httpx.HTTPError, AttributeError, ValueError, TypeError, KeyError, OverflowError, OSError):
+                except (httpx.HTTPError, AttributeError, ValueError, TypeError, KeyError, OverflowError, OSError, RecursionError):
                     self.failed = True
                 self.checked = now
             if self.data is None:
@@ -91,13 +97,17 @@ class Boards:
 def _offers(rows: list, server: str, selling: bool, now: datetime) -> list:
     by_code = {}
     for row in rows:
+        if not isinstance(row, dict):
+            continue
         code, price = row.get("starCode"), row.get("price")
         if not _code(server, code) or not _amount(price):
             continue
-        until = _time(row["until"])
-        if until <= now:
+        try:
+            until, at = _time(row["until"]), _time(row["savedAt"])
+        except (KeyError, TypeError, ValueError):
             continue
-        at = _time(row["savedAt"])
+        if until <= now or until <= at:
+            continue
         previous = by_code.get(code)
         if previous and _time(previous["at"]) > at:
             continue

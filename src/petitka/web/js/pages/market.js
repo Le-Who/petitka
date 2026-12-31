@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useMemo, useRef, Button, Icon, Art, Empty, Search, Segments, Out, Badge, Loading,
-  useApi, Load, useNow, post, toast, cls, count, num, time, ago, left } from '../kit.js'
+  useApi, Load, useNow, post, toast, cls, count, num, ago, left, Chip, openItem } from '../kit.js'
+import { findListings, islandIndex, rackOffers } from '../trading.js'
 
 const BOARDS = {
   shop: ['Магазин Гленна', 'storefront', 'glenns-goods'],
@@ -9,7 +10,6 @@ const BOARDS = {
 const GAMETA = 'https://gameta.gg/petit-planet/ru/'
 const MP = 'https://miracleparade.com/market'
 const RACKS = 'https://glennsgoods.com/'
-const fold = s => s.toLowerCase().replaceAll('ё', 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim()
 
 function useFeed(path, request) {
   const key = JSON.stringify(request)
@@ -29,11 +29,11 @@ function useFeed(path, request) {
       } finally { busy = false }
     }
     run.current = load
-    load()
+    const first = setTimeout(load, path === 'offers' ? 220 : 0)
     const timer = setInterval(load, 60000)
     const resume = () => load()
     document.addEventListener('visibilitychange', resume)
-    return () => { disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', resume) }
+    return () => { disposed = true; clearTimeout(first); clearInterval(timer); document.removeEventListener('visibilitychange', resume) }
   }, [key, path])
   return { ...(state.key === key ? state : { busy: true }), reload: () => run.current?.(true) }
 }
@@ -54,33 +54,41 @@ function CopyCode({ code, copied, onCopy, main }) {
 
 const Price = ({ value, prefix = '' }) => html`<span class="market-price">${prefix}${num(value)} <${Icon} name="coins" /></span>`
 
-function Destinations({ row, section, server, region }) {
+function Destinations({ row, section, server, region, island, wanted, query }) {
   const [copied, mark] = useState(''), [pages, setPages] = useState([0])
   const offset = pages.at(-1), racks = section === 'racks', selling = section === 'crops'
   const { data, error, reload, busy } = useFeed('offers', racks ? null : { server, section, item: row.id, offset })
   const now = useNow(10000)
-  const available = racks ? row.codes.slice(offset, offset + 12).map(code => ({ code }))
-    : data?.offers.filter(o => Date.parse(o.until) > now)
+  const available = racks ? rackOffers(row, island, wanted, query).slice(offset, offset + 12)
+    : data?.offers.filter(o => Date.parse(o.until) > now && (!selling || !row.high || o.price >= row.low && o.price <= row.high))
   const next = racks ? (row.codes.length > offset + 12 ? offset + 12 : null) : data?.next
   const first = available?.[0]
   return html`<aside class="card market-trip"><div class="row between"><h2><${Icon} name="rocket-launch" /> Куда лететь</h2>
       ${!racks && html`<${Button} small kind="ghost" title="Обновить коды" icon="arrows-clockwise" busy=${busy} onClick=${reload} />`}</div>
     <div class="row"><${Art} size=${54} item=${row.item} /><div class="stack tight grow"><strong>${row.item.ru}</strong>
-      <span class="muted small">${region} · ${BOARDS[section][0]}</span></div></div>
+      <span class="muted small">${region} · ${BOARDS[section][0]}</span>
+      ${selling && row.high && html`<span class="small">Диапазон цен ${row.low}–${row.high}</span>`}</div></div>
     ${data?.stale && html`<p class="market-warning">Нет связи. Последняя проверка ${ago(data.at)}.</p>`}
     ${error ? html`<p class="market-warning">${error}</p>` : !available ? html`<${Loading} />` : !first
       ? html`<p class="muted">У этой позиции пока нет доступных кодов. Проверьте другой товар или откройте Gameta.</p>`
       : html`<div class="market-ticket"><div class="row between"><span class="strong grow">${first.name || (selling ? 'Продажа урожая' : 'Покупка')}</span>
           <${Price} value=${first.price ?? row.price} prefix=${racks ? 'от ' : ''} /></div>
         <${CopyCode} code=${first.code} copied=${copied} onCopy=${mark} main />
-        <span class="small">${racks ? 'Минимум по всем прилавкам. На месте цена может отличаться.' : `Объявление ${ago(first.at)} · ещё ${left(first.until)}`}</span>
+        <span class="small">${racks ? 'Это минимум по всему серверу. На этой планете цена может отличаться.' : `Объявление ${ago(first.at)} · ещё ${left(first.until)}`}</span>
       </div>
+      ${racks && first.also.length > 0 && html`<div class="market-same"><h3>Ещё на этой планете</h3>
+        ${first.also.map(({ item }) => html`<button type="button" class="item-row" key=${item.id} onClick=${() => openItem(item.id)}>
+          <${Art} size=${32} item=${item} /><span class="grow small strong">${item.ru}</span>
+          ${wanted.has(item.id) && html`<${Badge} tone="leaf" icon="basket">Нужно<//>`}</button>`)}
+      </div>`}
       ${!racks && data?.complete === false && html`<p class="small muted">Сейчас доступна только часть предложений.</p>`}
       <p class="small muted">Скопируйте код. В игре откройте звёздную карту, выберите «Звёздный код» и вставьте его.</p>
       ${available.length > 1 && html`<div class="market-others"><h3>Другие планеты</h3>
         ${available.slice(1).map(offer => html`<div key=${offer.code} class="row between">
           <div class="grow stack tight">${offer.name && html`<span class="small clip" title=${offer.name}>${offer.name}</span>`}
-          ${offer.price != null && html`<${Price} value=${offer.price} />`}</div>
+            ${racks && offer.also.length > 0 && html`<span class="small clip" title=${offer.also.map(o => o.item.ru).join(', ')}>
+              ${offer.needed ? 'Из покупок · ' + offer.needed : '+ ' + offer.also[0].item.ru}${!offer.needed && offer.also.length > 1 ? '…' : ''}</span>`}
+            ${offer.price != null && html`<${Price} value=${offer.price} />`}</div>
           <${CopyCode} code=${offer.code} copied=${copied} onCopy=${mark} /></div>`)}</div>`}`}
     ${(offset > 0 || next != null) && html`<div class="row between"><${Button} small icon="caret-left" title="Предыдущие коды" disabled=${!offset || busy} onClick=${() => setPages(pages.slice(0, -1))} />
         <span class="muted small">Страница ${pages.length}</span>
@@ -96,27 +104,23 @@ function Gameta({ url, back, region, section }) {
       sandbox="allow-scripts allow-same-origin allow-forms" allow="clipboard-write https://gameta.gg; microphone 'none'; camera 'none'"></iframe></div>`
 }
 
-function Listings({ server, section, region, compact, initial, openSite }) {
-  const [text, type] = useState(initial), [sort, order] = useState('common'), [selected, choose] = useState(null)
+function Listings({ server, section, region, compact, text, type, openSite }) {
+  const [sort, order] = useState('common'), [selected, choose] = useState(null), [mine, onlyMine] = useState(false)
   const [limit, show] = useState(24)
   const { data, error, reload, busy } = useFeed('board', { server, section })
   const now = useNow(10000)
   const racks = section === 'racks', selling = section === 'crops'
   const expired = data?.until && Date.parse(data.until) <= now
-  const visible = useMemo(() => {
-    const words = fold(text).split(' ')
-    const rows = (data?.rows || []).filter(r => {
-      const name = fold(r.item.ru + ' ' + r.item.en)
-      return words.every(w => name.includes(w))
-    })
-    if (sort === 'cheap') rows.sort((a, b) => a.price - b.price)
-    if (sort === 'high') rows.sort((a, b) => b.price - a.price)
-    if (sort === 'name') rows.sort((a, b) => a.item.ru.localeCompare(b.item.ru, 'ru'))
-    return rows
-  }, [text, data, sort])
+  const plan = useApi(selling ? null : '/today/plan').data
+  const wanted = useMemo(() => new Set((plan?.shopping || []).filter(r => !r.got)
+    .flatMap(row => row.fits.length ? row.fits.map(item => item.id) : [row.item.id])), [plan])
+  const matches = data?.rows.filter(row => wanted.has(row.item.id)).length || 0
+  const island = useMemo(() => racks && data ? islandIndex(data.rows) : null, [data, racks])
+  const visible = useMemo(() => findListings(data?.rows || [], text, sort, mine ? wanted : null), [text, data, sort, mine, wanted])
   const chosen = visible.find(r => r.id === selected) || (!compact && visible[0])
   const pick = id => { choose(id); if (compact) document.querySelector('.compact-list')?.scrollTo(0, 0) }
-  const trip = chosen && !expired && html`<${Destinations} key=${chosen.id} row=${chosen} section=${section} server=${server} region=${region} />`
+  const trip = chosen && !expired && html`<${Destinations} key=${chosen.id} row=${chosen} section=${section} server=${server}
+    region=${region} island=${island} wanted=${wanted} query=${text} />`
   if (compact && trip) return html`<div class="stack"><div><${Button} small icon="arrow-left" onClick=${() => pick(null)}>Все товары<//></div>${trip}</div>`
   return html`<div class="stack market-body">
     <div class="row wrap between market-meta"><div class="row wrap muted small">
@@ -128,15 +132,17 @@ function Listings({ server, section, region, compact, initial, openSite }) {
     ${data?.stale && html`<p class="market-warning">Связь прервалась. Показываем последний список.</p>`}
     ${error || expired ? html`<${Empty} icon="wifi-slash" title="Нет свежих цен" action=${html`<${Button} onClick=${reload} busy=${busy}>Проверить ещё раз<//>`}>${error || 'Ждём список после смены цен.'}<//>`
     : !data ? html`<${Loading} />` : html`<div class="market-grid">
-      <div class="market-goods card"><div class="market-tools"><${Search} value=${text} placeholder=${selling ? 'Найти культуру' : 'Найти товар'} onChange=${q => { type(q); show(24); choose(null) }} />
+      <div class="market-goods card"><div class="market-tools"><${Search} value=${text} placeholder=${selling ? 'Найти культуру' : racks ? 'Товар или код планеты' : 'Найти товар'} onChange=${q => { type(q); show(24); choose(null) }} />
         <select class="input" value=${sort} aria-label="Сортировка" onChange=${e => { order(e.target.value); choose(null); show(24) }}>
           <option value="common">По популярности</option><option value="cheap">Сначала дешевле</option>
           <option value="high">Сначала дороже</option><option value="name">По алфавиту</option></select></div>
-        <div class="row between small muted"><span>${count(visible.length, 'товар', 'товара', 'товаров')}</span><span>${selling ? 'Платят за штуку' : 'Цена за штуку'}</span></div>
+        <div class="row wrap between small muted"><span>${count(visible.length, 'товар', 'товара', 'товаров')}</span>
+          ${(!!matches || mine) && html`<${Chip} icon="basket" on=${mine} onClick=${() => { onlyMine(!mine); choose(null); show(24) }}>Из покупок · ${matches}<//>`}
+          <span>${selling ? 'Платят за штуку' : 'Цена за штуку'}</span></div>
         ${!visible.length && html`<${Empty} icon="magnifying-glass" title="Товаров не нашлось">Проверьте название, другой раздел или Gameta.<//>`}
         <div>${visible.slice(0, limit).map(row => html`<button type="button" key=${row.id} class="market-item" aria-pressed=${row === chosen} onClick=${() => pick(row.id)}>
           <span class=${'item-dot q' + (row.item.rarity || 1)}><${Art} item=${row.item} /></span>
-          <span class="grow"><span class="strong">${row.item.ru}</span>
+          <span class="grow"><span class="strong">${row.item.ru} ${wanted.has(row.item.id) && html`<${Icon} name="basket" label="В покупках" />`}</span>
             <span class="small muted">${racks ? count(row.planets, 'прилавок', 'прилавка', 'прилавков') : count(row.planets, 'планета', 'планеты', 'планет')}</span></span>
           <${Price} value=${row.price} prefix=${selling ? 'до ' : 'от '} /><${Icon} name="caret-right" />
         </button>`)}</div>
@@ -151,6 +157,7 @@ function MarketView({ regions, args, compact }) {
   const [server, changeServer] = useState(regions.home)
   const [section, changeSection] = useState(Object.hasOwn(BOARDS, args[0]) ? args[0] : 'shop')
   const [site, showSite] = useState(false)
+  const [text, type] = useState(args[1] || '')
   const region = regions.names[server]
   const controls = html`<div class="row wrap between market-controls">
     <${Segments} label="Торговля" options=${Object.entries(BOARDS).map(([key, [title, icon]], i) =>
@@ -162,7 +169,7 @@ function MarketView({ regions, args, compact }) {
     ${controls}
     ${server !== regions.home && html`<div><${Badge} tone="sun">Коды другого сервера не подойдут для вашей планеты<//></div>`}
     ${site ? html`<${Gameta} key=${section} region=${region} section=${section} url=${GAMETA + BOARDS[section][2] + '/'} back=${() => showSite(false)} />`
-      : html`<${Listings} key=${server + section} region=${region} section=${section} server=${server} initial=${args[1] || ''} compact=${compact} openSite=${() => showSite(true)} />`}
+      : html`<${Listings} key=${server + section} region=${region} section=${section} server=${server} text=${text} type=${type} compact=${compact} openSite=${() => showSite(true)} />`}
   </div>`
 }
 

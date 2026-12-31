@@ -102,6 +102,8 @@ def test_offers_rank_filter_and_paginate(api):
                 offer(92, "EUR-4HK6G8FW"),
                 offer(30, until=FROM),
                 offer(8, "USA-4HK6G8FV"),
+                offer(42, "EUR-4HK6G8FA", "not-a-date"),
+                None,
                 offer(2, "wrong"),
                 offer(-3),
                 offer(None),
@@ -125,6 +127,18 @@ def test_offers_rank_filter_and_paginate(api):
         }
     )
     assert [row["price"] for row in call("crops", item="rice")["offers"]] == [19, 9]
+
+
+def test_oversized_snapshot_does_not_replace_good_data(api, app, monkeypatch):
+    from petitka.modules import market
+
+    replies, _, call = api
+    replies.extend([board(), board()])
+    original = call("shop")
+    monkeypatch.setattr(market, "FEED_LIMIT", 40)
+    now = app.clock().now
+    app._now = lambda: now + timedelta(minutes=3)
+    assert call("shop") == original | {"stale": True}
 
 
 def test_taiwan_server_maps_to_the_public_board(api):
