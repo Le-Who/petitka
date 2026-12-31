@@ -210,6 +210,8 @@ class Desktop:
         """Показывает панель без фокуса, чтобы игра не потеряла управление."""
         self._guard(form)
         self._place(form, fit(self._memory.rect("panel"), PANEL_SIZE, win32.monitors(), right_edge=True))
+        if self._app.settings()["compact_buttons"]:
+            _shape_panel(form, [])  # До первой отрисовки кнопок не перекрываем игру прямоугольником.
         form.Show()
         win32.keep_on_top(form.Handle.ToInt64())
         _allow_typing(form)
@@ -312,9 +314,14 @@ def _shape_panel(form: Any, islands: list[list[int]] | None) -> None:
     from System.Drawing.Drawing2D import FillMode, GraphicsPath
     from System.Windows.Forms import FormBorderStyle
 
+    style = FormBorderStyle.Sizable if islands is None else getattr(FormBorderStyle, "None")
+    if form.FormBorderStyle != style:
+        # WinForms сохраняет размер клиентской области и добавляет к нему рамку за краем экрана.
+        bounds = form.Bounds
+        form.FormBorderStyle = style
+        form.Bounds = bounds
     if not islands:
-        form.Region = None
-        form.FormBorderStyle = FormBorderStyle.Sizable
+        form.Region = None if islands is None else Region(Rectangle.Empty)
         return
     path = GraphicsPath(FillMode.Winding)
     try:
@@ -330,7 +337,6 @@ def _shape_panel(form: Any, islands: list[list[int]] | None) -> None:
             path.AddArc(x, y, diameter, diameter, 0, 90)
             path.AddArc(left, y, diameter, diameter, 90, 90)
             path.CloseFigure()
-        form.FormBorderStyle = getattr(FormBorderStyle, "None")
         form.Region = Region(path)
     finally:
         path.Dispose()
