@@ -1,0 +1,37 @@
+.nav-search { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.nav-search .nav-find { flex: 1; margin: 0; gap: 7px; padding: 9px 10px; white-space: nowrap; }
+.nav-search .btn { flex: none; }
+.voice-field { display: block; position: relative; min-width: 0; }
+.voice-field .input { padding-right: 42px; }
+.voice-mic { display: grid; place-items: center; border: 0; border-radius: 50%; width: 32px; height: 32px; background: transparent; color: var(--leaf); }
+.voice-mic:hover, .voice-mic:focus-visible { background: var(--leaf-soft); }
+.voice-field .voice-mic { position: absolute; top: 50%; right: 5px; translate: 0 -50%; }
+.voice-field textarea + .voice-mic { top: 6px; translate: none; }
+.stepper { position: relative; }
+.stepper .voice-mic { display: grid; position: absolute; z-index: 3; left: 50%; bottom: calc(100% - 1px); translate: -50% 0; box-shadow: var(--shadow); border: 1px solid var(--line); opacity: 0; pointer-events: none; }
+.stepper:is(:hover, :focus-within) .voice-mic { opacity: 1; pointer-events: auto; }
+.stepper .voice-mic:hover { background: var(--leaf-soft); }
+.dictation { display: grid; gap: 15px; justify-items: center; text-align: center; min-width: 0; overflow-wrap: anywhere; }
+.dictation .row { justify-content: center; }
+.voice-orb { border-radius: 50%; display: grid; place-items: center; color: var(--leaf); background: var(--leaf-soft); width: 72px; height: 72px; margin: 9px; }
+.voice-orb.error { background: var(--berry-soft); color: var(--berry); }
+.voice-orb.recording { color: var(--sun-ink); background: var(--sun); animation: voice-pulse 1.6s ease infinite; }
+.voice-timer { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 650; }
+.voice-value { font: 600 21px/1.35 var(--display); }
+@keyframes voice-pulse { 50% { box-shadow: 0 0 0 10px var(--sun-soft); } }
+@media (max-width: 1080px) {
+  .nav-search { flex-direction: column; }
+  .nav-search .nav-find { width: 40px; }
+}
+@media (max-height: 780px) {
+  .nav { gap: 2px; padding-block: 10px; }
+  .nav a { padding-block: 7px; }
+  .nav-brand { padding-bottom: 9px; }
+  .nav-foot { padding-top: 6px; }
+}
+@media (max-width: 540px) {
+  .veil.center { padding: 10px; }
+  .veil.center .sheet { width: min(470px, calc(100vw - 20px)); max-height: calc(100vh - 20px); }
+  .dictation { gap: 10px; }
+  .voice-orb { width: 52px; height: 52px; }
+}

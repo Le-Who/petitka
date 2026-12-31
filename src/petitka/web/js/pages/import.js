@@ -1,6 +1,7 @@
 // Импорт: снимки, запись экрана или список, затем проверка черновика и сохранение одним изменением.
 import { html, useState, useEffect, useRef, useApi, useJob, listen, post, upload, act, toast, openSheet, openPicker, confirm, cls, num, count, ago, date, time,
-  Page, Section, Card, Button, Chip, Segments, Switch, Stepper, Badge, Bar, Icon, Art, Person, Fact, Loading, Load } from '../kit.js'
+  Page, Section, Card, Button, Chip, Segments, Switch, Stepper, Badge, Bar, Icon, Art, Person, Fact, Loading, Load, Mic } from '../kit.js'
+import { dictatedList } from '../speech.js'
 
 const token = new URLSearchParams(location.search).get('t') || ''
 const ACCEPT = 'image/*,video/*,.mkv,.csv,.txt'
@@ -216,16 +217,17 @@ function FileButton({ send, kind }) {
 
 function Hotkey() {
   const { data } = useApi('/desktop/status')
-  if (!data?.available || !data.capture?.registered) return null
-  return html`<p>Прямо в игре нажмите ${data.capture.hotkey.split('+').map((key, index) => html`${index > 0 && ' + '}<kbd>${key[0].toUpperCase() + key.slice(1)}</kbd>`)}, и снимок сам окажется здесь.</p>`
+  if (!data?.available || !data.registered) return null
+  return html`<p>Прямо в игре нажмите ${data.hotkey.split('+').map((key, index) => html`${index > 0 && ' + '}<kbd>${key[0].toUpperCase() + key.slice(1)}</kbd>`)}, и снимок сам окажется здесь.</p>`
 }
 
 function ListForm({ done }) {
   const [text, set] = useState('')
   const send = async () => { if (await sendText(text)) { set(''); done?.() } }
   return html`<label class="stack tight"><span class="small muted">Названия на русском или английском, число до или после.</span>
-      <textarea class="input import-text" rows="4" placeholder="яблоко 5, рис 14, 3 помидора" value=${text} onInput=${event => set(event.target.value)}
-        onKeyDown=${event => event.key === 'Enter' && event.ctrlKey && text.trim() && send()}></textarea></label>
+      <span class="voice-field"><textarea class="input import-text" rows="4" placeholder="яблоко 5, рис 14, 3 помидора" value=${text} onInput=${event => set(event.target.value)}
+        onKeyDown=${event => event.key === 'Enter' && event.ctrlKey && text.trim() && send()}></textarea>
+        <${Mic} mode="list" label="Список предметов" onText=${phrase => set(old => dictatedList(old, phrase))} /></span></label>
     <div class="row"><${Button} icon="list-checks" disabled=${!text.trim()} onClick=${send}>Разобрать список<//></div>`
 }
 

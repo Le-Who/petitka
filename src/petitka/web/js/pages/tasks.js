@@ -1,4 +1,4 @@
-import { html, useState, useApi, useNow, Segments, Button, Icon, Search, Bar, Art, Badge, Load, Out, Card, Empty, openItem,
+import { html, useState, useEffect, useApi, useNow, Segments, Button, Icon, Search, Bar, Art, Badge, Load, Out, Card, Empty, openItem,
   act, cls, left } from '../kit.js'
 
 const done = rows => rows.filter(r => r.done).length
@@ -91,6 +91,7 @@ function Bazaar({ data }) {
 
 export function TaskBook({ args = [], compact }) {
   const [tab, choose] = useState(args[0] === 'bazaar' ? 'bazaar' : 'snow')
+  useEffect(() => choose(args[0] === 'bazaar' ? 'bazaar' : 'snow'), [args[0]])
   const state = useApi('/tasks/list')
   useNow()
   return html`<div class=${compact ? 'tasks-mini stack' : 'page tasks'}>

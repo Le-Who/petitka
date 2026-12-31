@@ -181,6 +181,7 @@ export const closeSheet = () => showOverlay('close')
 export const openItem = id => showOverlay('item', { item: id })
 /** Выбор предмета с поиском. kinds: ['crop', …], allow: список id, onPick(item) */
 export const openPicker = options => showOverlay('picker', options)
+export const dictate = options => showOverlay('voice', { title: 'Голосовой ввод', center: true, ...options })
 export function confirm(title, text, yes, onYes, danger = true) {
   openSheet(title, close => html`<p>${text}</p><div class="row wrap">
     <${Button} kind=${danger ? 'danger' : 'main'} onClick=${() => { close(); onYes() }}>${yes}<//>
@@ -215,6 +216,16 @@ export const Segments = ({ value, options, onChange, label }) => html`<div class
 
 export const Switch = ({ on, onChange, children }) => html`<button type="button" class="switch" role="switch" aria-checked=${on ? 'true' : 'false'} onClick=${() => onChange(!on)}><i></i><span>${children}</span></button>`
 
+export function Mic({ mode, label, onText, min, max }) {
+  const title = 'Надиктовать · ' + label + ' (Alt+M)'
+  return html`<button type="button" class="voice-mic" aria-label=${title} title=${title}
+    onClick=${() => dictate({ mode, label, onText, min, max })}><${Icon} name="microphone" /></button>`
+}
+
+export const NameField = ({ value, onChange, placeholder, label }) => html`<span class="voice-field">
+  <input class="input" value=${value} maxlength="40" placeholder=${placeholder} aria-label=${label} onInput=${e => onChange(e.target.value)} />
+  <${Mic} mode="name" label=${label} onText=${onChange} /></span>`
+
 /** Число с кнопками. value === null означает «неизвестно». clear: ниже min снова становится «неизвестно». */
 export function Stepper({ value, onChange, min = 0, max = 9999, label = 'Количество', clear }) {
   const set = next => onChange(clear && next < min ? null : Math.min(max, Math.max(min, next)))
@@ -223,12 +234,14 @@ export function Stepper({ value, onChange, min = 0, max = 9999, label = 'Кол�
     <input type="number" inputmode="numeric" aria-label=${label} value=${value ?? ''} placeholder="?" min=${min} max=${max}
       onFocus=${e => e.target.select()} onKeyDown=${e => e.key === 'Enter' && e.target.blur()}
       onChange=${e => e.target.value.trim() !== '' && Number.isFinite(+e.target.value) && set(Math.round(+e.target.value))} />
-    <button type="button" aria-label="Больше" disabled=${value >= max} onClick=${() => set((value ?? 0) + 1)}><${Icon} name="plus" /></button></span>`
+    <button type="button" aria-label="Больше" disabled=${value >= max} onClick=${() => set((value ?? 0) + 1)}><${Icon} name="plus" /></button>
+    <${Mic} mode="number" label=${label} min=${min} max=${max} onText=${set} /></span>`
 }
 
-export const Search = ({ value, onChange, placeholder = 'Название на русском или английском', autofocus }) => html`<label class="search">
+export const Search = ({ value, onChange, placeholder = 'Название на русском или английском', autofocus }) => html`<span class="search voice-field">
   <${Icon} name="magnifying-glass" /><input class="input" type="search" value=${value} placeholder=${placeholder} aria-label=${placeholder}
-  autofocus=${autofocus} onInput=${e => onChange(e.target.value)} /></label>`
+  autofocus=${autofocus} onInput=${e => onChange(e.target.value)} />
+  <${Mic} mode="search" label=${placeholder} onText=${onChange} /></span>`
 
 export const Field = ({ label, note, children }) => html`<label class="field"><span>${label}</span>${children}${note && html`<small class="muted">${note}</small>`}</label>`
 export const Badge = ({ tone, icon, children, title }) => html`<span class=${cls('badge', tone)} title=${title}>${icon && html`<${Icon} name=${icon} />`}${children}</span>`

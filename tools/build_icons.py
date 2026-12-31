@@ -28,7 +28,7 @@ flower-lotus flower-tulip folder-open footprints fork-knife funnel game-controll
 grid-four grid-nine hammer hand-coins hand-heart hand-tap handbag handshake hard-drives heart heart-half
 heart-straight hourglass-medium house house-line house-simple image image-square images info island jar key keyboard
 knife lamp leaf lifebuoy lighthouse lightbulb lightning link list-checks list-magnifying-glass lock-key lock-simple
-lock-simple-open magic-wand map-pin map-pin-line map-trifold medal monitor moon moon-stars mountains note note-pencil
+lock-simple-open magic-wand map-pin map-pin-line map-trifold medal microphone monitor moon moon-stars mountains note note-pencil
 notebook notepad orange orange-slice package paint-brush palette path paw-print pencil-simple pepper
 picture-in-picture planet plant play potted-plant prohibit push-pin push-pin-slash puzzle-piece question rainbow
 rainbow-cloud receipt repeat rocket rocket-launch rows sailboat scales scan scissors seal-check seal-question

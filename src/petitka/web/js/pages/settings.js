@@ -1,6 +1,7 @@
 // Настройки: игра, вид, снимки, копии, история, справочник.
 import { html, useState, useApi, useJob, Load, Page, Card, Segments, Button, Stepper, Icon, Badge, Bar, Out, act, post, upload, download, toast,
-  confirm, openSheet, openFact, ago, date, time, num, count, left, serverTime, useNow, useEffect, useRef } from '../kit.js'
+  confirm, openSheet, openFact, ago, date, time, num, count, left, serverTime, useNow, useEffect, useRef, get } from '../kit.js'
+import { voiceSearch } from '../voice.js'
 
 const save = (fields, text = null) => act('/settings/save', fields, text)
 const Line = ({ title, note, children }) => html`<div class="set-line"><div><div class="strong">${title}</div>${note && html`<div class="muted small">${note}</div>`}</div><div class="row wrap" style="justify-content:flex-end">${children}</div></div>`
@@ -60,6 +61,18 @@ function Capture() {
     <${Line} title="Ярлык" note="Чтобы запускать Петитку с рабочего стола."><${Button} small icon="app-window" onClick=${() => act('/desktop/shortcut', { place: 'desktop' }, 'Ярлык на рабочем столе')}>Создать<//><//><//>`
 }
 
+function Speech() {
+  const [ready, set] = useState(null)
+  useEffect(() => { get('/voice/status').then(result => set(result.ready), () => set(false)) }, [])
+  const install = async () => { if (await act('/voice/prepare', {}, 'Диктовка готова')) set(true) }
+  return html`<${Card} title="Голосовой ввод" icon="microphone">
+    <${Line} title="Telegram TinyASR" note=${ready ? 'Готово к работе без интернета. Записи не сохраняются.' : 'Модель занимает 35 МБ. Речь обрабатывается на компьютере.'}>
+      ${ready ? html`<${Button} small icon="microphone" onClick=${voiceSearch}>Попробовать<//>`
+        : html`<${Button} small icon="cloud-arrow-down" disabled=${ready === null} onClick=${install}>Скачать<//>`}<//>
+    <p class="small muted">Нажмите микрофон рядом с полем или <kbd>Alt</kbd> + <kbd>M</kbd>. Для количества сначала нажмите на число. Вне поля назовите предмет или скажите «открой рынок».</p>
+  <//>`
+}
+
 function Copies({ data }) {
   const file = useRef()
   const restore = async event => {
@@ -106,7 +119,7 @@ export default function Settings() {
       <div class="stack loose"><${Card} title="Моя игра" icon="planet">
         <${Line} title="Сервер" note=${`Сейчас там ${serverTime(clock)}, новый день через ${left(clock.next_reset)}`}><select class="input" style="width:auto" aria-label="Сервер" value=${settings.server} onChange=${event => save({ server: event.target.value })}>${data.servers.map(([key, name]) => html`<option value=${key} key=${key}>${name}</option>`)}</select><//>
         ${level('chef_level', 'Уровень повара', 'Какие блюда уже доступны', 10)}${level('farm_level', 'Уровень фермерства', 'Какие сорта урожая открыты', 12)}<//>
-        <${Card} title="Вид" icon="paint-brush"><${Line} title="Тема"><${Segments} label="Тема" value=${settings.theme} onChange=${theme => { window.setTheme(theme); save({ theme }) }} options=${[['day', 'День', 'sun'], ['night', 'Ночь', 'moon'], ['auto', 'Как в Windows']]} /><//><//><${Capture} /></div>
+        <${Card} title="Вид" icon="paint-brush"><${Line} title="Тема"><${Segments} label="Тема" value=${settings.theme} onChange=${theme => { window.setTheme(theme); save({ theme }) }} options=${[['day', 'День', 'sun'], ['night', 'Ночь', 'moon'], ['auto', 'Как в Windows']]} /><//><//><${Capture} /><${Speech} /></div>
       <div class="stack loose"><${Copies} data=${data} /><${Book} data=${data} /></div></div>`
   }}<//><//>`
 }

@@ -103,7 +103,7 @@ function Horizon({ data }) {
       <${Person} person=${person} size=${residents.length > 7 ? 52 : 62} /><span class=${cls('today-dot', !busy(person) && 'ok')}><${Icon} name=${busy(person) ? 'dots-three' : 'check'} /></span></button>`)}</section>`
 }
 
-function Shopping({ rows, known }) {
+export function Shopping({ rows, known }) {
   const [all, showAll] = useState(false)
   const shown = all ? rows : rows.slice(0, 7)
   return html`<${Card} title="Купить и собрать" icon="basket" aside=${rows.length > 0 && html`<${Badge}>${rows.filter(row => !row.got).length}<//>`}>
@@ -122,10 +122,13 @@ function Fresh({ info }) {
       <div><${Button} small icon="scan" href="#/import">Обновить снимком<//></div></div></div><//>`
 }
 
-export default function Today() {
+export default function Today({ args = [] }) {
   const [minutes, setMinutes] = useState(null)
   const state = useApi('/today/plan' + (minutes === null ? '' : '?minutes=' + minutes))
   const [open, toggle] = useState('')
+  useEffect(() => {
+    if (args[0] === 'shopping' && state.data) document.querySelector('.today-shopping')?.scrollIntoView({ block: 'start' })
+  }, [args[0], !!state.data])
   const choose = value => { setMinutes(value); act('/settings/save', { minutes: value }, null) }
   const fold = (key, title, cards) => cards.length > 0 && html`<div><button type="button" class="today-more" aria-expanded=${open === key} onClick=${() => toggle(open === key ? '' : key)}>
     <${Icon} name=${open === key ? 'caret-up' : 'caret-down'} />${title} <span class="muted">${cards.length}</span></button>
@@ -149,7 +152,7 @@ export default function Today() {
         ${fold('later', 'Если останется время', data.later)}${fold('blocked', 'Ждёт материалов', data.blocked)}
         ${data.done.length > 0 && html`<div><button type="button" class="today-more" aria-expanded=${open === 'done'} onClick=${() => toggle(open === 'done' ? '' : 'done')}><${Icon} name=${open === 'done' ? 'caret-up' : 'caret-down'} />Сделано сегодня <span class="muted">${data.done.length}</span></button>
           ${open === 'done' && html`<div class="stack tight">${data.done.map(row => html`<div class="row" key=${row.id}><button type="button" class="today-check on" title="Снять отметку" aria-label=${'Снять отметку: ' + row.title} onClick=${() => act('/today/undone', { id: row.id }, 'Отметка снята')}><${Icon} name="check" /></button><span class="muted">${row.title}</span></div>`)}</div>`}</div>`}
-      </div><aside class="stack loose"><${Shopping} rows=${data.shopping} known=${data.freshness.stock > 0} /><${Goals} goals=${data.goals} /><${GameNow} /><${Fresh} info=${data.freshness} /></aside></div>`
+      </div><aside class="stack loose"><div class="today-shopping"><${Shopping} rows=${data.shopping} known=${data.freshness.stock > 0} /></div><${Goals} goals=${data.goals} /><${GameNow} /><${Fresh} info=${data.freshness} /></aside></div>`
   }}<//></div>`
 }
 
