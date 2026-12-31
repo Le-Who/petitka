@@ -119,6 +119,10 @@ export function useJob(key) {
 // Навигация ----------------------------------------------------------------------------------------
 
 export const go = route => { location.hash = route }
+export function tradeLink(item, section) {
+  const where = section || (['clothing', 'furniture'].includes(item.kind) ? 'shop' : 'racks')
+  return '#/market/' + where + '/' + encodeURIComponent(item.ru)
+}
 const parts = () => location.hash.replace(/^#?\/?/, '').split('/').map(decodeURIComponent)
 
 export function useRoute() {

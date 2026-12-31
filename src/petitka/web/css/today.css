@@ -14,6 +14,18 @@
 .today-walker .today-dot.ok { background: #3fa477; color: #fff; }
 .today-tree { position: absolute; color: var(--hill-3); translate: -50% -100%; } .today-orb { position: absolute; translate: -50% -50%; z-index: -1; }
 .today-planet { fill: var(--hill); } .today-planet.back { fill: var(--hill-2); opacity: .55; }
+.today-dock { position: absolute; bottom: 12px; left: 22px; display: flex; gap: 7px; }
+.today-dock .btn { background: var(--paper); box-shadow: var(--shadow); }
+.today-dock .btn:hover { transform: translateY(-2px); }
+.today-dock .btn:nth-child(1) { background: var(--sun); color: var(--sun-ink); }
+.today-dock .btn:nth-child(1) .count { background: rgb(255 255 255 / .7); color: var(--sun-ink); }
+.today-dock .btn:nth-child(2) .i { color: var(--water); }
+.today-dock .btn:nth-child(3) .i { color: var(--leaf); }
+.today-dock .btn:nth-child(4) .i { color: var(--plum); }
+.today-find { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--leaf); background: var(--leaf-soft); }
+.today-find:hover { background: var(--paper-3); }
+.today-shopping { scroll-margin-block-start: 20px; }
+.input.code-filter { width: auto; font-size: 13px; padding: 5px 8px; min-height: 32px; }
 
 .today-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .today-list { display: grid; gap: 10px; }
