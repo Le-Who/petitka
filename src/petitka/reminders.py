@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from . import news
-from .modules import travel
+from . import market_history, news
+from .modules import market, travel
+from .web import UserError
 
 if TYPE_CHECKING:
     from .app import App
@@ -89,6 +90,7 @@ class Reminders:
         self.app = app
         self._stop = threading.Event()
         self._worker = threading.Thread(target=self._loop, name="reminders", daemon=True)
+        self._sampled: tuple[str, int] | None = None
 
     def start(self) -> None:
         self._worker.start()
@@ -149,5 +151,24 @@ class Reminders:
             app.events.publish("notice", text=f"{title} · {text}")
             if app.desktop:
                 app.desktop.notify(title, text)
-        if app.settings()["onboarded"] and not app.is_demo and app.clock().now >= app.code_feed.next_check:
+        settings = app.settings()
+        if self._stop.is_set() or app.is_demo or not settings["onboarded"]:
+            return
+        now = app.clock().now
+        if now >= app.code_feed.next_check:
             app.jobs.start("codes", "Промокоды", app.code_feed.refresh)
+        hour = settings["server"], int(now.timestamp()) // 3600
+        if self._sampled != hour and settings["auto_prices"] and (app.folder / market_history.FILE).is_file():
+            self._sampled = hour
+            app.jobs.start("prices", "История цен", lambda progress: self._prices(hour[0], progress))
+
+    def _prices(self, server: str, progress: Callable[[str, float], None]) -> None:
+        for index, section in enumerate(("shop", "crops", "racks")):
+            settings = self.app.settings()
+            if self._stop.is_set() or self.app.is_demo or not settings["auto_prices"] or settings["server"] != server:
+                return
+            progress("Цены на своём сервере", index / 3)
+            try:
+                market.board(self.app, {"server": server, "section": section})
+            except UserError:
+                continue

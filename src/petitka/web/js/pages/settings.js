@@ -84,10 +84,12 @@ function Speech() {
 }
 
 function Reminders({ settings }) {
-  return html`<${Card} title="Уведомления" icon="bell">
+  return html`<${Card} title="Уведомления и цены" icon="bell">
     <${Switch} on=${settings.notify_codes} onChange=${notify_codes => save({ notify_codes })}>Новые промокоды<//>
     <${Switch} on=${settings.notify_season} onChange=${notify_season => save({ notify_season })}>Кого ещё успеть поймать<//>
     <p class="small muted">Петитка проверяет коды каждые 4 часа и напоминает о существах за неделю и за сутки до смены сезона. Окно можно свернуть.</p>
+    <${Switch} on=${settings.auto_prices} onChange=${auto_prices => save({ auto_prices })}>Собирать цены в фоне<//>
+    <p class="small muted">После первого просмотра цен Петитка раз в час записывает цены на вашем сервере, пока программа открыта. На графике видна последняя неделя.</p>
   <//>`
 }
 

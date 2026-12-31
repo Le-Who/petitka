@@ -95,3 +95,36 @@ def test_refresh_happens_while_no_webview_is_visible(app, monkeypatch):
     app.code_feed.next_check = app.clock().now + timedelta(minutes=10)
     notices.tick()
     assert started == ["codes"]
+
+
+def test_price_sampling_waits_for_a_real_visit_and_stays_on_the_home_server(app, monkeypatch):
+    from petitka import market_history
+    from petitka.modules import market
+
+    app.save_settings(onboarded=True)
+    now = app.clock().now
+    app.code_feed.next_check = now + timedelta(days=1)
+    app._now = lambda: now
+    worker = reminders.Reminders(app)
+    calls = []
+
+    def sample(app, body):
+        calls.append((body["server"], body["section"]))
+        if body["section"] == "shop":
+            raise market.UserError("Нет сети")
+
+    monkeypatch.setattr(market, "board", sample)
+    monkeypatch.setattr(app.jobs, "start", lambda key, title, action: action(lambda *args: None))
+    worker.tick()
+    assert not calls
+    (app.folder / market_history.FILE).touch()
+    worker.tick()
+    worker.tick()
+    assert calls == [("europe", section) for section in ("shop", "crops", "racks")]
+    now += timedelta(hours=1)
+    app.save_settings(auto_prices=False)
+    worker.tick()
+    assert len(calls) == 3
+    app.save_settings(auto_prices=True, server="asia")
+    worker.tick()
+    assert len(calls) == 6 and calls[-1] == ("asia", "racks")

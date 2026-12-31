@@ -36,7 +36,7 @@ export default function History({ row, section, server, at, offline }) {
     <h3><${Icon} name="chart-line-up" /> История цен · 7 дней</h3>
     ${error ? html`<span>${error}</span>` : !data ? 'Загружаем цены…'
       : points.length < 2 ? html`<span>${offline ? 'Для графика нужно хотя бы два замера.' :
-        'Сохраняем последнюю цену каждого часа, пока открыта доска. График появится со вторым замером.'}</span>`
+        'Сохраняем последнюю цену каждого часа. График появится со вторым замером.'}</span>`
       : html`<span>${selling ? 'Максимум за урожай на сервере' : 'Минимум на сервере'} · по часам</span>
         <${Graph} points=${points} />
         ${offline ? html`<span>Без свежей цены совет недоступен.</span>`
