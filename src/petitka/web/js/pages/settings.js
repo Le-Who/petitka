@@ -91,7 +91,7 @@ function Copies({ data }) {
     if (!chosen) return
     try { const answer = await upload('/settings/restore', chosen); toast(`Восстановлено: ${count(answer.records, 'запись', 'записи', 'записей')}`, { undo: answer.change_id }) } catch (error) { toast(error.message, { bad: true }) }
   }
-  const old = () => openSheet('Автоматические копии', close => html`<p class="muted">Петитка сама сохраняет копию раз в день и хранит последние семь.</p>${data.copies.length === 0 && html`<p>Первая копия появится завтра.</p>`}
+  const old = () => openSheet('Автоматические копии', close => html`<p class="muted">Петитка хранит последние семь ежедневных копий. Перед обновлением или очисткой создаёт отдельную копию.</p>${data.copies.length === 0 && html`<p>Первая копия появится завтра.</p>`}
     ${data.copies.map(copy => html`<${Line} key=${copy.name} title=${copy.name.replace('.petitka', '')} note=${`${date(copy.at)}, ${time(copy.at)}`}><${Button} small onClick=${async () => { if (await act('/settings/restore-copy', { name: copy.name }, 'Копия восстановлена')) close() }}>Вернуть<//><//>`)}`)
   const sample = html`<${Line} title="Пример планеты" note="Посмотреть, как всё выглядит с данными. Ваши записи не меняются."><${Button} small icon="planet" onClick=${() => act('/settings/demo', { on: !data.demo }, null)}>${data.demo ? 'Вернуться к своей' : 'Посмотреть'}<//><//>`
   if (data.demo) return html`<${Card} title="Мои данные" icon="floppy-disk"><p class="muted small">Сейчас открыт пример. Копии, история и очистка появятся, когда вернётесь к своей планете.</p>${sample}<//>`
@@ -104,16 +104,36 @@ function Copies({ data }) {
     <${Line} title="Начать заново" note="Очистит всё, кроме настроек. Копия сохранится автоматически."><${Button} small kind="danger" onClick=${() => confirm('Очистить все данные?', 'Запасы, соседи, коллекции, участки и цели станут пустыми. Перед этим сохранится копия.', 'Очистить', () => act('/settings/wipe', {}, 'Данные очищены'))}>Очистить<//><//><//>`
 }
 
+function Update({ data }) {
+  const job = useJob('update')
+  const [version, setVersion] = useState(null)
+  const title = `Петитка ${data.version}`
+  const install = () => post('/settings/install', { install: true }).catch(error => toast(error.message, { bad: true }))
+  if (data.can_install) {
+    const note = data.demo ? 'Для обновления вернитесь к своей планете.'
+      : job?.result?.newer ? 'Перезапускаю Петитку…'
+      : job?.result ? 'У вас последняя версия.'
+      : 'Если есть новая версия, Петитка сохранит копию записей и перезапустится. Прежняя версия останется в отдельной папке рядом.'
+    return html`<${Line} title=${title} note=${note}>
+      <${Button} small kind="leaf" icon="arrows-clockwise" busy=${job?.running} disabled=${data.demo || job?.result?.newer} onClick=${install}>Обновить Петитку<//><//>
+      <div aria-live="polite"><${JobLine} job=${job} />
+        ${data.update_failed && !job && html`<p class="small" style="color:var(--berry)">Не удалось поставить обновление. Сохранена прежняя версия. Закройте другие окна Петитки и попробуйте снова.</p>`}
+        ${(job?.error || data.update_failed) && html`<${Out} href="https://github.com/pupa-jupa/dunitka/releases/latest">Открыть выпуск на GitHub<//>`}
+      </div>`
+  }
+  const check = async () => { try { setVersion(await post('/settings/update')) } catch (error) { toast(error.message, { bad: true }) } }
+  const note = version ? version.newer ? `Есть версия ${version.latest}.` : 'У вас последняя версия.' : 'Установка в один клик доступна в распакованной версии для Windows.'
+  return html`<${Line} title=${title} note=${note}>
+    ${version?.newer ? html`<${Button} small kind="leaf" onClick=${() => post('/desktop/open', { url: version.url }).catch(() => open(version.url, '_blank'))}>Скачать<//>` : html`<${Button} small onClick=${check}>Проверить<//>`}<//>`
+}
+
 function Book({ data }) {
   const icons = useJob('icons'), catalog = useJob('catalog')
-  const [version, setVersion] = useState(null)
   const start = path => post(path).catch(error => toast(error.message, { bad: true }))
-  const check = async () => { try { setVersion(await post('/settings/update')) } catch (error) { toast(error.message, { bad: true }) } }
   return html`<${Card} title="Справочник и обновления" icon="book-open-text">
     <${Line} title="Справочник игры" note=${`${count(data.catalog.counts.items, 'предмет', 'предмета', 'предметов')}, данные от ${date(data.catalog.built_at)}. Обновление не меняет ваш прогресс.`}><${Button} small icon="arrows-clockwise" busy=${catalog?.running} onClick=${() => start('/settings/catalog')}>Обновить<//><//><${JobLine} job=${catalog} />
     <${Line} title="Картинки предметов" note=${data.icons.missing ? `Скачано ${num(data.icons.total - data.icons.missing)} из ${num(data.icons.total)}` : 'Все на месте, интернет для них больше не нужен.'}>${data.icons.missing > 0 && html`<${Button} small icon="cloud-arrow-down" busy=${icons?.running} onClick=${() => start('/settings/icons')}>Скачать<//>`}<//><${JobLine} job=${icons} />
-    <${Line} title=${`Петитка ${data.version}`} note=${version ? version.newer ? `Есть версия ${version.latest}. Распакуйте её поверх этой, данные сохранятся.` : 'Это последняя версия.' : 'Новые версии выходят на GitHub.'}>
-      ${version?.newer ? html`<${Button} small kind="leaf" onClick=${() => post('/desktop/open', { url: version.url }).catch(() => open(version.url, '_blank'))}>Скачать<//>` : html`<${Button} small onClick=${check}>Проверить<//>`}<//>
+    <${Update} data=${data} />
     <${Line} title="Откуда взяты правила" note="Источники и степень уверенности для каждой механики."><${Button} small icon="seal-check" onClick=${() => openSheet('Правила игры', () => html`<${Facts} />`)}>Открыть<//><//>
     <${Line} title="Журнал ошибок" note="Пригодится, если что-то сломалось."><${Button} small onClick=${() => download('/settings/log')}>Сохранить<//><//>
     <p class="muted small">Данные игры: <${Out} href="https://miracleparade.com">Miracle Parade<//>. Часть расчётов: <${Out} href="https://github.com/Wolfsblvt/petit-mcp">petit-mcp<//>. Код Петитки открыт: <${Out} href="https://github.com/Le-Who/petitka">GitHub<//>, лицензия AGPL-3.0. Это неофициальное приложение, оно не связано с HoYoverse.</p><//>`

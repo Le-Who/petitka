@@ -6,11 +6,8 @@ import logging
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-import httpx
-
-from .. import __version__
+from .. import __version__, updater
 from ..app import App
-from ..catalog_build import AGENT
 from ..clock import SERVERS
 from ..store import SOURCES, BackupError
 from ..web import Download, Router, UserError
@@ -18,7 +15,6 @@ from . import today
 
 router = Router("settings")
 log = logging.getLogger("petitka")
-RELEASES = "https://api.github.com/repos/pupa-jupa/dunitka/releases/latest"
 KEEP_COPIES = 7
 
 
@@ -33,12 +29,15 @@ def icon_names(app: App) -> list[str]:
 @router.get("/all")
 def overview(app: App, query: dict) -> dict:
     names = icon_names(app)
-    copies = sorted((app.folder / "backups").glob("*.petitka"), reverse=True)
+    copies = sorted((app.folder / "backups").glob("*.petitka"), key=lambda copy: copy.stat().st_mtime, reverse=True)
+    home = updater.install_home(app)
     return {
         "settings": app.settings(),
         "servers": [[key, name] for key, (name, _) in SERVERS.items()],
         "clock": app.clock().view(),
         "version": __version__,
+        "can_install": home is not None,
+        "update_failed": bool(home and any(home.glob(f"Петитка {__version__} */update/failed"))),
         "folder": str(app.folder),
         "demo": app.is_demo,
         "catalog": {**app.catalog.meta, "origin": app.catalog.origin},
@@ -168,25 +167,17 @@ def journal(app: App, query: dict) -> Download:
     return Download("petitka.log", path.read_bytes() if path.is_file() else b"", "text/plain; charset=utf-8")
 
 
-def _numbers(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in version.lstrip("v").split(".") if part.isdigit())
-
-
 @router.post("/update", waits=True)
 def update(app: App, body: dict) -> dict:
-    """Спрашивает GitHub о новой версии. Только по кнопке."""
-    try:
-        response = httpx.get(RELEASES, headers={"User-Agent": AGENT}, timeout=10)
-        if response.status_code == 404:
-            return {"current": __version__, "newer": False}
-        response.raise_for_status()
-        latest = response.json()
-    except (httpx.HTTPError, ValueError) as error:
-        log.info("update check: %s", error)
-        raise UserError("Не удалось узнать о новой версии. Проверьте интернет.") from error
-    return {
-        "current": __version__,
-        "latest": latest["tag_name"].lstrip("v"),
-        "newer": _numbers(latest["tag_name"]) > _numbers(__version__),
-        "url": latest["html_url"],
-    }
+    """Проверка сама по себе ничего не скачивает и не закрывает окно."""
+    release = updater.latest()
+    release.pop("assets", None)
+    return release
+
+
+@router.post("/install")
+def install(app: App, body: dict) -> dict:
+    own_planet(app)
+    if body.get("install") is not True or len(body) != 1 or not updater.install_home(app):
+        raise UserError("Для установки нажмите «Обновить Петитку» в приложении Windows.")
+    return app.jobs.start("update", "Обновление Петитки", lambda progress: updater.install(app, progress))
