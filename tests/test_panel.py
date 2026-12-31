@@ -65,7 +65,14 @@ def test_only_controls_belong_to_the_window_and_keep_their_full_color():
 
     form = WinForms.Form()
     try:
+        from System.Drawing import Size
+
+        form.FormBorderStyle = getattr(WinForms.FormBorderStyle, "None")
+        form.ClientSize = Size(360, 640)
         assert form.Handle and not form.Visible
+        bounds = form.Bounds
+        _shape_panel(form, [])
+        assert not form.Region.IsVisible(20, 20)
         _shape_panel(form, [[10, 12, 72, 62, 16], [80, 12, 140, 62, 16]])
         assert form.Opacity == 1
         assert str(form.FormBorderStyle) == "None"
@@ -79,5 +86,8 @@ def test_only_controls_belong_to_the_window_and_keep_their_full_color():
         _shape_panel(form, None)
         assert form.Region is None and str(form.FormBorderStyle) == "Sizable"
         assert form.Opacity == 1
+        assert form.Bounds == bounds
+        _shape_panel(form, [[10, 12, 72, 62, 16]])
+        assert form.Bounds == bounds
     finally:
         form.Dispose()
