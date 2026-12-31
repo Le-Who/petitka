@@ -25,7 +25,20 @@ from .plan import Day, adjust
 from .store import Store, utc_now
 from .web import Events, UserError
 
-MODULES = ("bag", "neighbors", "kitchen", "travel", "flowers", "farm", "imports", "today", "settings", "desktop", "market")
+MODULES = (
+    "bag",
+    "neighbors",
+    "kitchen",
+    "travel",
+    "flowers",
+    "farm",
+    "imports",
+    "today",
+    "settings",
+    "desktop",
+    "market",
+    "tasks",
+)
 
 
 def _one_of(names: Iterable[str]) -> Callable[[Any], bool]:

@@ -4,7 +4,7 @@ import { html, render, useState, useEffect, useMemo, useRef, Icon, Button, Loadi
 import { ItemCard } from './item.js'
 
 const PAGES = [
-  ['today', 'Сегодня', 'sun-horizon'], ['neighbors', 'Соседи', 'users-three'], ['kitchen', 'Кухня', 'cooking-pot'],
+  ['today', 'Сегодня', 'sun-horizon'], ['tasks', 'Задания', 'list-checks'], ['neighbors', 'Соседи', 'users-three'], ['kitchen', 'Кухня', 'cooking-pot'],
   ['bag', 'Сумка', 'backpack'], ['market', 'Торговля', 'storefront'], ['travel', 'Экспедиции', 'sailboat'], ['collections', 'Коллекции', 'butterfly'],
   ['flowers', 'Цветы', 'flower-tulip'], ['farm', 'Огород', 'carrot'],
 ]
