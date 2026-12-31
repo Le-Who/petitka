@@ -240,7 +240,7 @@ def spoil(kind: str, **fields):
         {"theme": []},
         {"hotkey": []},
         {"region": {"x": 0}},
-        {"compact_opacity": "много"},
+        {"compact_buttons": "да"},
         {"farm_level": 99},
     ],
 )

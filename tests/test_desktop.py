@@ -163,7 +163,7 @@ def test_shortcut_starts_the_portable_build(tmp_path: Path, monkeypatch: pytest.
 
 @pytest.fixture
 def app(tmp_path: Path) -> SimpleNamespace:
-    settings = {"theme": "night", "compact_opacity": 1.0}
+    settings = {"theme": "night", "compact_buttons": True}
     return SimpleNamespace(folder=tmp_path, settings=lambda: settings, desktop=None, capture=None)
 
 

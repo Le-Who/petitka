@@ -21,37 +21,63 @@ def desktop(app):
     return app.desktop
 
 
-def test_translucent_default_and_saved_preference_with_panel_closed(app, desktop):
-    assert routes.status(app, {})["opacity"] == 0.84
-    assert not routes.compact(app, {"opacity": 1})["compact"]
-    assert app.settings()["compact_opacity"] == 1
+def test_buttons_by_default_even_with_an_old_opacity_preference(app, desktop):
+    with app.store.change("Настройки 1.1.0") as change:
+        change.put("settings", "app", {"compact_opacity": 0.42, "theme": "night"})
+    assert routes.status(app, {})["buttons"] is True
+    assert app.settings()["theme"] == "night"
+    assert not routes.compact(app, {"buttons": False})["compact"]
+    assert app.settings()["compact_buttons"] is False
     app.enter_demo()
-    assert desktop.status()["opacity"] == 1
-    routes.compact(app, {"opacity": 0.57})
+    assert desktop.status()["buttons"] is False
+    routes.compact(app, {"buttons": True})
     app.leave_demo()
-    assert desktop.status()["opacity"] == 0.57
+    assert desktop.status()["buttons"] is True
 
 
-def test_drag_previews_the_window_without_changing_the_plan(app, desktop, monkeypatch):
-    form = SimpleNamespace(Opacity=desktop.status()["opacity"])
-    desktop._panel = SimpleNamespace(native=form)
-    monkeypatch.setattr(desktop, "_in_window", lambda work: work())
+def test_view_change_notifies_both_windows(app, desktop, monkeypatch):
     events = []
     monkeypatch.setattr(app.events, "publish", lambda kind, **data: events.append((kind, data)))
-    before = app.store.version
-    routes.compact(app, {"opacity": 0.68, "preview": True})
-    assert form.Opacity == 0.68
-    assert app.store.version == before
-    assert not events
-
-    routes.compact(app, {"opacity": 0.6})
-    assert form.Opacity == desktop.status()["opacity"] == 0.6
+    routes.compact(app, {"buttons": False})
     assert events == [("desktop", desktop.status())]
+    assert events[0][1]["buttons"] is False
 
 
-def test_panel_stays_readable_and_rejects_bad_values(app, desktop):
-    assert routes.compact(app, {"opacity": 0})["opacity"] == 0.35
-    for value in (False, "1", float("nan"), float("inf")):
+def test_panel_rejects_invalid_modes(app, desktop):
+    for value in (0, "false", None, [], 0.5):
         with pytest.raises(UserError):
-            routes.compact(app, {"opacity": value})
-    assert desktop.status()["opacity"] == 0.35
+            routes.compact(app, {"buttons": value})
+    assert desktop.status()["buttons"] is True
+
+
+def test_old_slider_cannot_dim_the_buttons(app, desktop, monkeypatch):
+    form = SimpleNamespace(Opacity=1.0)
+    desktop._panel = SimpleNamespace(native=form)
+    monkeypatch.setattr(desktop, "_in_window", lambda work: work())
+    routes.compact(app, {"opacity": 0.58, "preview": True})
+    assert form.Opacity == 1
+
+
+def test_only_controls_belong_to_the_window_and_keep_their_full_color():
+    from webview.platforms.edgechromium import WinForms
+
+    from petitka.desktop.window import _shape_panel
+
+    form = WinForms.Form()
+    try:
+        assert form.Handle and not form.Visible
+        _shape_panel(form, [[10, 12, 72, 62, 16], [80, 12, 140, 62, 16]])
+        assert form.Opacity == 1
+        assert str(form.FormBorderStyle) == "None"
+        assert form.Region.IsVisible(40, 35) and form.Region.IsVisible(110, 35)
+        assert not form.Region.IsVisible(75, 35)  # просвет между кнопками
+        assert not form.Region.IsVisible(10, 12)  # скруглённый угол
+        assert not form.Region.IsVisible(62, 150)  # игра под кнопками
+        _shape_panel(form, [[10, 12, 72, 62, 16], [10, 70, 180, 220, 12]])
+        assert form.Region.IsVisible(62, 150)
+        assert not form.Region.IsVisible(110, 35)
+        _shape_panel(form, None)
+        assert form.Region is None and str(form.FormBorderStyle) == "Sizable"
+        assert form.Opacity == 1
+    finally:
+        form.Dispose()
