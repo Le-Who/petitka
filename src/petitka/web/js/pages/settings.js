@@ -2,7 +2,7 @@
 import { html, useState, useApi, useJob, Load, Page, Card, Segments, Button, Switch, Stepper, Icon, Badge, Bar, Out, act, post, upload, download, toast,
   confirm, openSheet, openFact, ago, date, time, num, count, left, serverTime, useNow, useEffect, useRef, get } from '../kit.js'
 import { voiceSearch } from '../voice.js'
-import { useDesktop, setPanelButtons } from '../panel.js'
+import { useDesktop, PanelOptions } from '../panel.js'
 
 const save = (fields, text = null) => act('/settings/save', fields, text)
 const Line = ({ title, note, children }) => html`<div class="set-line"><div><div class="strong">${title}</div>${note && html`<div class="muted small">${note}</div>`}</div><div class="row wrap" style="justify-content:flex-end">${children}</div></div>`
@@ -31,7 +31,7 @@ function Facts() {
     })}<//>`
 }
 
-function Hotkey({ status, reload }) {
+function Hotkey({ hotkey, target, reload }) {
   const [catching, setCatching] = useState(false)
   const box = useRef()
   useEffect(() => { catching && box.current?.focus() }, [catching])
@@ -42,10 +42,10 @@ function Hotkey({ status, reload }) {
     const key = event.code.replace(/^(Key|Digit)/, '').toLowerCase()
     const text = [event.ctrlKey && 'ctrl', event.altKey && 'alt', event.shiftKey && 'shift', key].filter(Boolean).join('+')
     setCatching(false)
-    await act('/desktop/hotkey', { hotkey: text }, 'Сочетание сохранено')
+    await act('/desktop/hotkey', { hotkey: text, target }, 'Сочетание сохранено')
     reload()
   }
-  return html`<span class="set-keys">${(status.hotkey || '').split('+').map(key => html`<kbd key=${key}>${key.toUpperCase()}</kbd>`)}</span>
+  return html`<span class="set-keys">${(hotkey || '').split('+').map(key => html`<kbd key=${key}>${key.toUpperCase()}</kbd>`)}</span>
     ${catching ? html`<button type="button" class="btn small main" ref=${box} onKeyDown=${press} onBlur=${() => setCatching(false)}>Нажмите новое сочетание</button>` : html`<${Button} small onClick=${() => setCatching(true)}>Изменить<//>`}`
 }
 
@@ -55,12 +55,17 @@ function Capture() {
   if (!state.data?.available) return null
   const { data, reload } = state
   const run = async (path, body, text) => { await act(path, body, text); reload() }
-  return html`<${Card} title="Во время игры" icon="game-controller">
-    <${Line} title="Панель рядом с игрой" note="Дела, покупки, задания, рынок и коды поверх игры.">
-      <${Button} small icon="picture-in-picture" onClick=${() => act('/desktop/compact', { show: !data.compact }, null)}>${data.compact ? 'Закрыть' : 'Открыть'}<//><//>
-    <${Line} title="Вид панели" note="Между кнопками можно нажимать прямо в игре. Повторное нажатие на раздел сворачивает список.">
-      <${Switch} on=${data.buttons} onChange=${setPanelButtons}>Только кнопки<//><//>
-    <${Line} title="Горячая клавиша" note=${data.error || 'Снимок сразу попадает в импорт, игра не сворачивается.'}><${Hotkey} status=${data} reload=${reload} /><//>
+  const toggle = () => act('/desktop/compact', { show: !data.compact }, null)
+  return html`<${Card} title="Панель рядом с игрой" icon="picture-in-picture"
+    aside=${html`<${Button} small kind=${data.compact ? 'soft' : 'main'} onClick=${toggle}>${data.compact ? 'Закрыть' : 'Открыть'}<//>`}>
+    <${Line} title="Показать или скрыть" note=${data.panel_error || 'Сочетание работает и в игре. Открытый раздел сохранится.'}>
+      <${Hotkey} target="panel" hotkey=${data.panel_hotkey} reload=${reload} /><//>
+    <${PanelOptions} desktop=${data} />
+    <p class="muted small">${data.buttons
+      ? 'При 100% между кнопками видна игра. Нажатия проходят сквозь фон при любой прозрачности.'
+      : 'Включите «Только кнопки», чтобы сделать фон прозрачным. В обычном режиме можно изменить размер окна.'}</p>
+  <//><${Card} title="Во время игры" icon="game-controller">
+    <${Line} title="Снимок по клавише" note=${data.error || 'Снимок сразу попадает в импорт, игра не сворачивается.'}><${Hotkey} hotkey=${data.hotkey} reload=${reload} /><//>
     <${Line} title="Область снимка" note=${data.region ? 'Снимается выбранная часть окна игры.' : 'Снимается всё окно игры.'}>
       ${data.region && html`<${Button} small kind="ghost" onClick=${() => run('/desktop/region', { action: 'clear' }, 'Снова снимается всё окно')}>Всё окно<//>`}<${Button} small icon="selection" onClick=${() => run('/desktop/region', { action: 'select' }, null)}>Выбрать<//><//>
     <${Line} title="Ярлык" note="Чтобы запускать Петитку с рабочего стола."><${Button} small icon="app-window" onClick=${() => act('/desktop/shortcut', { place: 'desktop' }, 'Ярлык на рабочем столе')}>Создать<//><//><//>`

@@ -13,9 +13,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
+from ..app import PANEL_FIELDS
 from ..web import WEB, UserError
-from . import shortcut, win32
+from . import hotkey, shortcut, win32
 from .instance import on_second_launch
+from .panel import EXTENDED_STYLE, NO_ACTIVATE, Backdrop
+from .panel import shape_panel as _shape_panel
 from .win32 import Monitor, Rect
 
 if TYPE_CHECKING:
@@ -28,8 +31,6 @@ ICON = WEB / "img" / "app.ico"
 MAIN_SIZE, MAIN_SMALLEST = (1280, 840), (980, 640)
 PANEL_SIZE, PANEL_SMALLEST = (360, 640), (300, 360)
 BACKGROUND = {"night": "#1b2148", "day": "#e6f1ee"}
-NO_ACTIVATE = 0x08000000
-EXTENDED_STYLE = -20
 log = logging.getLogger("petitka")
 
 
@@ -92,6 +93,10 @@ class Desktop:
         self._main: Window | None = None
         self._panel: Window | None = None
         self._panel_lock = threading.Lock()
+        self._panel_hidden = False
+        self._backdrop: Backdrop | None = None
+        self._shortcut = hotkey.Listener(self._toggle_pressed)
+        self._shortcut_error: str | None = None
         self._tray: Any = None
         self._failure: str | None = None
 
@@ -121,6 +126,7 @@ class Desktop:
         self._main.events.closing += self._remember_main
         self._main.events.closed += self._close_rest
         on_second_launch(self.show)
+        self._start_shortcut()
         try:
             webview.start(
                 private_mode=False, storage_path=str(_engine_folder(self._app.folder)), icon=str(ICON) if ICON.is_file() else None
@@ -128,6 +134,7 @@ class Desktop:
         except webview.errors.WebViewException as error:
             raise DesktopUnavailable(str(error)) from error
         finally:
+            self._shortcut.stop()
             self._main = None
         if self._failure:
             raise DesktopUnavailable(self._failure)
@@ -165,15 +172,75 @@ class Desktop:
         if self._main and self._main.events.shown.wait(20):
             self._in_window(lambda: win32.bring_to_front(self._main.native.Handle.ToInt64()))
 
+    def close_for_update(self) -> None:
+        window = self._opened()
+        self._in_window(lambda: window.native.Close())
+
     # Панель рядом с игрой ------------------------------------------------------------
 
     def compact(self, show: bool) -> None:
         with self._panel_lock:
             if show and self._panel is None:
                 self._open_panel()
+            elif show and self._panel_hidden:
+                self._set_visible(True)
             elif not show and self._panel is not None:
                 self._panel.destroy()
         self._announce()
+
+    def _start_shortcut(self) -> None:
+        self._shortcut.start()
+        try:
+            self._assign_shortcut(self._app.settings()["panel_hotkey"])
+        except UserError as error:
+            self._shortcut_error = str(error)
+
+    def _assign_shortcut(self, text: str) -> str:
+        key = hotkey.parse(text)
+        if key.text == self._app.settings()["hotkey"]:
+            raise UserError("Это сочетание уже делает снимок. Выберите другое для панели.")
+        if not self._shortcut.assign(key):
+            raise UserError(f"Сочетание {key.text.upper()} уже занято. Выберите другое для панели.")
+        return key.text
+
+    def set_panel_hotkey(self, text: str) -> dict:
+        self._app.save_settings(panel_hotkey=self._assign_shortcut(text))
+        self._shortcut_error = None
+        self._announce()
+        return self.status()
+
+    def _toggle_pressed(self) -> None:
+        threading.Thread(target=self._toggle, name="toggle-panel", daemon=True).start()
+
+    def _toggle(self) -> None:
+        with self._panel_lock:
+            if self._main is None:
+                return
+            if self._panel is None:
+                self._open_panel()
+            else:
+                self._set_visible(self._panel_hidden)
+        self._announce()
+
+    def _set_visible(self, show: bool) -> None:
+        panel = self._panel
+
+        def toggle() -> None:
+            if panel is not self._panel:
+                return
+            form = panel.native
+            if show:
+                handle = form.Handle.ToInt64()
+                style = win32.user32.GetWindowLongW(handle, EXTENDED_STYLE)
+                win32.user32.SetWindowLongW(handle, EXTENDED_STYLE, style | NO_ACTIVATE)
+                form.Show()
+                win32.keep_on_top(handle)
+                _allow_typing(form)
+            else:
+                form.Hide()
+            self._panel_hidden = not show
+
+        self._in_window(toggle)
 
     def _open_panel(self) -> None:
         import webview
@@ -198,9 +265,15 @@ class Desktop:
         panel.events.closing += self._remember_panel
         form = panel.native
 
-        def panel_shape(islands: list[list[int]] | None) -> None:
+        def panel_shape(islands: list[list[int]] | None, deck: list[int] | None = None) -> None:
+            def paint() -> None:
+                if self._panel is panel:
+                    _shape_panel(form, islands)
+                    if self._backdrop:
+                        self._backdrop.set_deck(deck if islands else None)
+
             if self._panel is panel:
-                self._in_window(lambda: _shape_panel(form, islands) if self._panel is panel else None)
+                self._in_window(paint)
 
         panel.expose(panel_shape)
         self._in_window(lambda: self._reveal_panel(form))
@@ -210,7 +283,9 @@ class Desktop:
         """Показывает панель без фокуса, чтобы игра не потеряла управление."""
         self._guard(form)
         self._place(form, fit(self._memory.rect("panel"), PANEL_SIZE, win32.monitors(), right_edge=True))
-        if self._app.settings()["compact_buttons"]:
+        settings = self._app.settings()
+        self._backdrop = Backdrop(form, settings["panel_opacity"])
+        if settings["compact_buttons"]:
             _shape_panel(form, [])  # До первой отрисовки кнопок не перекрываем игру прямоугольником.
         form.Show()
         win32.keep_on_top(form.Handle.ToInt64())
@@ -219,11 +294,24 @@ class Desktop:
     def _remember_panel(self) -> None:
         self._memory.keep(panel=_bounds(self._panel.native))
         self._panel = None
+        self._panel_hidden = False
+        self._backdrop = None
         self._announce()
 
-    def compact_buttons(self, enabled: bool) -> None:
-        self._app.save_settings(compact_buttons=enabled)
-        self._announce()
+    def configure_panel(self, body: dict) -> None:
+        fields = {name: body[key] for key, name in PANEL_FIELDS.items() if key in body}
+        if not fields:
+            return
+        preview = body.get("preview") is True
+        if preview:
+            self._app.check_settings(**fields)
+        else:
+            self._app.save_settings(**fields)
+        backdrop = self._backdrop
+        if backdrop and "opacity" in body:
+            self._in_window(lambda: backdrop.set_opacity(body["opacity"]) if backdrop is self._backdrop else None)
+        if not preview:
+            self._announce()
 
     # Ссылки, ярлыки, уведомления --------------------------------------------------
 
@@ -261,10 +349,14 @@ class Desktop:
         self._tray.Visible = False
 
     def status(self) -> dict:
+        settings = self._app.settings()
         return {
             "available": True,
-            "compact": self._panel is not None,
-            "buttons": self._app.settings()["compact_buttons"],
+            "compact": self._panel is not None and not self._panel_hidden,
+            **{key: settings[name] for key, name in PANEL_FIELDS.items()},
+            "panel_hotkey": settings["panel_hotkey"],
+            "panel_registered": self._shortcut.current is not None,
+            "panel_error": self._shortcut_error,
             "portable": bool(os.environ.get("PETITKA_LAUNCHER")),
         }
 
@@ -306,40 +398,6 @@ class Desktop:
 
         form.StartPosition = Forms.FormStartPosition.Manual
         form.Bounds = Rectangle(rect.left, rect.top, rect.width, rect.height)
-
-
-def _shape_panel(form: Any, islands: list[list[int]] | None) -> None:
-    """Windows рисует окно и принимает нажатия только внутри видимых элементов панели."""
-    from System.Drawing import Rectangle, Region
-    from System.Drawing.Drawing2D import FillMode, GraphicsPath
-    from System.Windows.Forms import FormBorderStyle
-
-    style = FormBorderStyle.Sizable if islands is None else getattr(FormBorderStyle, "None")
-    if form.FormBorderStyle != style:
-        # WinForms сохраняет размер клиентской области и добавляет к нему рамку за краем экрана.
-        bounds = form.Bounds
-        form.FormBorderStyle = style
-        form.Bounds = bounds
-    if not islands:
-        form.Region = None if islands is None else Region(Rectangle.Empty)
-        return
-    path = GraphicsPath(FillMode.Winding)
-    try:
-        for left, top, right, bottom, radius in islands:
-            width, height = right - left, bottom - top
-            diameter = min(2 * radius, width, height)
-            if diameter <= 0:
-                path.AddRectangle(Rectangle(left, top, width, height))
-                continue
-            x, y = right - diameter, bottom - diameter
-            path.AddArc(left, top, diameter, diameter, 180, 90)
-            path.AddArc(x, top, diameter, diameter, 270, 90)
-            path.AddArc(x, y, diameter, diameter, 0, 90)
-            path.AddArc(left, y, diameter, diameter, 90, 90)
-            path.CloseFigure()
-        form.Region = Region(path)
-    finally:
-        path.Dispose()
 
 
 def _engine_folder(folder: Path) -> Path:

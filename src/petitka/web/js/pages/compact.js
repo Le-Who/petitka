@@ -1,18 +1,12 @@
-import { html, useEffect, useRef, useApi, useJob, Load, Segments, Button, Icon, Empty, Bar, act, openPicker, openItem,
+import { html, useEffect, useRef, useState, useApi, useJob, Load, Segments, Button, Icon, Empty, Bar, act, openPicker, openItem,
   left, serverTime, useNow, go, cls } from '../kit.js'
-import { useDesktop, setPanelButtons } from '../panel.js'
+import { useDesktop, setPanelButtons, PanelOptions, sections, tools } from '../panel.js'
 import { voiceSearch } from '../voice.js'
 import { Action, Actions, Codes, Shopping, TIMES } from './today.js'
 import TaskBook from './tasks.js'
 import Market from './market.js'
 
-const TABS = [
-  ['today', 'Дела', 'sun-horizon', Plan],
-  ['shopping', 'Покупки', 'basket', Purchases],
-  ['tasks', 'Задания', 'list-checks', TaskBook],
-  ['market', 'Рынок', 'storefront', Market],
-  ['codes', 'Коды', 'ticket', Codes],
-]
+const views = { today: Plan, shopping: Purchases, tasks: TaskBook, market: Market, codes: Codes }
 
 function Plan({ plan }) {
   const choose = minutes => act('/settings/save', { minutes }, null)
@@ -56,71 +50,92 @@ function PanelStatus({ data, desktop }) {
   </div>`
 }
 
-function PanelHeader({ data, desktop, tab }) {
-  const buttons = desktop?.buttons
-  const collapse = event => { event.preventDefault(); go('/') }
+function PanelHeader({ data, desktop, tab, choose }) {
+  const tabs = desktop.tabs || Object.keys(sections)
   return html`<header class="compact-head">
-    ${!buttons && html`<${PanelStatus} data=${data} desktop=${desktop} />`}
-    <nav class="compact-tabs" aria-label="Разделы панели">${TABS.map(([key, label, icon]) =>
-      html`<a key=${key} href=${'#/' + key} aria-current=${key === tab ? 'page' : null} data-island=${buttons || null}
-        aria-expanded=${buttons ? key === tab : null} onClick=${buttons && key === tab ? collapse : null}>
-        <${Icon} name=${icon} size="21px" />${label}</a>`)}</nav>
+    ${!desktop.buttons && html`<${PanelStatus} data=${data} desktop=${desktop} />`}
+    <nav class="compact-tabs" aria-label="Разделы панели">${tabs.map(key => {
+      const [label, icon] = sections[key]
+      return html`<a key=${key} href=${'#/' + key} aria-current=${key === tab ? 'page' : null} data-island=${desktop.buttons || null}
+        title=${label} aria-label=${label} aria-expanded=${desktop.buttons ? key === tab : null} onClick=${event => choose(event, key)}>
+        <${Icon} name=${icon} />${desktop.labels !== false && html`<span>${label}</span>`}</a>`
+    })}</nav>
   </header>`
 }
 
-function PanelTools({ desktop, demo }) {
+function PanelTools({ desktop, demo, editing, toggle }) {
   const job = useJob(demo ? 'import-demo' : 'import')
   const search = () => openPicker({ title: 'Найти предмет', keep: true, onPick: item => openItem(item.id) })
-  const shortcut = desktop?.registered ? ' · ' + desktop.hotkey.toUpperCase() : ''
-  const island = desktop?.buttons || null
+  const shortcut = desktop.registered ? ' · ' + desktop.hotkey.toUpperCase() : ''
+  const actions = {
+    find: ['Найти предмет', search],
+    voice: ['Голосовой поиск (Alt+M)', voiceSearch],
+    shot: ['Снимок игры в импорт' + shortcut, () => act('/desktop/grab', {}, null)],
+  }
+  const island = desktop.buttons || null
   return html`<footer class="compact-foot">
-    ${job?.running && html`<div class="stack tight small" role="status" data-island=${island}>
-      <span class="clip">${job.text || 'Читаю снимок…'}</span><${Bar} value=${job.part} label="Чтение снимка" /></div>`}
     <div class="row">
       ${island && html`<span data-island class="compact-grip pywebview-drag-region" title="Перетащите панель">
         <${Icon} name="dots-six-vertical" />${demo && html`<b>Пример</b>`}</span>`}
-      <${Button} data-island=${island} icon="magnifying-glass" title="Найти предмет" onClick=${search} />
-      <${Button} data-island=${island} icon="microphone" title="Голосовой поиск (Alt+M)" onClick=${voiceSearch} />
-      ${desktop?.available && html`<${Button} data-island=${island} kind="main" icon="camera" title=${'Снимок игры в импорт' + shortcut} aria-label="Снимок игры в импорт"
-        onClick=${() => act('/desktop/grab', {}, null)}><span>Снимок</span><//>
-        ${island && html`<${Button} data-island icon="app-window" title="Обычная панель" onClick=${() => setPanelButtons(false)} />`}
+      ${(desktop.tools || ['find', 'voice']).map(key => {
+        const [title, onClick] = actions[key]
+        return html`<${Button} key=${key} data-island=${island} icon=${tools[key][1]} title=${title} onClick=${onClick}
+          kind=${key === 'shot' ? 'main' : 'soft'} aria-label=${title.split(' · ')[0]}>${key === 'shot' && html`<span>Снимок</span>`}<//>`
+      })}
+      ${desktop.available && html`<${Button} data-island=${island} icon="sliders-horizontal" title="Настроить панель"
+         aria-expanded=${editing} kind=${editing ? 'leaf' : 'soft'} onClick=${toggle} />
         <${Button} data-island=${island} kind=${island ? 'danger' : 'ghost'} icon="x" title="Закрыть панель"
-          onClick=${() => act('/desktop/compact', { show: false }, null)} />`}</div>
+          onClick=${() => act('/desktop/compact', { show: false }, null)} />`}
+    </div>
+    ${job?.running && html`<div class="stack tight small" role="status" data-island=${island}>
+      <span class="clip">${job.text || 'Читаю снимок…'}</span><${Bar} value=${job.part} label="Чтение снимка" /></div>`}
   </footer>`
 }
 
 export default function Compact({ args }) {
   useNow()
-  const plan = useApi('/today/plan'), desktop = useDesktop()
-  const buttons = desktop.data?.buttons
+  const plan = useApi('/today/plan'), state = useDesktop()
+  const [editing, edit] = useState(false)
+  const desktop = state.data || {}
+  const { buttons, size = 'normal' } = desktop
   const previous = useRef()
   useEffect(() => {
     if (buttons && previous.current === false) go('/')
+    if (buttons !== previous.current) edit(false)
     previous.current = buttons
   }, [buttons])
 
-  // Пустой маршрут оставляет только кнопки. Ссылка или голосовая команда открывает раздел.
-  const opened = !buttons || !!args[0]
-  const [tab, , , View] = TABS.find(([key]) => key === args[0]) || TABS[0]
+  const opened = editing || !buttons || !!args[0]
+  const tab = Object.hasOwn(views, args[0]) ? args[0] : desktop.tabs?.[0] || 'today'
+  const View = views[tab]
+  const choose = (event, key) => {
+    if (buttons && !editing && key === tab && opened) { event.preventDefault(); go('/') }
+    edit(false)
+  }
   useEffect(() => {
-    if (!buttons || !opened) return
+    if (!editing && (!buttons || !opened)) return
     const hide = event => {
       if (event.key !== 'Escape' || event.isComposing || document.querySelector('.veil')) return
+      if (editing) { edit(false); return }
       document.querySelector('.compact-tabs [aria-current]')?.focus()
       go('/')
     }
     addEventListener('keydown', hide, true)
     return () => removeEventListener('keydown', hide, true)
-  }, [buttons, opened])
+  }, [buttons, opened, editing])
 
-  if (!desktop.data && !desktop.error) return null
-  return html`<div class=${cls('compact', buttons && 'compact-buttons')}>
-    <${PanelHeader} data=${plan.data} desktop=${desktop.data} tab=${opened ? tab : null} />
-    ${opened && html`<main class="compact-list" data-island=${buttons || null} key=${JSON.stringify(args)}>
-      ${buttons && html`<${PanelStatus} data=${plan.data} desktop=${desktop.data} />`}
-      ${desktop.error && html`<${Load} from=${desktop} />`}
-      <${View} args=${args.slice(1)} plan=${plan} compact />
+  if (!state.data && !state.error) return null
+  return html`<div class=${cls('compact', buttons && 'compact-buttons')} data-size=${size}>
+    <div class="compact-deck">
+      <${PanelHeader} data=${plan.data} desktop=${desktop} tab=${opened && !editing ? tab : null} choose=${choose} />
+      <${PanelTools} desktop=${desktop} demo=${plan.data?.demo} editing=${editing} toggle=${() => edit(!editing)} />
+    </div>
+    ${opened && html`<main class="compact-list" data-island=${buttons || null} key=${editing ? 'settings' : JSON.stringify(args)}>
+      ${state.error && html`<${Load} from=${state} />`}
+      ${editing ? html`<div class="row between"><strong>Панель</strong><${Button} small kind="ghost" icon="check" onClick=${() => edit(false)}>Готово<//></div>
+        <${PanelOptions} desktop=${desktop} />` : html`
+        ${buttons && html`<${PanelStatus} data=${plan.data} desktop=${desktop} />`}
+        <${View} args=${args.slice(1)} plan=${plan} compact />`}
     </main>`}
-    <${PanelTools} desktop=${desktop.data} demo=${plan.data?.demo} key=${plan.data?.demo} />
   </div>`
 }

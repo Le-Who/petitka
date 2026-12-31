@@ -91,3 +91,61 @@ def test_only_controls_belong_to_the_window_and_keep_their_full_color():
         assert form.Bounds == bounds
     finally:
         form.Dispose()
+
+
+def test_background_only_follows_slider_and_survives_restart(app, desktop, monkeypatch):
+    values = []
+    desktop._backdrop = SimpleNamespace(set_opacity=values.append)
+    monkeypatch.setattr(desktop, "_in_window", lambda work: work())
+    assert desktop.status()["opacity"] == 0
+    routes.compact(app, {"opacity": 0.73, "preview": True})
+    assert values == [0.73] and desktop.status()["opacity"] == 0
+    for value in (1, 0, 0.37):
+        assert routes.compact(app, {"opacity": value})["opacity"] == value
+        assert values[-1] == value
+    assert Desktop(app, "").status()["opacity"] == 0.37
+    for value in (-1, 1.5, "21", True, None, float("nan")):
+        with pytest.raises(UserError):
+            routes.compact(app, {"opacity": value, "preview": True})
+
+
+def test_panel_layout_is_a_device_setting(app, desktop):
+    layout = {"tabs": ["codes", "today"], "tools": ["voice"], "size": "large", "labels": False}
+    app.enter_demo()
+    assert routes.compact(app, layout)["tabs"] == ["codes", "today"]
+    app.leave_demo()
+    assert {key: desktop.status()[key] for key in layout} == layout
+    for key, value in [
+        ("tabs", []),
+        ("tabs", ["oops"]),
+        ("tabs", [None]),
+        ("tabs", ["today", "today"]),
+        ("tools", ["close"]),
+        ("size", 48),
+        ("labels", "true"),
+    ]:
+        with pytest.raises(UserError):
+            routes.compact(app, {"size": "small", key: value})
+    assert desktop.status()["size"] == "large"
+    assert routes.compact(app, {"tools": []})["tools"] == []
+
+
+def test_panel_shortcut_is_independent_and_survives_a_busy_key(app, desktop, monkeypatch):
+    from petitka.desktop import hotkey
+
+    taken = hotkey.Listener(lambda: None)
+    taken.start()
+    app.save_settings(panel_hotkey="ctrl+alt+shift+f18")
+    try:
+        assert taken.assign(hotkey.parse("ctrl+alt+shift+f20"))
+        desktop._start_shortcut()
+        assert desktop.status()["panel_registered"]
+        assert routes.hotkey(app, {"target": "panel", "hotkey": "Ctrl+Alt+Shift+F19"})["panel_hotkey"] == "ctrl+alt+shift+f19"
+        for text in ("Ctrl+Alt+Shift+F20", "None", "ctrl+shift+s", "alt+a"):
+            with pytest.raises(UserError):
+                routes.hotkey(app, {"target": "panel", "hotkey": text})
+        assert desktop.status()["panel_hotkey"] == app.settings()["panel_hotkey"] == "ctrl+alt+shift+f19"
+        assert app.settings()["hotkey"] == "ctrl+shift+s"
+    finally:
+        desktop._shortcut.stop()
+        taken.stop()
