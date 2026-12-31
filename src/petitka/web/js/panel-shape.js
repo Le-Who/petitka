@@ -6,15 +6,17 @@ function bounds(node) {
 }
 
 function controls() {
-  if (!document.querySelector('.compact-buttons')) return null
+  if (!document.querySelector('.compact-buttons')) return []
   const sheet = [...document.querySelectorAll('.veil .sheet')].at(-1)
   const nodes = sheet ? [sheet] : [...document.querySelectorAll('[data-island]')]
   nodes.push(...document.querySelectorAll('.toast'))
-  return nodes.filter(node => node.getClientRects().length).map(bounds)
+  return nodes.filter(node => node.getClientRects().length)
 }
 
 export function watchPanelShape() {
   let scheduled = false, previous = ''
+  const sizes = new ResizeObserver(schedule)
+  let observed = []
   function schedule() {
     if (scheduled) return
     scheduled = true
@@ -24,7 +26,13 @@ export function watchPanelShape() {
     scheduled = false
     const api = window.pywebview?.api
     if (!api?.panel_shape || !document.querySelector('.compact')) return
-    const islands = controls()
+    const nodes = controls()
+    if (nodes.length !== observed.length || nodes.some((node, i) => observed[i] !== node)) {
+      sizes.disconnect()
+      for (const node of nodes) sizes.observe(node, { box: 'border-box' })
+      observed = nodes
+    }
+    const islands = nodes.length ? nodes.map(bounds) : null
     const key = JSON.stringify(islands)
     if (key === previous) return
     // Пока Windows применяет форму окна, объединяем изменения в один пересчёт.
@@ -39,7 +47,7 @@ export function watchPanelShape() {
   }
   const app = document.getElementById('app')
   new MutationObserver(schedule).observe(app, {
-    childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-island', 'hidden'],
+    childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-island', 'hidden', 'open'],
   })
   app.addEventListener('animationend', schedule)
   window.addEventListener('resize', schedule)
