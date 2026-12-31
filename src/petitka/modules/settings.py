@@ -36,6 +36,7 @@ def overview(app: App, query: dict) -> dict:
         "servers": [[key, name] for key, (name, _) in SERVERS.items()],
         "clock": app.clock().view(),
         "version": __version__,
+        "desktop": app.desktop is not None,
         "can_install": home is not None,
         "update_failed": bool(home and any(home.glob(f"Петитка {__version__} */update/failed"))),
         "folder": str(app.folder),

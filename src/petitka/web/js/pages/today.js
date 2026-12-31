@@ -1,5 +1,5 @@
 // Сегодня: что полезнее всего сделать сейчас, список покупок и уже сделанное.
-import { html, useState, useEffect, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Empty, Item, Fact, Badge,
+import { html, useState, useEffect, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Empty, Item, ItemRow, Fact, Badge,
   act, get, post, go, openItem, openSheet, cls, count, left, ago, date, time, num, toast, useNow, useJob, isCompact, Out, tradeLink } from '../kit.js'
 import { openCatch } from './travel.js'
 import { Pinned, editPin } from '../pin.js'
@@ -163,6 +163,7 @@ export default function Today({ args = [] }) {
         ${data.done.length > 0 && html`<div><button type="button" class="today-more" aria-expanded=${open === 'done'} onClick=${() => toggle(open === 'done' ? '' : 'done')}><${Icon} name=${open === 'done' ? 'caret-up' : 'caret-down'} />Сделано сегодня <span class="muted">${data.done.length}</span></button>
           ${open === 'done' && html`<div class="stack tight">${data.done.map(row => html`<div class="row" key=${row.id}><button type="button" class="today-check on" title="Снять отметку" aria-label=${'Снять отметку: ' + row.title} onClick=${() => act('/today/undone', { id: row.id }, 'Отметка снята')}><${Icon} name="check" /></button><span class="muted">${row.title}</span></div>`)}</div>`}</div>`}
       </div><aside class="stack loose"><${Goals} goals=${data.goals} pin=${data.pinned} />
+        <${SeasonWarning} groups=${news?.deadlines} />
         <div class="today-shopping"><${Shopping} rows=${data.shopping} known=${data.freshness.stock > 0} /></div>
         <${GameNow} data=${news} /><${Fresh} info=${data.freshness} /></aside></div>`
   }}<//></div>`
@@ -185,7 +186,33 @@ function useNews() {
   const state = useApi('/today/news')
   const now = useNow()
   if (!state.data) return state
-  return { ...state, data: { ...state.data, codes: state.data.codes.filter(row => !row.until || Date.parse(row.until) > now) } }
+  const active = row => !row.until || Date.parse(row.until) > now
+  return { ...state, data: { ...state.data, codes: state.data.codes.filter(active), deadlines: (state.data.deadlines || []).filter(active) } }
+}
+
+function SeasonList({ groupKey }) {
+  const state = useNews()
+  const mark = item => act('/travel/mark', { ids: [item.id], field: 'caught', value: true }, 'Поимка отмечена')
+  return html`<${Load} from=${state}>${data => {
+    const group = data.deadlines.find(row => row.key === groupKey)
+    if (!group) return html`<${Empty} icon="check-circle" title="В списке больше никого нет" />`
+    return html`<p class="muted small">До ${group.server_time} по времени сервера. Здесь только те, кого нет в сумке и в коллекции.</p>
+      <div class="stack">${group.items.map(item => html`<${ItemRow} key=${item.id} item=${item}
+        note=${item.now ? 'Можно встретить сейчас · ' + item.where : item.where}>
+        <${Button} small icon="check" title=${'Отметить поимку · ' + item.ru} onClick=${() => mark(item)} /><//>`)}</div>`
+  }}<//>`
+}
+
+function SeasonWarning({ groups }) {
+  if (!groups?.length) return null
+  return html`<${Card} tone="sun" icon="clock-countdown" title="Успеть поймать">
+    ${groups.map(group => html`<div class="stack tight" key=${group.key}>
+      <strong>${group.title}</strong>
+      <span class="small">До ${group.server_time} по серверу · ${left(group.until)}</span>
+      <span class="small muted">${group.items.slice(0, 3).map(item => item.ru).join(', ')}${group.items.length > 3 && '…'}</span>
+      <div><${Button} small icon="binoculars" onClick=${() => openSheet(group.title, () => html`<${SeasonList} groupKey=${group.key} />`)}>
+        Где найти · ${count(group.items.length, 'вид', 'вида', 'видов')}<//></div></div>`)}
+  <//>`
 }
 
 function GameNow({ data }) {

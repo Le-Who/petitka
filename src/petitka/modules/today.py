@@ -9,7 +9,7 @@ from dataclasses import asdict
 from functools import cache
 from pathlib import Path
 
-from .. import news, words
+from .. import news, reminders, words
 from ..app import App
 from ..clock import SERVERS
 from ..plan import Card, adjust, pick
@@ -270,6 +270,7 @@ def game_now(app: App, query: dict) -> dict:
         "codes": news.codes(app, source),
         "codes_checked": checked is not None,
         "events": news.events(app),
+        "deadlines": reminders.deadlines(app),
         "updated": checked.isoformat() if checked else app.catalog.version,
     }
 

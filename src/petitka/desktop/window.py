@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from ..app import PANEL_FIELDS
+from ..reminders import Reminders
 from ..web import WEB, UserError
 from . import hotkey, shortcut, win32
 from .instance import on_second_launch
@@ -123,6 +124,8 @@ class Desktop:
             background_color=self._background(),
         )
         self._main.events.before_show += self._prepare_main
+        reminders = Reminders(self._app)
+        self._main.events.shown += reminders.start
         self._main.events.closing += self._remember_main
         self._main.events.closed += self._close_rest
         on_second_launch(self.show)
@@ -134,6 +137,7 @@ class Desktop:
         except webview.errors.WebViewException as error:
             raise DesktopUnavailable(str(error)) from error
         finally:
+            reminders.stop()
             self._shortcut.stop()
             self._main = None
         if self._failure:

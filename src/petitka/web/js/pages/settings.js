@@ -83,6 +83,14 @@ function Speech() {
   <//>`
 }
 
+function Reminders({ settings }) {
+  return html`<${Card} title="Уведомления" icon="bell">
+    <${Switch} on=${settings.notify_codes} onChange=${notify_codes => save({ notify_codes })}>Новые промокоды<//>
+    <${Switch} on=${settings.notify_season} onChange=${notify_season => save({ notify_season })}>Кого ещё успеть поймать<//>
+    <p class="small muted">Петитка проверяет коды каждые 4 часа и напоминает о существах за неделю и за сутки до смены сезона. Окно можно свернуть.</p>
+  <//>`
+}
+
 function Copies({ data }) {
   const file = useRef()
   const restore = async event => {
@@ -150,6 +158,7 @@ export default function Settings() {
         <${Line} title="Сервер" note=${`Сейчас там ${serverTime(clock)}, новый день через ${left(clock.next_reset)}`}><select class="input" style="width:auto" aria-label="Сервер" value=${settings.server} onChange=${event => save({ server: event.target.value })}>${data.servers.map(([key, name]) => html`<option value=${key} key=${key}>${name}</option>`)}</select><//>
         ${level('chef_level', 'Уровень повара', 'Какие блюда уже доступны', 10)}${level('farm_level', 'Уровень фермерства', 'Какие сорта урожая открыты', 12)}<//>
         <${Card} title="Вид" icon="paint-brush"><${Line} title="Тема"><${Segments} label="Тема" value=${settings.theme} onChange=${theme => { window.setTheme(theme); save({ theme }) }} options=${[['day', 'День', 'sun'], ['night', 'Ночь', 'moon'], ['auto', 'Как в Windows']]} /><//><//><${Capture} /><${Speech} /></div>
-      <div class="stack loose"><${Copies} data=${data} /><${Book} data=${data} /></div></div>`
+      <div class="stack loose">${data.desktop && html`<${Reminders} settings=${settings} />`}
+        <${Copies} data=${data} /><${Book} data=${data} /></div></div>`
   }}<//><//>`
 }

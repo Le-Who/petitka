@@ -112,10 +112,12 @@ RULES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "panel_tools": (PANEL_TOOLS, _ordered(PANEL_TOOLS)),
     "panel_size": ("normal", _one_of(("small", "normal", "large"))),
     "panel_labels": (True, lambda value: type(value) is bool),
+    "notify_codes": (True, lambda value: type(value) is bool),
+    "notify_season": (True, lambda value: type(value) is bool),
 }
 SETTINGS = {key: default for key, (default, _) in RULES.items()}
 # Настройки компьютера, а не планеты: пример планеты их не подменяет.
-DEVICE = {"theme", "hotkey", "region", "window_title", "panel_hotkey", *PANEL_FIELDS.values()}
+DEVICE = {"theme", "hotkey", "region", "window_title", "panel_hotkey", "notify_codes", "notify_season", *PANEL_FIELDS.values()}
 log = logging.getLogger("petitka")
 
 

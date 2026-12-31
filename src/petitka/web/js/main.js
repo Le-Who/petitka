@@ -124,7 +124,7 @@ function Shell() {
   const state = useApi('/today/state')
   const scroller = useRef()
   const page = name || 'today'
-  const next = state.data?.onboarded || state.data?.demo ? state.data.codes_next : null
+  const next = !state.data?.desktop && (state.data?.onboarded || state.data?.demo) ? state.data.codes_next : null
   useEffect(() => {
     if (!next) return
     const check = () => {
