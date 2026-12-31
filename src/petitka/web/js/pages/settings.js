@@ -1,8 +1,8 @@
 // Настройки: игра, вид, снимки, копии, история, справочник.
-import { html, useState, useApi, useJob, Load, Page, Card, Segments, Button, Stepper, Icon, Badge, Bar, Out, act, post, upload, download, toast,
+import { html, useState, useApi, useJob, Load, Page, Card, Segments, Button, Switch, Stepper, Icon, Badge, Bar, Out, act, post, upload, download, toast,
   confirm, openSheet, openFact, ago, date, time, num, count, left, serverTime, useNow, useEffect, useRef, get } from '../kit.js'
 import { voiceSearch } from '../voice.js'
-import { useDesktop, Transparency } from '../panel.js'
+import { useDesktop, setPanelButtons } from '../panel.js'
 
 const save = (fields, text = null) => act('/settings/save', fields, text)
 const Line = ({ title, note, children }) => html`<div class="set-line"><div><div class="strong">${title}</div>${note && html`<div class="muted small">${note}</div>`}</div><div class="row wrap" style="justify-content:flex-end">${children}</div></div>`
@@ -56,9 +56,10 @@ function Capture() {
   const { data, reload } = state
   const run = async (path, body, text) => { await act(path, body, text); reload() }
   return html`<${Card} title="Во время игры" icon="game-controller">
-    <div class="stack"><${Line} title="Панель рядом с игрой" note="Дела, покупки, задания, рынок и коды поверх игры.">
+    <${Line} title="Панель рядом с игрой" note="Дела, покупки, задания, рынок и коды поверх игры.">
       <${Button} small icon="picture-in-picture" onClick=${() => act('/desktop/compact', { show: !data.compact }, null)}>${data.compact ? 'Закрыть' : 'Открыть'}<//><//>
-      <${Transparency} desktop=${data} /></div>
+    <${Line} title="Вид панели" note="Между кнопками можно нажимать прямо в игре. Повторное нажатие на раздел сворачивает список.">
+      <${Switch} on=${data.buttons} onChange=${setPanelButtons}>Только кнопки<//><//>
     <${Line} title="Горячая клавиша" note=${data.error || 'Снимок сразу попадает в импорт, игра не сворачивается.'}><${Hotkey} status=${data} reload=${reload} /><//>
     <${Line} title="Область снимка" note=${data.region ? 'Снимается выбранная часть окна игры.' : 'Снимается всё окно игры.'}>
       ${data.region && html`<${Button} small kind="ghost" onClick=${() => run('/desktop/region', { action: 'clear' }, 'Снова снимается всё окно')}>Всё окно<//>`}<${Button} small icon="selection" onClick=${() => run('/desktop/region', { action: 'select' }, null)}>Выбрать<//><//>
