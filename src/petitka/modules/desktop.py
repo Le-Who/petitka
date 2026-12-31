@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from ..web import Router, UserError
@@ -35,12 +36,13 @@ def status(app: App, query: dict) -> dict:
 
 @router.post("/compact", waits=True)
 def compact(app: App, body: dict) -> dict:
-    """{"show": bool} и/или {"opacity": 0.35..1}."""
+    """{"show": bool} и/или {"opacity": 0.35..1, "preview": bool}. Пока ползунок движется, меняется только окно."""
     desktop = _desktop(app)
     if "opacity" in body:
-        if not isinstance(body["opacity"], int | float):
+        opacity = body["opacity"]
+        if type(opacity) not in (int, float) or not -math.inf < opacity < math.inf:
             raise UserError("Прозрачность задаётся числом.")
-        desktop.compact_opacity(body["opacity"])
+        desktop.compact_opacity(opacity, preview=body.get("preview") is True)
     if "show" in body:
         desktop.compact(bool(body["show"]))
     return desktop.status()

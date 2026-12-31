@@ -216,11 +216,14 @@ class Desktop:
     def _opacity(self) -> float:
         return min(max(float(self._app.settings()["compact_opacity"]), FAINTEST), 1.0)
 
-    def compact_opacity(self, value: float) -> None:
-        """Прозрачность панели: от 0.35 (почти не видно) до 1."""
-        self._app.save_settings(compact_opacity=round(min(max(value, FAINTEST), 1.0), 2))
+    def compact_opacity(self, value: float, *, preview: bool = False) -> None:
+        value = round(min(max(value, FAINTEST), 1.0), 2)
+        if not preview:
+            self._app.save_settings(compact_opacity=value)
         if panel := self._panel:
-            self._in_window(lambda: setattr(panel.native, "Opacity", self._opacity))
+            self._in_window(lambda: setattr(panel.native, "Opacity", value))
+        if not preview:
+            self._announce()
 
     # Ссылки, ярлыки, уведомления --------------------------------------------------
 
