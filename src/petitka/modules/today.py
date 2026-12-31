@@ -100,6 +100,7 @@ def state(app: App, query: dict) -> dict:
         "theme": settings["theme"],
         "badges": badges,
         "desktop": app.desktop is not None,
+        "codes_next": app.code_feed.next_check.isoformat(),
     }
 
 
@@ -267,7 +268,6 @@ def game_now(app: App, query: dict) -> dict:
         "timers": sorted(news.timers(app.clock()) + ripening, key=lambda timer: timer["at"])[:5],
         "codes": news.codes(app, source),
         "codes_checked": checked is not None,
-        "codes_next": app.code_feed.next_check.isoformat(),
         "events": news.events(app),
         "updated": checked.isoformat() if checked else app.catalog.version,
     }

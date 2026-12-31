@@ -92,6 +92,7 @@ def test_refresh_is_shared_between_windows_and_can_run_offline(tmp_path, monkeyp
     try:
         before = today.game_now(app, {})
         assert before["codes"] and not before["codes_checked"] and not requests
+        assert today.state(app, {})["codes_next"] == now.isoformat()
         job = today.refresh_codes(app, {"auto": True})
         assert job["running"]
         assert today.game_now(app, {})["codes"] == before["codes"]
@@ -102,6 +103,7 @@ def test_refresh_is_shared_between_windows_and_can_run_offline(tmp_path, monkeyp
         assert requests[0].url.path == "/v1/datasets/redeem-codes"
         after = today.game_now(app, {})
         assert after["codes_checked"]
+        assert today.state(app, {})["codes_next"] == (now + timedelta(hours=4)).isoformat()
         assert [(row["code"], row["reward"]) for row in after["codes"]] == [("NEW", "Монетка ×10")]
         assert today.refresh_codes(app, {"auto": True}) == {}
         assert not wait_job(today.refresh_codes(app, {}))
@@ -121,6 +123,7 @@ def test_refresh_is_shared_between_windows_and_can_run_offline(tmp_path, monkeyp
 
         monkeypatch.setattr(httpx.HTTPTransport, "handle_request", offline)
         assert wait_job(today.refresh_codes(reopened, {"auto": True}))
+        assert today.state(reopened, {})["codes_next"] == (now + timedelta(minutes=15)).isoformat()
         assert today.game_now(reopened, {})["codes"] == after["codes"]
         assert today.refresh_codes(reopened, {"auto": True}) == {}
     finally:

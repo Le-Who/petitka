@@ -97,6 +97,13 @@ export function connect() {
     listeners.forEach(handler => handler(event))
   }
   source.onopen = refresh
+  let hour = Math.floor(Date.now() / 3600000)
+  const checkClock = () => {
+    const now = Math.floor(Date.now() / 3600000)
+    if (hour !== now && !document.hidden) { hour = now; refresh() }
+  }
+  setInterval(checkClock, 30000)
+  document.addEventListener('visibilitychange', checkClock)
 }
 
 /** Состояние долгой задачи: {running, text, part, error, result} или null. */

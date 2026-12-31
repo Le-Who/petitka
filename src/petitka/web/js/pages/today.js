@@ -167,11 +167,9 @@ function Goals({ goals }) {
 
 function useNews() {
   const state = useApi('/today/news')
-  const now = useNow(), next = state.data?.codes_next
-  useEffect(() => {
-    if (!document.hidden && next && now >= Date.parse(next)) act('/today/codes/refresh', { auto: true }, null)
-  }, [now, next])
-  return state
+  const now = useNow()
+  if (!state.data) return state
+  return { ...state, data: { ...state.data, codes: state.data.codes.filter(row => !row.until || Date.parse(row.until) > now) } }
 }
 
 /** Таймеры, промокоды и события. */

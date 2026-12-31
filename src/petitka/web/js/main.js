@@ -123,6 +123,17 @@ function Shell() {
   const state = useApi('/today/state')
   const scroller = useRef()
   const page = name || 'today'
+  const next = state.data?.onboarded || state.data?.demo ? state.data.codes_next : null
+  useEffect(() => {
+    if (!next) return
+    const check = () => {
+      if (!document.hidden && Date.now() >= Date.parse(next)) act('/today/codes/refresh', { auto: true }, null)
+    }
+    check()
+    const timer = setInterval(check, 30000)
+    document.addEventListener('visibilitychange', check)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', check) }
+  }, [next])
   useEffect(() => { scroller.current?.scrollTo({ top: 0, behavior: 'instant' }) }, [page])
   if (state.error && !state.data) return html`<${Fail} error=${state.error} retry=${state.reload} />`
   if (!state.data) return null
