@@ -1,6 +1,6 @@
 // Сегодня: что полезнее всего сделать сейчас, список покупок и уже сделанное.
 import { html, useState, useEffect, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Empty, Item, Fact, Badge,
-  act, get, go, openItem, openSheet, cls, count, left, ago, date, num, toast, useNow, isCompact, Out } from '../kit.js'
+  act, get, post, go, openItem, openSheet, cls, count, left, ago, date, num, toast, useNow, isCompact, Out } from '../kit.js'
 import { openCatch } from './travel.js'
 
 const KINDS = { gift: 'gift', talk: 'chat-circle-dots', request: 'clipboard-text', memo: 'note', dinner: 'fork-knife', cook: 'cooking-pot', sell: 'coins',
@@ -174,13 +174,36 @@ function GameNow() {
       ${data.events.length > 0 && html`<${Button} small icon="calendar-star" title=${soon ? `${soon.name}: ещё ${left(soon.until)}` : ''} onClick=${() => openSheet('События', () => html`<${Events} rows=${data.events} />`)}>События ${data.events.length}<//>`}</div><//>`
 }
 
-function Codes() {
-  const { data } = useApi('/today/news')
-  const copy = async row => { await navigator.clipboard.writeText(row.code); toast('Код скопирован') }
-  return data && html`<p class="muted">Вводятся в игре. Список собран игроками на ${date(data.updated)}, часть кодов могла закончиться.</p>
-    ${data.codes.map(row => html`<div class="row" key=${row.code} style=${row.used ? { opacity: 0.55 } : null}><div class="grow"><div class="strong" style="letter-spacing:.04em">${row.code}</div>
-      <div class="muted small">${row.reward}${row.last ? `, до ${date(row.last)}` : ''}${row.sure ? '' : ', не проверен'}</div></div>
-      <${Button} small icon="copy" title="Скопировать" onClick=${() => copy(row)} /><${Button} small kind=${row.used ? 'ghost' : 'soft'} onClick=${() => act('/today/code', { code: row.code, used: !row.used }, null)}>${row.used ? 'Вернуть' : 'Отметить введённым'}<//></div>`)}`
+async function copyCode(row) {
+  try { await navigator.clipboard.writeText(row.code) }
+  catch { return toast('Не удалось скопировать. Выделите код вручную.', { bad: true }) }
+  if (!row.copied) {
+    try { await post('/today/code', { code: row.code, copied: true }) }
+    catch { return toast('Код скопирован, но отметку сохранить не удалось.', { bad: true }) }
+  }
+  toast('Код скопирован')
+}
+
+function CodeRow({ row }) {
+  const toggle = () => act('/today/code', { code: row.code, used: !row.used }, null)
+  return html`<article class=${cls('today-code', row.copied && 'copied', row.used && 'used')}>
+    <div class="row wrap between"><strong class="today-code-name">${row.code}</strong>
+      ${row.last && html`<span class="muted small">до ${date(row.last)}</span>`}</div>
+    <div class="muted small">${[row.reward, !row.sure && 'Не проверен'].filter(Boolean).join(' · ')}</div>
+    <div class="today-code-actions row wrap">
+      <${Button} small icon=${row.copied ? 'check' : 'copy'} title=${row.copied ? 'Скопировать ещё раз' : 'Скопировать код'}
+        onClick=${() => copyCode(row)}>${row.copied ? 'Скопировано' : 'Скопировать'}<//>
+      <${Button} small kind="ghost" icon=${row.used ? 'check-circle' : 'circle'} aria-pressed=${row.used}
+        title=${row.used ? 'Снять отметку' : 'Отметить введённым в игре'} onClick=${toggle}>Введён<//>
+    </div></article>`
+}
+
+export function Codes() {
+  const state = useApi('/today/news')
+  return html`<${Load} from=${state}>${data => html`<div class="stack">
+    <p class="muted small">Список Miracle Parade от ${date(data.updated)}. После активации в игре отметьте «Введён».</p>
+    ${data.codes.map(row => html`<${CodeRow} row=${row} key=${row.code} />`)}
+  </div>`}<//>`
 }
 
 const Events = ({ rows }) => rows.map(row => html`<div class="row" key=${row.id}><${Icon} name=${row.started ? 'calendar-check' : 'calendar-blank'} size="24px" /><div class="grow"><div class="strong">${row.name}</div>

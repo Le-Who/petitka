@@ -272,8 +272,16 @@ def game_now(app: App, query: dict) -> dict:
 
 @router.post("/code")
 def use_code(app: App, body: dict) -> dict:
-    with app.store.change("Промокод") as change:
-        change.put("code", str(body["code"]), {"used": bool(body.get("used"))})
+    code = body.get("code")
+    marks = {key: body[key] for key in ("used", "copied") if key in body}
+    if not isinstance(code, str) or not news.CODE.fullmatch(code):
+        raise UserError("Неверный промокод.")
+    if not marks or not all(type(value) is bool for value in marks.values()):
+        raise UserError("Не удалось прочитать отметку промокода.")
+    before = app.store.data("code", code)
+    if any(before.get(key, False) != value for key, value in marks.items()):
+        with app.store.change("Промокод", quiet="used" not in marks) as change:
+            change.merge("code", code, **marks)
     return {}
 
 

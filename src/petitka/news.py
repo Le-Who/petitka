@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from .app import App
     from .catalog import Catalog
 
+CODE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
 # В источнике события названы только по-английски. Это наш перевод; новое событие покажется под своим именем.
 EVENT_NAMES = {
     "a-letter-to-planet-tenders": "Письмо хранителям планет: награды за предрегистрацию",
@@ -53,12 +55,13 @@ def _reward(value: dict | str | None, catalog: Catalog) -> str:
 
 
 def codes(app: App) -> list[dict]:
-    """Промокоды, срок которых не вышел. Отметка «использован» хранится у игрока."""
+    """Доступные промокоды с личными отметками игрока."""
     clock, rows = app.clock(), []
     for row in app.catalog.table("redeem-codes", "codes"):
         until = _moment(row["until"], clock) if row.get("until") else None
         if until and until <= clock.now or "expired" in (row.get("status") or "").casefold():
             continue
+        marks = app.store.data("code", row["code"])
         rows.append(
             {
                 "code": row["code"],
@@ -67,7 +70,8 @@ def codes(app: App) -> list[dict]:
                 "last": row["until"][:10] if until else None,
                 "checked": row.get("verified") or row.get("checked"),
                 "sure": bool(row.get("verified")),
-                "used": bool(app.store.data("code", row["code"]).get("used")),
+                "used": bool(marks.get("used")),
+                "copied": bool(marks.get("copied")),
             }
         )
     return sorted(rows, key=lambda row: (row["used"], not row["sure"], row["until"] or "9"))
