@@ -262,12 +262,22 @@ def resident(app: App, body: dict) -> dict:
 def game_now(app: App, query: dict) -> dict:
     planners = app.day().sections.values()
     ripening = [timer for section in planners for timer in section.data.get("timers", ())]
+    checked, source = app.code_feed.current(app.catalog)
     return {
         "timers": sorted(news.timers(app.clock()) + ripening, key=lambda timer: timer["at"])[:5],
-        "codes": news.codes(app),
+        "codes": news.codes(app, source),
+        "codes_checked": checked is not None,
+        "codes_next": app.code_feed.next_check.isoformat(),
         "events": news.events(app),
-        "updated": app.catalog.version,
+        "updated": checked.isoformat() if checked else app.catalog.version,
     }
+
+
+@router.post("/codes/refresh")
+def refresh_codes(app: App, body: dict) -> dict:
+    if body.get("auto") and app.clock().now < app.code_feed.next_check:
+        return {}
+    return app.jobs.start("codes", "Промокоды", app.code_feed.refresh)
 
 
 @router.post("/code")
@@ -279,10 +289,11 @@ def use_code(app: App, body: dict) -> dict:
     if not marks or not all(type(value) is bool for value in marks.values()):
         raise UserError("Не удалось прочитать отметку промокода.")
     before = app.store.data("code", code)
-    if any(before.get(key, False) != value for key, value in marks.items()):
-        with app.store.change("Промокод", quiet="used" not in marks) as change:
-            change.merge("code", code, **marks)
-    return {}
+    if all(before.get(key, False) == value for key, value in marks.items()):
+        return {}
+    with app.store.change("Промокод", quiet="used" not in marks) as change:
+        change.merge("code", code, **marks)
+    return {"change_id": change.id} if "used" in marks else {}
 
 
 @router.get("/facts")

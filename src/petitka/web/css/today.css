@@ -47,10 +47,15 @@
 .today-code { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--paper); overflow-wrap: anywhere; }
 .today-code-name { letter-spacing: .04em; font-size: 16px; user-select: all; }
 .today-code-actions { margin-top: 6px; gap: 6px; }
+.today-code.copied { background: color-mix(in srgb, var(--water-soft) 42%, var(--paper)); border-color: var(--water-soft); }
 .today-code.copied .btn.soft { color: var(--water); background: var(--water-soft); }
 .today-code.used { background: var(--paper-2); }
 .today-code.used .today-code-name { text-decoration: line-through; color: var(--ink-2); }
 .today-code.used .btn.ghost { color: var(--leaf); background: var(--leaf-soft); }
+@media (max-width: 420px) {
+  .today-code { padding: 10px; }
+  .today-code-actions .btn.small { padding-inline: 8px; gap: 4px; font-size: 13px; }
+}
 
 /* Первый запуск */
 .welcome { min-height: 100vh; display: grid; place-items: center; padding: 30px 20px; }

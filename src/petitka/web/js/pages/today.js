@@ -1,6 +1,6 @@
 // Сегодня: что полезнее всего сделать сейчас, список покупок и уже сделанное.
 import { html, useState, useEffect, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Empty, Item, Fact, Badge,
-  act, get, post, go, openItem, openSheet, cls, count, left, ago, date, num, toast, useNow, isCompact, Out } from '../kit.js'
+  act, get, post, go, openItem, openSheet, cls, count, left, ago, date, time, num, toast, useNow, useJob, isCompact, Out } from '../kit.js'
 import { openCatch } from './travel.js'
 
 const KINDS = { gift: 'gift', talk: 'chat-circle-dots', request: 'clipboard-text', memo: 'note', dinner: 'fork-knife', cook: 'cooking-pot', sell: 'coins',
@@ -162,15 +162,23 @@ function Goals({ goals }) {
     <${Button} kind="ghost" small icon="x" title="Убрать цель" onClick=${() => act('/today/goal/remove', { goal: goal.goal }, 'Цель убрана')} /></div>`)}<//>`
 }
 
+function useNews() {
+  const state = useApi('/today/news')
+  const now = useNow(), next = state.data?.codes_next
+  useEffect(() => {
+    if (!document.hidden && next && now >= Date.parse(next)) act('/today/codes/refresh', { auto: true }, null)
+  }, [now, next])
+  return state
+}
+
 /** Таймеры, промокоды и события. */
 function GameNow() {
-  useNow()
-  const { data } = useApi('/today/news')
+  const { data } = useNews()
   if (!data) return null
   const fresh = data.codes.filter(row => !row.used), soon = data.events.find(row => row.started && row.until)
   return html`<${Card} title="Сейчас в игре" icon="planet"><div class="stack tight">
       ${data.timers.map(timer => html`<div class="row between" key=${timer.title + timer.at}><span class="row" style="gap:8px"><${Icon} name=${timer.icon} />${timer.title}</span><span class="strong nowrap">${left(timer.at)}</span></div>`)}</div>
-    <div class="row wrap">${data.codes.length > 0 && html`<${Button} small icon="ticket" onClick=${() => openSheet('Промокоды', () => html`<${Codes} />`)}>Промокоды ${fresh.length > 0 && html`<span class="count">${fresh.length}</span>`}<//>`}
+    <div class="row wrap"><${Button} small icon="ticket" onClick=${() => openSheet('Промокоды', () => html`<${Codes} />`)}>Промокоды ${fresh.length > 0 && html`<span class="count">${fresh.length}</span>`}<//>
       ${data.events.length > 0 && html`<${Button} small icon="calendar-star" title=${soon ? `${soon.name}: ещё ${left(soon.until)}` : ''} onClick=${() => openSheet('События', () => html`<${Events} rows=${data.events} />`)}>События ${data.events.length}<//>`}</div><//>`
 }
 
@@ -185,11 +193,12 @@ async function copyCode(row) {
 }
 
 function CodeRow({ row }) {
-  const toggle = () => act('/today/code', { code: row.code, used: !row.used }, null)
+  const toggle = () => act('/today/code', { code: row.code, used: !row.used }, row.used ? 'Отметка снята' : 'Код отмечен как введённый')
+  const reward = row.reward.replaceAll(' ×', '\u00a0×')
   return html`<article class=${cls('today-code', row.copied && 'copied', row.used && 'used')}>
     <div class="row wrap between"><strong class="today-code-name">${row.code}</strong>
       ${row.last && html`<span class="muted small">до ${date(row.last)}</span>`}</div>
-    <div class="muted small">${[row.reward, !row.sure && 'Не проверен'].filter(Boolean).join(' · ')}</div>
+    <div class="muted small">${[reward, !row.sure && 'Не проверен'].filter(Boolean).join(' · ')}</div>
     <div class="today-code-actions row wrap">
       <${Button} small icon=${row.copied ? 'check' : 'copy'} title=${row.copied ? 'Скопировать ещё раз' : 'Скопировать код'}
         onClick=${() => copyCode(row)}>${row.copied ? 'Скопировано' : 'Скопировать'}<//>
@@ -199,9 +208,14 @@ function CodeRow({ row }) {
 }
 
 export function Codes() {
-  const state = useApi('/today/news')
+  const state = useNews(), job = useJob('codes')
+  const status = job?.running ? 'Проверяю промокоды…' : job?.error || 'Автопроверка каждые 4 часа.'
   return html`<${Load} from=${state}>${data => html`<div class="stack">
-    <p class="muted small">Список Miracle Parade от ${date(data.updated)}. После активации в игре отметьте «Введён».</p>
+    <div class="row between"><div class="grow small">
+      <div class="strong">Miracle Parade</div>
+      <div class="muted">${data.codes_checked ? `Обновлено ${date(data.updated)} в ${time(data.updated)}` : `Справочник от ${date(data.updated)}`}</div>
+    </div><${Button} small icon="arrows-clockwise" busy=${job?.running} onClick=${() => act('/today/codes/refresh', {}, null)}>Обновить<//></div>
+    <p class="muted small" role="status">${status} ${data.codes.length ? 'После активации отметьте «Введён».' : 'Сейчас нет действующих промокодов.'}</p>
     ${data.codes.map(row => html`<${CodeRow} row=${row} key=${row.code} />`)}
   </div>`}<//>`
 }

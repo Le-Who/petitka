@@ -21,6 +21,7 @@ from .catalog import Catalog
 from .clock import SERVERS, GameClock
 from .icons import IconCache
 from .modules.market import Boards
+from .news import CodeFeed
 from .plan import Day, adjust
 from .store import Store, utc_now
 from .web import Events, UserError
@@ -136,6 +137,7 @@ class App:
         self.events = Events()
         self.jobs = Jobs(self.events)
         self.catalog = Catalog.load(self.folder / "catalog.json.gz")
+        self.code_feed = CodeFeed(self.folder / "redeem-codes.json", now)
         self.icons = IconCache(self.folder / "icons")
         self.boards = Boards()
         self.own_store = Store(self.folder / "petitka.sqlite3")
