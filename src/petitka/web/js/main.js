@@ -5,7 +5,7 @@ import { ItemCard } from './item.js'
 
 const PAGES = [
   ['today', 'Сегодня', 'sun-horizon'], ['neighbors', 'Соседи', 'users-three'], ['kitchen', 'Кухня', 'cooking-pot'],
-  ['bag', 'Сумка', 'backpack'], ['travel', 'Экспедиции', 'sailboat'], ['collections', 'Коллекции', 'butterfly'],
+  ['bag', 'Сумка', 'backpack'], ['market', 'Торговля', 'storefront'], ['travel', 'Экспедиции', 'sailboat'], ['collections', 'Коллекции', 'butterfly'],
   ['flowers', 'Цветы', 'flower-tulip'], ['farm', 'Огород', 'carrot'],
 ]
 const FOOT = [['import', 'Импорт', 'scan'], ['settings', 'Настройки', 'gear-six']]

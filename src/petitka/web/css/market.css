@@ -1,0 +1,53 @@
+.market { gap: 16px; }
+.market-head { display: grid; gap: 5px; }
+.market-controls .input, .market-tools select { width: auto; font-size: 14px; padding: 8px 12px; }
+.market-controls, .market-meta { gap: 8px; }
+.market-meta { font-size: 14px; }
+.market-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 360px); gap: 18px; align-items: start; }
+.market-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.market-tools .search { flex: 1 1 164px; min-width: 0; }
+.market-goods { gap: 10px; }
+.market-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 9px; color: inherit; background: none; text-align: left; border: 0; border-radius: 16px; }
+.market-item + .market-item { margin-top: 2px; }
+.market-item .grow { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.market-item .item-dot { width: 48px; height: 48px; --s: 40px; }
+.market-item > .i { color: var(--ink-3); font-size: 13px; }
+.market-item:hover { background: var(--paper-2); }
+.market-item[aria-pressed="true"] { background: var(--leaf-soft); }
+.market-item[aria-pressed="true"] > .i { color: var(--leaf); }
+.market-price { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; font-weight: 700; }
+.market-price .i { color: var(--amber); font-size: 19px; }
+.market-trip { position: sticky; top: 14px; max-height: calc(100vh - 90px); overflow-y: auto; }
+.market-trip h2 { display: flex; align-items: center; gap: 8px; }
+.market-trip h2 .i { font-size: 24px; color: var(--leaf); }
+.market-trip .grow { min-width: 0; overflow-wrap: anywhere; }
+.market-ticket { padding: 14px 16px; display: grid; gap: 10px; background: var(--leaf-soft); border-radius: 17px; }
+.market-ticket > .small { color: var(--ink-2); border-top: 1px dashed color-mix(in srgb, var(--leaf) 40%, transparent); padding-top: 8px; }
+.market-copy { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 650; letter-spacing: .03em; background: var(--paper-2); border: 1px solid var(--line); padding: 7px 10px; border-radius: 10px; }
+.market-copy span { user-select: text; }
+.market-copy.primary { background: var(--sun); color: var(--sun-ink); padding: 11px 6px; font-size: 17px; letter-spacing: .05em; border: 0; box-shadow: inset 0 -2px 0 rgb(90 50 0 / .14); }
+.market-copy:hover { filter: brightness(.94); }
+.market-copy.saved { color: var(--leaf); background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--leaf-bright); }
+.market-others { display: grid; gap: 7px; }
+.market-others > .row + .row { border-top: 1px solid var(--line); padding-top: 7px; }
+.market-warning { background: var(--sun-soft); color: var(--amber); padding: 8px 12px; border-radius: 10px; font-size: 14px; }
+.market-site { display: grid; gap: 10px; }
+.market-site iframe { width: 100%; height: max(440px, calc(100vh - 275px)); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--paper); }
+.market-mini, .market-mini .market-body, .market-mini .market-grid, .market-mini .market-trip { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.market-mini .card { padding: 10px; }
+.market-mini .market-controls select { width: 100%; padding: 5px 9px; }
+.market-mini .market-trip { max-height: none; overflow: visible; position: static; }
+.market-mini .market-ticket { padding: 10px; }
+.market-mini .market-copy.primary { font-size: 15px; }
+.market-mini .market-meta, .market-mini .market-meta .row { gap: 4px 8px; }
+.market-mini .market-item { font-size: 13px; gap: 7px; padding: 7px 2px; }
+.market-mini .market-item .item-dot { width: 34px; height: 34px; --s: 30px; }
+.market-mini .market-item > .i { display: none; }
+.market-mini .market-tools select { width: 100%; padding-block: 4px; }
+.market-mini .market-others .market-copy { font-size: 12px; letter-spacing: 0; padding: 6px; }
+@media (max-width: 1080px) {
+  .market-grid { gap: 12px; }
+  .market-grid .card { padding: 14px; }
+  .market-item { gap: 8px; }
+  .market-item .strong { font-size: 14px; }
+}
