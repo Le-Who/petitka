@@ -31,6 +31,9 @@ SECTIONS = (
     "/today/state",
     "/today/plan",
     "/today/news",
+    "/tasks/list",
+    "/market/regions",
+    "/voice/status",
     "/neighbors/list",
     "/kitchen/dishes",
     "/kitchen/market",
@@ -248,6 +251,8 @@ def check_sections(package: Package) -> None:
             except urllib.error.HTTPError as error:
                 raise Failed(f"{path}: код {error.code}, {error.read()[:300].decode('utf-8', 'replace')}") from None
             check(answer, f"{path}: пустой ответ")
+            if path == "/voice/status":
+                check(answer["ready"], "В сборке отсутствуют модели для диктовки")
             if path == "/today/plan":
                 check(answer["now"] and not answer["broken"], f"План дня не посчитался: {answer['broken']}")
     finally:

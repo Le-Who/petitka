@@ -18,7 +18,7 @@ from . import today
 
 router = Router("settings")
 log = logging.getLogger("petitka")
-RELEASES = "https://api.github.com/repos/Le-Who/petitka/releases/latest"
+RELEASES = "https://api.github.com/repos/pupa-jupa/dunitka/releases/latest"
 KEEP_COPIES = 7
 
 

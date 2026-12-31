@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = Path(__file__).resolve().parent / "windows"
 DIST = ROOT / "dist"
 FOLDER = "Петитка"
-REPOSITORY = "https://github.com/Le-Who/petitka"
+REPOSITORY = "https://github.com/pupa-jupa/dunitka"
 AGENT = "game-companion/1.0"
 # Проводник не распаковывает файлы с полным путём длиннее 260 знаков, поэтому внутри архива нужен запас.
 LONGEST_PATH = 140
