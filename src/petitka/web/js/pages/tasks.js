@@ -63,8 +63,9 @@ function Snow({ data, compact }) {
       <div class="row between"><b>Поймано</b><span>${caught} из ${data.creatures.length}</span></div>
       <${Milestones} progress=${caught} prizes=${data.milestones} />
       <${Button} small icon=${show ? 'caret-up' : 'caret-down'} onClick=${() => expand(!show)}>${show ? 'Свернуть' : 'Кого ещё найти'}<//>
-      ${show && html`<div class="task-critters">${data.creatures.filter(c => !c.caught).map(c => html`<button key=${c.id} class="item-row" type="button" onClick=${() => openItem(c.id)}><${Art} size=${38} item=${c} /><span class="grow">${c.ru}</span></button>`)}</div>`}
-      ${!compact && html`<${Button} small kind="ghost" href="#/collections" icon="check-square">Отметить в коллекции<//>`}<//>
+      ${show && html`<div class="task-critters">${data.creatures.filter(c => !c.caught).map(c => html`<div key=${c.id} class="row"><button class="item-row grow" type="button" onClick=${() => openItem(c.id)}><${Art} size=${38} item=${c} /><span class="grow">${c.ru}</span></button>
+        <${Button} small title=${'Поймано · ' + c.ru} icon="check" onClick=${() => act('/travel/mark', { ids: [c.id], field: 'caught', value: true }, 'Поймано · ' + c.ru)} /></div>`)}</div>`}
+      ${!compact && html`<${Button} small kind="ghost" href="#/import/creatures" icon="scan">Добавить улов<//>`}<//>
     ${story}
     <p class="small muted">${data.active ? 'До конца сезона ' + left(data.end) : 'Сезон сейчас не идёт. Доступен архив заданий.'} · <${Out} href="https://miracleparade.com/guides/season-of-snowfall">Правила сезона<//></p>
   </div></div>`
@@ -77,8 +78,8 @@ function Bazaar({ data }) {
   const jelly = data.mingle.reduce((sum, r) => sum + (r.done ? r.jelly : 0), 0)
   return html`<div class="tasks-grid">
     <${Card} title="Ежедневный досуг" icon="tent">
-      <div class="row wrap between"><span class="small muted">Выполнено сегодня: ${done(data.mingle)}</span><${Badge} tone="plum">${jelly} желе<//></div>
-      <p class="small muted">Отмечайте только задания из своей игры. В списке собраны все варианты. Рядом указана награда в желе.</p>
+      <div class="row wrap between"><span class="small muted">Выполнено сегодня · ${done(data.mingle)}</span><${Badge} tone="plum">До ${Math.min(jelly, 80)} из 80 желе<//></div>
+      <p class="small muted">Отмечайте задания из своей игры. Лимит в 80 желе общий для всех занятий на базаре. Здесь учтены только задания из списка.</p>
       <${Search} value=${text} onChange=${type} placeholder="Например, кофе" />
       <label class="row small"><input type="checkbox" checked=${onlyOpen} onChange=${e => hide(e.target.checked)} />Скрыть выполненные</label>
       ${rows.length ? html`<${Checklist} rows=${rows} period=${data.period} />` : html`<p class="muted small">Нет заданий по этому фильтру.</p>`}

@@ -187,7 +187,7 @@ function useSender() {
   return [left, send]
 }
 
-const sendText = text => post('/imports/text', { text }).then(() => true, error => { toast(error.message, { bad: true }); return false })
+const sendText = (text, kind = 'stock') => post('/imports/text', { text, kind }).then(() => true, error => { toast(error.message, { bad: true }); return false })
 
 /** Перетаскивание и Ctrl+V работают на всей странице. */
 function useDropAndPaste(send) {
@@ -200,7 +200,10 @@ function useDropAndPaste(send) {
       const files = [...event.clipboardData.files], text = event.clipboardData.getData('text')
       if (!files.length && (event.target.closest?.('input, textarea') || !text.trim())) return
       event.preventDefault()
-      files.length ? send(files) : sendText(text)
+      const field = document.querySelector('.import-text')
+      if (files.length) send(files)
+      else if (field?.dataset.kind === 'collect') { field.focus(); field.setRangeText(text); field.dispatchEvent(new Event('input', { bubbles: true })) }
+      else sendText(text)
     }
     const handlers = { dragover: drag, drop, paste }
     for (const [name, handler] of Object.entries(handlers)) addEventListener(name, handler)
@@ -223,11 +226,14 @@ function Hotkey() {
 
 function ListForm({ done }) {
   const [text, set] = useState('')
-  const send = async () => { if (await sendText(text)) { set(''); done?.() } }
-  return html`<label class="stack tight"><span class="small muted">Названия на русском или английском, число до или после.</span>
-      <span class="voice-field"><textarea class="input import-text" rows="4" placeholder="яблоко 5, рис 14, 3 помидора" value=${text} onInput=${event => set(event.target.value)}
+  const [kind, choose] = useState(location.hash === '#/import/creatures' ? 'collect' : 'stock')
+  const catches = kind === 'collect'
+  const send = async () => { if (await sendText(text, kind)) { set(''); done?.() } }
+  return html`<div><${Segments} label="Что в списке" value=${kind} onChange=${choose} options=${[['stock', 'Сумка', 'backpack'], ['collect', 'Поймано', 'butterfly']]} /></div>
+    <label class="stack tight"><span class="small muted">${catches ? 'Только названия существ. Количество в сумке и отметки Морза сохранятся.' : 'Названия на русском или английском, число до или после.'}</span>
+      <span class="voice-field"><textarea class="input import-text" data-kind=${kind} rows="4" placeholder=${catches ? 'Белый амур, морской ёж' : 'Яблоко 5, рис 14, 3 помидора'} value=${text} onInput=${event => set(event.target.value)}
         onKeyDown=${event => event.key === 'Enter' && event.ctrlKey && text.trim() && send()}></textarea>
-        <${Mic} mode="list" label="Список предметов" onText=${phrase => set(old => dictatedList(old, phrase))} /></span></label>
+        <${Mic} mode=${catches ? 'catches' : 'list'} label=${catches ? 'Список существ' : 'Список предметов'} onText=${phrase => set(old => dictatedList(old, phrase))} /></span></label>
     <div class="row"><${Button} icon="list-checks" disabled=${!text.trim()} onClick=${send}>Разобрать список<//></div>`
 }
 
@@ -239,7 +245,7 @@ function Zone({ over, send }) {
       <h2>${over ? 'Отпускайте, дальше Петитка сама' : 'Перетащите сюда снимки или запись экрана'}</h2>
       <p class="muted">Можно много сразу. Картинку из буфера вставит <kbd>Ctrl</kbd> + <kbd>V</kbd>.</p><${Hotkey} />
       <${FileButton} send=${send} kind="main" /><${Privacy} /></div>
-    <${Card} icon="note-pencil" title="Или напишите списком"><${ListForm} /><//></div>`
+    <${Card} icon="note-pencil" title="Списком или голосом"><${ListForm} /><//></div>`
 }
 
 const NoAccount = () => html`<div class="card flat import-account"><${Icon} name="question" size="22px" />

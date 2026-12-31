@@ -424,6 +424,20 @@ def test_typed_list(player, text, expected):
     assert {name: player.have(name) for name in expected} == expected
 
 
+def test_spoken_catches_have_no_quantity_and_preserve_donations(player):
+    p = player
+    with p.app.store.change("Отдано") as change:
+        change.put("collect", p.key("Белый амур"), {"donated": True})
+    imports.from_text(p.app, {"kind": "collect", "text": "Белый амур, гамбузия и иглобрюх"})
+    assert len(p.draft()["rows"]) == 3
+    assert all(row["kind"] == "collect" and row["state"] != "doubt" for row in p.draft()["rows"])
+    p.save()
+    assert p.app.store.data("collect", p.key("Белый амур")) == {"caught": True, "donated": True}
+    assert not p.app.store.all("stock")
+    imports.from_text(p.app, {"kind": "collect", "text": "Яблоко"})
+    assert p.draft()["rows"][0]["state"] == "doubt"
+
+
 def test_typo_is_offered_and_not_saved_silently(player):
     imports.from_text(player.app, {"text": "яблако 5, рис"})
     typo, rice = player.draft()["rows"]

@@ -862,12 +862,15 @@ def stem(word: str) -> str:
 class Names:
     """Поиск предмета по тому, как его написал игрок: падеж, число, раскладка языка, опечатка."""
 
-    def __init__(self, catalog: Catalog):
+    def __init__(self, catalog: Catalog, creatures: bool = False):
         self.catalog = catalog
+        self.creatures = creatures
         self.named: dict[str, list[str]] = defaultdict(list)
         self.stems: dict[str, list[str]] = defaultdict(list)
         self.pairs: list[tuple[str, set[str], str]] = []
         for key, item in catalog.items.items():
+            if creatures and item["kind"] != "critter":
+                continue
             for name in {fold(item["ru"]), fold(item["en"])}:
                 self.named[name].append(key)
                 self.stems[self._root(name)].append(key)
@@ -906,14 +909,14 @@ class Names:
             scores[key] = max(scores.get(key, 0), close)
         best = sorted(scores.items(), key=lambda pair: -pair[1])[:limit]
         found = {key: round(score, 3) for key, score in best if score >= 0.5}
-        for item in self.catalog.search(text, limit=limit):  # «лук» найдёт «Зелёный лук»
+        for item in self.catalog.search(text, kinds={"critter"} if self.creatures else None, limit=limit):
             found.setdefault(item["id"], 0.5)
         return [{"key": key, "score": score} for key, score in found.items()][:limit]
 
 
 @lru_cache(maxsize=2)
-def names_of(catalog: Catalog) -> Names:
-    return Names(catalog)
+def names_of(catalog: Catalog, creatures: bool = False) -> Names:
+    return Names(catalog, creatures)
 
 
 def decode(content: bytes) -> str:
@@ -973,6 +976,10 @@ def split_list(text: str, names: Names) -> list[tuple[str, int | None]]:
 
 def pieces(part: str, names: Names) -> list[str]:
     """Делит «яблоко 5 рис 14» и «5 яблок и 3 помидора», если это не одно название."""
+    if names.creatures and not names.exact(part):
+        pieces = re.split(r"\s+(?:и|and)\s+", part, flags=re.IGNORECASE)
+        if all(names.exact(name) for name in pieces):
+            return pieces
     if len(re.findall(r"\d+", part)) < 2 or names.exact(part) or names.exact(split_qty(part)[0]):
         return [part]
     gap = r"\s+(?:и\s+)?(?=\d)" if part[0].isdigit() else r"(?<=\d)\s+(?:и\s+)?(?=[^\W\d])(?!шт|pcs)|(?<=\d)\s+шт\.?\s+(?:и\s+)?"
@@ -984,12 +991,13 @@ def text_row(names: Names, name: str, qty: int | None, at: str, source: str) -> 
     found = names.namesakes(name)
     row = Row(
         uuid.uuid4().hex[:10],
-        "stock",
+        "collect" if names.creatures else "stock",
         found[0] if found else None,
         at,
         source,
         1.0,
-        qty if qty is None or qty <= MAX_QTY else None,
+        qty if not names.creatures and (qty is None or qty <= MAX_QTY) else None,
+        fields={"caught": True} if names.creatures else {},
         text=name[:80],
     )
     if len(found) > 1:
@@ -1005,8 +1013,8 @@ def text_row(names: Names, name: str, qty: int | None, at: str, source: str) -> 
     return row
 
 
-def take_text(app: App, text: str, source: str) -> dict:
-    names, at = names_of(app.catalog), utc_now()
+def take_text(app: App, text: str, source: str, *, creatures: bool = False) -> dict:
+    names, at = names_of(app.catalog, creatures), utc_now()
     found = split_list(text, names)
     if not found:
         raise UserError("В списке не нашлось ни одного предмета. Напишите, например: яблоко 5, рис 14.")
@@ -1025,7 +1033,9 @@ def take_text(app: App, text: str, source: str) -> dict:
 
 @router.post("/text")
 def from_text(app: App, body: dict) -> dict:
-    return take_text(app, str(body.get("text") or ""), "manual")
+    if body.get("kind", "stock") not in ("stock", "collect"):
+        raise UserError("Выберите сумку или список пойманных существ.")
+    return take_text(app, str(body.get("text") or ""), "manual", creatures=body.get("kind") == "collect")
 
 
 # Что переснять и прошлые импорты -------------------------------------------------------------------------------------------
