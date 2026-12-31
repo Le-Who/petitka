@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import math
+import sys
 
 import cv2
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
+from petitka.catalog import Catalog
 from petitka.icons import IconCache
 from petitka.vision import Reader, Sighting, names_needed
 from petitka.vision.grid import GRADES, find_slots
@@ -167,6 +169,22 @@ def test_collection_page_gives_names_and_stars(reader: Reader) -> None:
     frames, seen = reader.read([page], hint="collection")
     assert frames[0].screen == "collection"
     assert {s.key: s.fields for s in seen} == {"critter.1": {"caught": True, "stars": 2}, "forage.3": {"caught": True}}
+
+
+def test_collection_recognizes_creature_names_without_icons_or_page_frame(tmp_path) -> None:
+    catalog = Catalog.load()
+    reader = Reader(catalog, IconCache(tmp_path))
+    page = Image.new("RGB", (960, 440), "white")
+    draw = ImageDraw.Draw(page)
+    names = ("Белый амур", "Иглобрюх", "Гамбузия", "Огненный угорь")
+    font = ImageFont.truetype("seguisb.ttf" if sys.platform == "win32" else "DejaVuSans-Bold.ttf", 21)
+    for index, name in enumerate(names):
+        draw.text((250 + 460 * (index % 2), 132 + 158 * (index // 2)), name, font=font, anchor="mm", fill=DARK)
+    frames, seen = reader.read([page])
+    reader.close()
+    assert {s.key for s in seen} == {catalog.by_name(name) for name in names}
+    assert frames[0].screen == "collection"
+    assert all(s.kind == "collect" and s.fields == {"caught": True} and s.doubts for s in seen)
 
 
 def test_video_with_scrolling_is_one_inventory(reader: Reader, tmp_path) -> None:
