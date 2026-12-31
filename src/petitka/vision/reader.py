@@ -15,6 +15,7 @@ from PIL import Image, ImageOps
 from ..catalog import Catalog
 from ..icons import IconCache
 from . import pages
+from .artwork import CreatureArt
 from .grid import RADIUS, Slot, canvas, find_slots
 from .matcher import Match, Matcher, Reference
 from .names import Names
@@ -33,8 +34,10 @@ SMALL_SLOT = 27.0  # радиус ячейки в точках исходног�
 
 UNKNOWN = (
     "Не удалось узнать экран. Снимите рюкзак, книгу рецептов или карточку соседа целиком. "
-    "Для коллекции нужны названия существ на русском или английском."
+    "Для коллекции подойдёт снимок с названиями или цветными рисунками существ."
 )
+NO_CREATURES = "Скачайте картинки существ или добавьте их названия списком."
+ART = "Рисунок сам по себе не подтверждает поимку. Проверьте каждую подсказку. Звёзды и отметка Морза сохранятся."
 NO_ICONS = "Иконки ещё не скачаны, поэтому предметы на этом снимке узнать нельзя."
 CLOTHES = "Это вкладка с одеждой. Одежду приложение в запасах не считает."
 CUT = "Нижний ряд виден не целиком. Прокрутите список и добавьте ещё один снимок."
@@ -85,6 +88,7 @@ class Reader:
         self.catalog, self.icons = catalog, icons
         self.ocr = Ocr()
         self._matcher: Matcher | None = None
+        self._art: CreatureArt | None = None
         self._loaded: frozenset[str] = frozenset()
         self._things: Names | None = None
         self._people: Names | None = None
@@ -104,7 +108,7 @@ class Reader:
     def close(self) -> None:
         with self._lock:
             self.ocr.close()
-            self._matcher = self._things = self._people = None
+            self._matcher = self._things = self._people = self._art = None
             self._loaded = frozenset()
 
     def read(
@@ -160,6 +164,7 @@ class Reader:
         present = frozenset(entry.name for entry in folder.iterdir()) if folder.is_dir() else frozenset()
         if self._matcher is None or present != self._loaded:
             self._matcher = Matcher(self._references(present))
+            self._art = CreatureArt(self._matcher)
             self._loaded = present
 
     def _references(self, present: frozenset[str]) -> list[Reference]:
@@ -183,21 +188,59 @@ class Reader:
                 seen = getattr(self, f"_read_{screen}")(frame, big, scale)
                 if seen is not None:
                     frame.screen = screen
-                    if screen != "collection" or any(row.key for row in seen):
+                    if screen != "collection":
                         return frame, seen
+                    if any(row.key for row in seen):
+                        return frame, self._with_artwork(frame, big, scale, seen)
                     unresolved = seen
                     break
         scale = min(1.0, 2560 / max(rgb.shape[:2]))
         if scale < 1:
             size = max(1, round(frame.width * scale)), max(1, round(frame.height * scale))
             rgb = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
-        if seen := self._read_collection(frame, rgb, scale, cropped=True):
-            frame.screen = "collection"
+        labels = self._read_collection(frame, rgb, scale, cropped=True)
+        if labels:
             frame.note = "По названиям отмечается только поимка. Звёзды и отметка «Отдано Морзу» не изменятся."
+        if seen := self._with_artwork(frame, rgb, scale, labels or unresolved):
+            frame.screen = "collection"
             return frame, seen
-        if not frame.note and not unresolved:
+        if not frame.note:
             frame.note = "Снимок слишком маленький, на нём ничего не разобрать." if small else UNKNOWN
-        return frame, unresolved
+        if not self._art.keys:
+            frame.note += " " + NO_CREATURES
+        return frame, []
+
+    def _with_artwork(self, frame: Frame, rgb: np.ndarray, scale: float, labels: list[Sighting]) -> list[Sighting]:
+        """Добавить только неподписанные рисунки. Подпись надёжнее догадки по рисунку."""
+        out = list(labels)
+        for drawing in self._art.find(rgb):
+            box = _back(drawing.box, scale)
+            x, y, w, h = box
+            if any(
+                row.key
+                and (
+                    row.key == drawing.key
+                    or (abs(row.box[0] + row.box[2] / 2 - x - w / 2) < max(w, h) / 2 and y < row.box[1] < y + h + max(w, h))
+                )
+                for row in labels
+            ):
+                continue
+            out.append(
+                Sighting(
+                    "collect",
+                    drawing.key,
+                    None,
+                    {"caught": True},
+                    drawing.options[0]["score"],
+                    box,
+                    frame.index,
+                    drawing.options,
+                    doubts=["art"],
+                )
+            )
+        if len(out) > len(labels):
+            frame.note = ART
+        return out
 
     def _read_bag(self, frame: Frame, rgb: np.ndarray, scale: float) -> list[Sighting] | None:
         slots, paper = find_slots(rgb)
@@ -285,7 +328,7 @@ class Reader:
                 )
             )
         if not out and not cropped:
-            frame.note = "Подписей собранных предметов не видно. Подходит русский или английский язык игры."
+            frame.note = "Не разобрал подписи и рисунки. Подойдёт более крупный снимок или список названий."
         return out
 
     def _read_recipes(self, frame: Frame, rgb: np.ndarray, scale: float) -> list[Sighting] | None:

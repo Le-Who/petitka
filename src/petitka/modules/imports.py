@@ -35,6 +35,7 @@ from ..catalog import Catalog, fold
 from ..store import SOURCES, Change, Record, Store, utc_now
 from ..web import Download, Router, UserError
 from ..words import count
+from . import import_review as review
 
 router = Router("imports")
 log = logging.getLogger("petitka")
@@ -50,7 +51,9 @@ LABEL = "Импорт: "
 KINDS = ("stock", "collect", "neighbor", "recipe")
 DEFAULTS: dict[str, dict] = {"stock": {}, "collect": {"caught": True}, "neighbor": {"home": True}, "recipe": {"known": True}}
 TYPED_DOUBTS = {"name", "twins"}  # имя из списка: похоже, но не точно; так называются два предмета
-KEY_DOUBTS, QTY_DOUBTS = {"icon", "grade", "unsure", "collection", *TYPED_DOUBTS}, {"qty", "differs", "cut", "unsure"}
+KEY_DOUBTS = {"unsure", "collection", *review.GUESSES}
+QTY_DOUBTS = {"qty", "differs", "cut", "unsure", "memory_qty"}
+REVIEW_ONLY = {"memory", "memory_qty", "art"}
 # Эти поля в игре только растут: поимку, рецепт и доверие нельзя потерять. Меньшее значение похоже на ошибку чтения.
 FIELDS = {"stock": (), "collect": ("caught", "donated", "stars"), "neighbor": ("home", "bond", "memo"), "recipe": ("known",)}
 GROWING = ("caught", "donated", "stars", "known", "bond")
@@ -87,6 +90,7 @@ class Picture:
     error: str | None = None
     found: int = 0
     note: str = ""  # подсказка распознавателя: что не так со снимком
+    sample: dict = field(default_factory=dict)  # исходные наблюдения до объединения с соседними снимками
 
 
 @dataclass
@@ -108,6 +112,8 @@ class Row:
     checked_at: str | None = None  # когда игрок сам подтвердил строку
     dropped: bool = False
     forced: bool = False
+    mark: str = ""  # точный отпечаток вырезки
+    edits: list[str] = field(default_factory=list)  # что игрок исправил сам
 
     @property
     def data(self) -> dict | None:
@@ -276,6 +282,8 @@ def file_print(path: Path) -> str:
 @router.upload("/file")
 def take_file(app: App, path: Path, query: dict) -> dict:
     """Любой файл игрока: снимок, запись экрана или список. Вид определяется по содержимому."""
+    if query.get("draft") and query["draft"] != desk_of(app).draft.id:
+        raise UserError("Черновик сменился. Остановил загрузку серии.")
     name = query.get("name") or "Снимок"
     if name.casefold().endswith((".csv", ".txt")):
         if path.stat().st_size > MAX_TEXT:
@@ -342,10 +350,11 @@ def start_reading(app: App, desk: Desk) -> None:
     # Прошлая задача уже отдала очередь, но её поток может ещё дописывать своё состояние.
     while app.jobs.state.get(desk.job, {}).get("running"):
         time.sleep(0.002)
-    app.jobs.start(desk.job, "Чтение снимков", partial(read_queue, app, desk))
+    # При переключении на пример во время чтения подсказки остаются у исходной планеты.
+    app.jobs.start(desk.job, "Чтение снимков", partial(read_queue, app, desk, app.store))
 
 
-def read_queue(app: App, desk: Desk, progress: Callable[[str, float], None]) -> dict:
+def read_queue(app: App, desk: Desk, store: Store, progress: Callable[[str, float], None]) -> dict:
     done = 0
     rest_reader(app, None)
     try:
@@ -358,7 +367,7 @@ def read_queue(app: App, desk: Desk, progress: Callable[[str, float], None]) -> 
                 progress(f"{title}. {text}" if text else title, (done + part) / total)
 
             step("", 0.0)
-            read_picture(app, desk, picture, step)
+            read_picture(app, desk, store, picture, step)
             done += 1
             app.events.publish("import")
     except BaseException:
@@ -369,9 +378,9 @@ def read_queue(app: App, desk: Desk, progress: Callable[[str, float], None]) -> 
     return {"pictures": done}
 
 
-def read_picture(app: App, desk: Desk, picture: Picture, step: Callable[[str, float], None]) -> None:
+def read_picture(app: App, desk: Desk, store: Store, picture: Picture, step: Callable[[str, float], None]) -> None:
     draft, path = desk.draft, desk.folder / picture.file
-    error, note, rows = None, "", []
+    error, note, rows, sample = None, "", [], {}
     try:
         with _reader_lock:
             if picture.source == "video":
@@ -384,6 +393,14 @@ def read_picture(app: App, desk: Desk, picture: Picture, step: Callable[[str, fl
                 images = {0: image}
         note = common_note(frames)
         rows = [row_from(app.catalog, picture, sighting, images.get(sighting.frame)) for sighting in sightings]
+        marks = Counter(row.mark for row, _crop in rows)
+        for (row, _crop), sighting in zip(rows, sightings, strict=True):
+            if marks[row.mark] > 1:
+                row.mark = ""  # одна вырезка соответствует разным строкам, учиться по ней нельзя
+            review.suggest(store, app.catalog, row)
+            if picture.source == "screenshot":
+                box = [round(100 * n / d, 3) for n, d in zip(sighting.box, image.size * 2, strict=True)] if sighting.box else []
+                sample[row.id] = {"kind": row.kind, "key": row.key, "data": row.data, "box": box}
     except UserError as reason:
         error = str(reason)
     except Exception:
@@ -393,7 +410,10 @@ def read_picture(app: App, desk: Desk, picture: Picture, step: Callable[[str, fl
         if desk.draft is not draft:  # черновик удалили, пока шло чтение
             path.unlink(missing_ok=True)
             return
+        if error:
+            rows, sample = [], {}
         picture.status, picture.error, picture.found, picture.note = "failed" if error else "read", error, len(rows), note
+        picture.sample = sample
         for row, crop in rows:
             if crop:
                 crop.save(desk.crop_path(row.id), "JPEG", quality=88)
@@ -446,6 +466,7 @@ def row_from(catalog: Catalog, picture: Picture, sighting: Any, image: Image.Ima
         candidates=[{"key": option["key"], "score": option["score"]} for option in sighting.candidates],
         pictures=[picture.id],
         look=list(crop.resize((8, 8)).tobytes()) if crop else [],
+        mark=print_of(crop) if crop else "",
     )
     note_doubts(row)
     return row, crop
@@ -479,11 +500,16 @@ def combine(draft: Draft, new: Row) -> None:
     for index, old in enumerate(draft.rows):
         if old.kind != new.kind:
             continue
+        if old.mark and new.mark == old.mark and (old.checked_at or old.dropped):
+            old.pictures = list(dict.fromkeys(old.pictures + new.pictures))
+            return
         if new.key is None:
             if old.look and alike(old.look, new.look) and (old.key is None or old.checked_at or old.dropped):
                 old.pictures += new.pictures
                 return
-        elif old.key == new.key and not TYPED_DOUBTS & set(new.doubts):  # догадка по имени ещё не тот же предмет
+        elif old.key == new.key and not TYPED_DOUBTS.intersection(new.doubts):
+            if REVIEW_ONLY.intersection(old.doubts) != REVIEW_ONLY.intersection(new.doubts):
+                continue  # подсказка не должна подменить проверенную строку
             draft.rows[index] = settle(old, new)
             return
     draft.rows.append(new)
@@ -548,6 +574,8 @@ def verdict(row: Row, record: Record | None, writers: dict[tuple[str, str], str]
     data = row.data
     if row.dropped:
         return "dropped"
+    if REVIEW_ONLY.intersection(row.doubts):
+        return "doubt"
     same = record is not None and data is not None and {**record.data, **data} == record.data
     if same and "differs" not in row.doubts:
         return "same"
@@ -600,10 +628,29 @@ def draft_view(app: App, query: dict) -> dict:
         states = verdicts(app, desk.draft)
         rows = [row_view(app, row, states[row.id]) for row in desk.draft.rows]
         pictures = [
-            {name: value for name, value in asdict(picture).items() if name not in ("print", "file")}
+            {name: value for name, value in vars(picture).items() if name not in ("print", "file", "sample")}
             for picture in desk.draft.pictures
         ]
-        return {"id": desk.draft.id, "job": desk.job, "reading": desk.reading, "rows": rows, "pictures": pictures}
+        return {
+            "id": desk.draft.id,
+            "job": desk.job,
+            "reading": desk.reading,
+            "rows": rows,
+            "pictures": pictures,
+            "comparisons": review.comparisons(app.store, app.catalog, desk.draft),
+            "remembered": len(app.store.all(review.MEMORY)),
+            "limit": MAX_PICTURES,
+        }
+
+
+@router.post("/forget")
+def forget(app: App, body: dict) -> dict:
+    """Стирает подсказки для будущих импортов, текущие строки остаются как есть."""
+    with app.store.change("Забыть исправления распознавания") as change:
+        for key in app.store.all(review.MEMORY):
+            change.delete(review.MEMORY, key)
+    app.events.publish("import")
+    return {"change_id": change.id if change.steps else None}
 
 
 @router.get("/people")
@@ -614,12 +661,50 @@ def people(app: App, query: dict) -> dict:
 
 @router.get("/reader")
 def reader_state(app: App, query: dict) -> dict:
-    """Сколько картинок предметов ещё нужно для чтения сумки и книги рецептов."""
+    """Для коллекции без подписей достаточно скачать только картинки существ."""
     from ..vision import names_needed
 
     names = names_needed(app.catalog)
     missing = len(app.icons.missing(names))
-    return {"missing": missing if missing > 0.02 * len(names) else 0, "total": len(names)}
+    creatures = creature_icons(app.catalog)
+    return {
+        "missing": missing if missing > 0.02 * len(names) else 0,
+        "total": len(names),
+        "creatures": len(app.icons.missing(creatures)),
+        "creatures_total": len(creatures),
+    }
+
+
+def creature_icons(catalog: Catalog) -> list[str]:
+    return list(dict.fromkeys(item["icon"] for item in catalog.items.values() if item["kind"] == "critter" and item.get("icon")))
+
+
+@router.post("/creatures")
+def load_creatures(app: App, body: dict) -> dict:
+    names = creature_icons(app.catalog)
+
+    def work(progress):
+        result = app.icons.warm(names, lambda done, total: progress(f"{done} из {total}", done / max(1, total)))
+        if result["failed"] and not result["saved"]:
+            raise UserError("Картинки не скачались. Без сети можно загрузить снимок с подписями или ввести названия списком.")
+        return result
+
+    return app.jobs.start("icons", "Картинки существ", work)
+
+
+@router.get("/preview")
+def preview(app: App, query: dict) -> Download:
+    desk = desk_of(app)
+    with desk.lock:
+        shot = next((p for p in desk.draft.pictures if p.id == query.get("id") and p.source == "screenshot"), None)
+        if not shot or shot.status != "read":
+            raise UserError("Этого снимка уже нет в черновике.")
+        with Image.open(desk.folder / shot.file) as file:
+            image = ImageOps.exif_transpose(file).convert("RGB")
+            image.thumbnail((1280, 800))
+        data = io.BytesIO()
+        image.save(data, "JPEG", quality=85)
+        return Download("preview.jpg", data.getvalue(), "image/jpeg")
 
 
 @router.get("/crop")
@@ -640,14 +725,22 @@ def edit_row(app: App, body: dict) -> dict:
         if "kind" in body:
             change_kind(app.catalog, row, str(body["kind"]))
         if "key" in body:
+            corrected = body["key"] != row.key or bool(review.GUESSES.intersection(row.doubts))
             change_key(app.catalog, row, body["key"])
+            if corrected and "key" not in row.edits:
+                row.edits.append("key")
         if "qty" in body:
+            corrected = body["qty"] != row.qty and "differs" not in row.doubts
             change_qty(row, body["qty"])
+            if corrected and "qty" not in row.edits:
+                row.edits.append("qty")
         if "fields" in body:
             change_fields(row, body["fields"])
         if body.get("ok"):
             if row.data is None:
                 raise UserError("Сначала выберите предмет и число.")
+            if TYPED_DOUBTS.intersection(row.doubts) and "key" not in row.edits:
+                row.edits.append("key")
             row.doubts = []
         if row.key and ("key" in body or body.get("ok")):
             absorb_twin(desk.draft, row)
@@ -683,6 +776,7 @@ def change_kind(catalog: Catalog, row: Row, kind: str) -> None:
     if kind not in KINDS:
         raise UserError("Такого вида записи нет.")
     row.kind, row.fields, row.options, row.doubts = kind, dict(DEFAULTS[kind]), [], []
+    row.edits = []
     row.key = valid_key(catalog, kind, row.key)
     row.confidence = max(row.confidence, SURE)
     note_doubts(row)
@@ -737,7 +831,9 @@ def apply(app: App, body: dict) -> dict:
             raise UserError("Пока записывать нечего. Проверьте строки выше или удалите черновик.")
         with app.store.change(LABEL + summary(ready), main_source(desk.draft)) as change:
             written = [row for row in ready + seen_again if write(app, change, row)]
+            review.remember(change, ready + seen_again)
             if written:
+                review.remember_screens(change, desk.draft, ready + seen_again)
                 for picture in desk.draft.pictures:
                     if app.store.get("import", picture.print) is None:
                         change.put("import", picture.print, {"at": picture.at}, observed_at=picture.at, source=picture.source)
@@ -791,6 +887,7 @@ def reread(app: App, body: dict) -> dict:
         desk.draft.rows = [row for row in desk.draft.rows if row.checked_at or row.dropped or not row.pictures]
         for picture in desk.draft.pictures:
             picture.status, picture.error, picture.found, picture.note = "waiting", None, 0, ""
+            picture.sample = {}
         desk.save()
     app.events.publish("import")
     start_reading(app, desk)
@@ -1025,7 +1122,9 @@ def take_text(app: App, text: str, source: str, *, creatures: bool = False) -> d
     desk = desk_of(app)
     with desk.lock:
         for name, qty in found:
-            combine(desk.draft, text_row(names, name, qty, at, source))
+            row = text_row(names, name, qty, at, source)
+            review.suggest(app.store, app.catalog, row)
+            combine(desk.draft, row)
         desk.save()
     app.events.publish("import")
     return {"status": "list", "rows": len(found)}
@@ -1098,7 +1197,7 @@ def neighbor_screen(app: App) -> dict | None:
 def collection_screen(app: App) -> dict | None:
     if app.store.all("collect"):
         return None
-    return screen("collect", "Универсопедия", "Снимите названия пойманных существ на русском или английском. Иконки не нужны.")
+    return screen("collect", "Универсопедия", "Снимите названия существ на русском или английском либо их цветные рисунки.")
 
 
 @router.get("/history")

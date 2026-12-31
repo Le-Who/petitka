@@ -7,10 +7,13 @@ const token = new URLSearchParams(location.search).get('t') || ''
 const ACCEPT = 'image/*,video/*,.mkv,.csv,.txt'
 const DOUBTS = {
   collection: 'Подтвердите поимку',
+  art: 'Похоже по рисунку. Проверьте поимку',
+  memory: 'Вы уже исправляли такое название или рисунок. Проверьте подсказку',
+  memory_qty: 'Число из вашего исправления на такой же вырезке',
   icon: 'Похоже сразу на несколько предметов', twins: 'Так называются разные предметы', name: 'Название не совпало точно', grade: 'Непонятно, какой это сорт',
   qty: 'Проверьте число', cut: 'Ячейка обрезана краем снимка',  differs: 'В разных местах разные числа', unsure: 'Картинка нечёткая',
 }
-const KEY_DOUBTS = ['icon', 'twins', 'name', 'grade', 'unsure']
+const KEY_DOUBTS = ['icon', 'twins', 'name', 'grade', 'unsure', 'memory', 'art']
 const KIND_NAMES = { stock: 'Сумка', collect: 'Коллекция', neighbor: 'Сосед', recipe: 'Рецепт' }
 
 // Черновик -----------------------------------------------------------------------------------------
@@ -70,7 +73,8 @@ function Doubt({ row }) {
   const stock = row.kind === 'stock', typed = stock && qty != null && qty !== row.qty ? { qty } : {}
   const ready = row.item && (!stock || qty != null)
   const { caption } = row
-  return html`<article class=${cls('card import-doubt', caption && 'import-caption')}>
+  const learned = row.doubts.some(code => code === 'memory' || code === 'memory_qty')
+  return html`<article class=${cls('card import-doubt', caption && 'import-caption', learned && 'import-learned')}>
     <${Crop} row=${row} />
     <div class="stack tight import-guess">
       <div class="row"><${Picture} row=${row} /><div class="grow"><h3>${row.item ? fullName(row, row.item) : 'Предмет не узнан'}</h3>
@@ -120,7 +124,41 @@ const Fold = ({ title, note, open, children }) => html`<details class="card impo
 const discard = () => confirm('Удалить черновик?', 'Снимки и правки в нём пропадут. Записанные раньше данные не изменятся.', 'Удалить',
   () => act('/imports/discard', {}, 'Черновик удалён'))
 
-function Review({ draft }) {
+function Compare({ pairs }) {
+  const [picked, pick] = useState('')
+  const [preview, show] = useState(false)
+  const keyOf = pair => pair.id + ':' + pair.kind
+  const pair = pairs.find(p => keyOf(p) === picked) || pairs[0]
+  if (!pair) return null
+  const { changes, kind } = pair
+  const visible = changes.filter(item => item.now && item.box?.length === 4)
+  const stamp = at => `${date(at)}, ${time(at)}`
+  const label = p => `${KIND_NAMES[p.kind]} · ${p.name} · ${stamp(p.at)}`
+  return html`<div class="card import-compare">
+    <div class="row wrap between">
+      <h2>С прошлого снимка</h2>
+      ${pairs.length > 1 ? html`<select class="input" aria-label="Какие снимки сравнить" value=${keyOf(pair)} onChange=${e => pick(e.target.value)}>
+        ${pairs.map((p, index) => html`<option key=${keyOf(p)} value=${keyOf(p)}>${pairs.length - index}. ${label(p)}</option>`)}</select>`
+        : html`<b>${label(pair)}</b>`}
+    </div>
+    <p class="small muted">Сравнение с ${pair.previous ? `«${pair.previous}»` : 'сохранённым снимком'} от ${stamp(pair.previous_at)}. ${changes.length ? 'Показаны данные черновика. То, что вышло из кадра, не списывается.' : 'Среди распознанных позиций изменений нет.'}</p>
+    ${!!changes.length && html`<div class="import-deltas">${changes.map(item => {
+      const { was, now } = item
+      return html`<div key=${item.key} class=${cls('import-delta', !was ? 'added' : !now ? 'absent' : 'different')}>
+        <b>${item.name}</b>
+        <span class="small">${!was ? (kind === 'collect' ? 'Появилось в кадре' : `В кадре · ${valueText(kind, now)}`) : !now ? 'Не видно на новом снимке' : `${valueText(kind, was)} → ${valueText(kind, now)}`}</span>
+      </div>`
+    })}</div>`}
+    ${!!visible.length && html`<div><${Button} small kind="ghost" icon="images" aria-expanded=${preview} onClick=${() => show(!preview)}>${preview ? 'Скрыть снимок' : 'Подсветить на снимке'}<//></div>`}
+    ${preview && !!visible.length && html`<div class="import-preview">
+      <img src=${`/api/imports/preview?id=${pair.id}&t=${encodeURIComponent(token)}`} alt="Новый снимок с подсветкой распознанных изменений" />
+      ${visible.map(({ key, name, was, box: [left, top, width, height] }) => html`<span key=${key} title=${name}
+        class=${was ? 'different' : 'added'} style=${{ left: left + '%', top: top + '%', width: width + '%', height: height + '%' }} />`)}
+    </div>`}
+  </div>`
+}
+
+function Review({ draft, sending }) {
   const [saving, setSaving] = useState(false)
   const group = (...states) => draft.rows.filter(row => states.includes(row.state))
   const doubts = group('doubt'), held = group('newer', 'less'), changes = group('new', 'change'), same = group('same'), dropped = group('dropped')
@@ -142,9 +180,10 @@ function Review({ draft }) {
   const hints = [...new Set(draft.pictures.filter(picture => picture.found && picture.note).map(picture => picture.note))]
   return html`
     ${failed.length > 0 && html`<${Card} tone="berry" icon="warning-circle" title=${`Не прочитано: ${count(failed.length, 'файл', 'файла', 'файлов')}`}
-      aside=${failed.some(picture => picture.status === 'failed') && html`<${Button} small icon="arrows-clockwise" disabled=${draft.reading} onClick=${() => act('/imports/reread', {}, null)}>Прочитать заново<//>`}>
+      aside=${html`<${Button} small icon="arrows-clockwise" disabled=${draft.reading || sending} onClick=${() => act('/imports/reread', {}, null)}>Прочитать заново<//>`}>
       <ul class="import-plain">${failed.map(picture => html`<li key=${picture.id}>${picture.name}: ${picture.error || picture.note || 'Знакомых предметов не нашлось.'}</li>`)}</ul><//>`}
     ${hints.length > 0 && html`<div class="card flat import-hints">${hints.map(hint => html`<div class="row" key=${hint}><${Icon} name="lightbulb" size="20px" /><span>${hint}</span></div>`)}</div>`}
+    <${Compare} pairs=${draft.comparisons} />
     ${doubts.length > 0 && html`<${Section} title=${`Проверьте ${count(doubts.length, 'строку', 'строки', 'строк')}`}
       note=${captions ? 'Слева подпись на снимке, рядом название в игре.' : `${doubts.some(row => row.crop) ? 'Слева кусочек снимка' : 'Слева строка из списка'}, рядом догадка. Если не проверить, прежнее значение не изменится.`}
       aside=${captions && doubts.length > 1 && html`<${Button} small icon="check" disabled=${draft.reading} onClick=${confirmCaptions}>Подтвердить все<//>`}>
@@ -158,31 +197,53 @@ function Review({ draft }) {
     ${dropped.length > 0 && html`<${Fold} title=${`Не записывать: ${num(dropped.length)}`} note="Нажмите, чтобы вернуть">${dropped.map(row => html`<${Cell} key=${row.id} row=${row} note=${valueText(row.kind, nowValue(row))} onClick=${() => edit(row, { dropped: false })} />`)}<//>`}
     <div class="import-bar"><div class="grow"><b>${changes.length ? `Запишется ${count(changes.length, 'строка', 'строки', 'строк')}` : same.length ? 'Всё совпадает с записанным' : 'Пока записывать нечего'}</b>
         ${doubts.length > 0 && html`<span class="small muted">Без проверки ${count(doubts.length, 'строка останется', 'строки останутся', 'строк останется')} как было</span>`}</div>
-      <${Button} kind="ghost" icon="trash" onClick=${discard}>Удалить<//>
-      <${Button} kind="main" icon="check" busy=${saving} disabled=${draft.reading || !(changes.length + same.length)} onClick=${save}>${changes.length || !same.length ? 'Сохранить' : 'Готово'}<//></div>`
+      <${Button} kind="ghost" icon="trash" disabled=${sending} onClick=${discard}>Удалить<//>
+      <${Button} kind="main" icon="check" busy=${saving} disabled=${sending || draft.reading || !(changes.length + same.length)} onClick=${save}>${changes.length || !same.length ? 'Сохранить' : 'Готово'}<//></div>`
 }
 
 // Добавление -------------------------------------------------------------------------------------------
 
 /** Отправляет файлы по очереди, чтобы десятки снимков не мешали пользоваться приложением. */
-function useSender() {
+const screenshot = name => /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(name)
+const ordered = files => files.sort((a, b) => a.lastModified - b.lastModified || a.name.localeCompare(b.name, 'ru', { numeric: true }))
+
+function useSender(draft) {
   const [left, setLeft] = useState(0)
   const queue = useRef(Promise.resolve())
-  const sendOne = async file => {
-    const pasted = file.name === 'image.png'
-    const query = new URLSearchParams({ name: pasted ? 'Снимок из буфера.png' : file.name, at: new Date(file.lastModified || Date.now()).toISOString() })
-    try {
-      const answer = await upload('/imports/file?' + query, file)
-      if (answer.status === 'same') toast(`«${query.get('name')}» уже в черновике`)
-    } catch (error) {
-      toast(error.message, { bad: true })
-    } finally {
-      setLeft(value => value - 1)
-    }
-  }
-  const send = files => {
-    setLeft(value => value + files.length)
-    for (const file of files) queue.current = queue.current.then(() => sendOne(file))
+  const active = useRef(draft)
+  active.current = draft
+  const send = (files, pasted = false) => {
+    const current = active.current
+    if (!current || !files.length) return
+    const images = files.every(file => screenshot(file.name))
+    const limit = images ? Math.max(0, current.limit - current.pictures.length) : current.limit
+    if (!limit) return toast('В черновике нет места. Сначала сохраните снимки.', { bad: true })
+    const batch = (images ? ordered(files) : files).slice(-limit)
+    setLeft(value => value + batch.length)
+    queue.current = queue.current.then(async () => {
+      let same = 0, failed = 0, lastError = ''
+      for (const file of batch) {
+        try {
+          if (current.id !== active.current?.id) continue
+          const query = new URLSearchParams({ draft: current.id, name: pasted ? 'Снимок из буфера.png' : file.name,
+            at: new Date(file.lastModified || Date.now()).toISOString() })
+          const answer = await upload('/imports/file?' + query, file)
+          if (answer.status === 'same') same++
+        } catch (error) {
+          failed++
+          lastError = error.message
+        } finally {
+          setLeft(value => value - 1)
+        }
+      }
+      if (current.id !== active.current?.id) return
+      if (files.length > 1) {
+        const summary = [`Добавлено файлов: ${batch.length - same - failed}`, same && `повторов: ${same}`, failed && `ошибок: ${failed}`,
+          files.length > limit && `не поместилось: ${files.length - limit}`].filter(Boolean).join(', ')
+        toast(summary + (lastError ? '. ' + lastError : ''), { bad: !!failed })
+      } else if (failed) toast(lastError, { bad: true })
+      else if (same) toast('Этот снимок уже есть в черновике')
+    })
   }
   return [left, send]
 }
@@ -201,7 +262,7 @@ function useDropAndPaste(send) {
       if (!files.length && (event.target.closest?.('input, textarea') || !text.trim())) return
       event.preventDefault()
       const field = document.querySelector('.import-text')
-      if (files.length) send(files)
+      if (files.length) send(files, true)
       else if (field?.dataset.kind === 'collect') { field.focus(); field.setRangeText(text); field.dispatchEvent(new Event('input', { bubbles: true })) }
       else sendText(text)
     }
@@ -214,8 +275,75 @@ function useDropAndPaste(send) {
 
 function FileButton({ send, kind }) {
   const input = useRef()
-  return html`<${Button} kind=${kind} icon="folder-open" onClick=${() => input.current.click()}>Выбрать файлы<//>
-    <input ref=${input} type="file" hidden multiple accept=${ACCEPT} onChange=${event => { send([...event.target.files]); event.target.value = '' }} />`
+  const folder = useRef()
+  const series = event => {
+    const files = [...event.target.files].filter(file => screenshot(file.name) && file.webkitRelativePath.split('/').length <= 2)
+    event.target.value = ''
+    if (files.length) send(files)
+    else toast('В папке нет снимков. Вложенные папки пропускаются.')
+  }
+  return html`<div class="row wrap import-file-buttons">
+    <${Button} kind=${kind} icon="folder-open" onClick=${() => input.current.click()}>Выбрать файлы<//>
+    <${Button} kind="soft" icon="images" onClick=${() => folder.current.click()} title="Все снимки выбранной папки, без вложенных папок">Серия из папки<//>
+    <input ref=${input} type="file" hidden multiple accept=${ACCEPT} onChange=${event => { send([...event.target.files]); event.target.value = '' }} />
+    <input ref=${folder} type="file" hidden multiple webkitdirectory onChange=${series} />
+  </div>`
+}
+
+/** Только выбранная папка. Файл попадает в очередь, когда его размер и дата перестали меняться. */
+function ImportTools({ draft, send }) {
+  const [folder, watch] = useState(null)
+  const choose = async () => {
+    try { watch(await window.showDirectoryPicker({ mode: 'read' })) }
+    catch (error) {
+      if (error.name !== 'AbortError') toast('Не удалось открыть папку. Для уже готовых снимков нажмите «Серия из папки».', { bad: true })
+    }
+  }
+  useEffect(() => {
+    if (!folder) return
+    let active = true, timer, previous
+    const seen = new Map()
+    const scan = async () => {
+      try {
+        const batch = [], current = new Map()
+        for await (const entry of folder.values()) {
+          if (!active) return
+          if (entry.kind !== 'file' || !screenshot(entry.name)) continue
+          if (current.size >= 2000) throw new Error('В папке больше 2 000 снимков. Выберите папку поменьше.')
+          const file = await entry.getFile().catch(() => null)
+          if (!file?.size) continue
+          const stamp = file.lastModified + ':' + file.size
+          current.set(file.name, stamp)
+          if (!previous) seen.set(file.name, stamp)
+          else if (seen.get(file.name) !== stamp && previous.get(file.name) === stamp) {
+            seen.set(file.name, stamp)
+            batch.push(file)
+          }
+        }
+        if (!active) return
+        previous = current
+        if (batch.length) send(batch)
+        timer = setTimeout(scan, 2000)
+      } catch (error) {
+        if (!active) return
+        watch(null)
+        toast(error.name === 'Error' ? error.message : 'Нет доступа к папке. Откройте её заново.', { bad: true })
+      }
+    }
+    scan()
+    return () => { active = false; clearTimeout(timer) }
+  }, [folder])
+  const forget = () => confirm('Забыть исправления?', 'Будущие импорты перестанут предлагать выученные варианты. Черновик и записи о предметах сохранятся.', 'Забыть',
+    () => act('/imports/forget', {}, 'Исправления забыты'))
+  return html`<div class="import-tools stack tight">
+    ${typeof window.showDirectoryPicker === 'function' && html`<div class="row wrap">
+      <${Button} small kind=${folder ? 'leaf' : 'soft'} icon="folder-open" onClick=${folder ? () => watch(null) : choose}>${folder ? 'Остановить' : 'Следить за папкой'}<//>
+      <span class="small grow">${folder ? `Жду новые снимки в «${folder.name}» до сохранения или выхода из импорта.` : 'Новые снимки будут добавляться сами, пока открыт импорт.'}</span>
+    </div>`}
+    <div class="row wrap"><span class="small grow">После сохранения Петитка запомнит исправления и предложит их при следующем импорте.</span>
+      ${draft.remembered > 0 && html`<${Button} small kind="ghost" disabled=${draft.reading} onClick=${forget}>Забыть исправления<//>`}
+    </div>
+  </div>`
 }
 
 function Hotkey() {
@@ -243,7 +371,7 @@ function Zone({ over, send }) {
   return html`<div class="split" style="--side:350px"><div class=${cls('card', 'import-zone', over && 'over')}>
       <span class="import-zone-icon"><${Icon} name="images" /></span>
       <h2>${over ? 'Отпускайте, дальше Петитка сама' : 'Перетащите сюда снимки или запись экрана'}</h2>
-      <p class="muted">Можно много сразу. Картинку из буфера вставит <kbd>Ctrl</kbd> + <kbd>V</kbd>.</p><${Hotkey} />
+      <p class="muted">Серию разберём по времени съёмки, повторы пропустим. Вставить из буфера можно через <kbd>Ctrl</kbd> + <kbd>V</kbd>.</p><${Hotkey} />
       <${FileButton} send=${send} kind="main" /><${Privacy} /></div>
     <${Card} icon="note-pencil" title="Списком или голосом"><${ListForm} /><//></div>`
 }
@@ -272,11 +400,20 @@ function IconsNeeded({ draft }) {
     if (was.current && job && !job.running) { reload(); if (draft.pictures.length && !job.error) act('/imports/reread', {}, null) }
     was.current = !!job?.running
   }, [job?.running])
-  if (!data?.missing) return null
-  if (!job?.running && draft.pictures.length && draft.pictures.every(p => p.found) && draft.rows.every(row => row.kind === 'collect')) return null
-  return html`<${Card} tone="sun" icon="cloud-arrow-down" title="Картинки для сумки и рецептов"
-    aside=${!job?.running && html`<${Button} small icon="download-simple" onClick=${() => act('/settings/icons', {}, null)}>Скачать<//>`}>
-    <p>${`Для коллекции достаточно названий. Чтобы узнать предметы без подписей, скачайте ещё ${num(data.missing)} из ${num(data.total)} картинок.`}</p>
+  if (!data || (!data.missing && !data.creatures && !job?.running)) return null
+  const catches = draft.pictures.length && draft.pictures.every(p => p.found) && draft.rows.every(row => row.kind === 'collect')
+  if (!job?.running && !job?.error && catches) {
+    if (!data.creatures) return null
+    return html`<div><${Button} small kind="soft" icon="download-simple" disabled=${draft.reading}
+      onClick=${() => act('/imports/creatures', {}, null)}>Скачать ещё ${count(data.creatures, 'рисунок', 'рисунка', 'рисунков')} и перечитать снимки<//></div>`
+  }
+  return html`<${Card} tone="sun" icon="cloud-arrow-down" title="Распознавание по рисункам">
+    <p>${data.creatures ? `Для существ без названий осталось скачать ${num(data.creatures)} из ${num(data.creatures_total)} картинок. Названия читаются и без сети.` :
+      'Картинки существ уже загружены. Для сумки и книги рецептов можно докачать остальные.'}</p>
+    ${!job?.running && html`<div class="row wrap">
+      ${data.creatures > 0 && html`<${Button} small icon="download-simple" disabled=${draft.reading} onClick=${() => act('/imports/creatures', {}, null)}>Скачать существ<//>`}
+      ${data.missing > 0 && !catches && html`<${Button} small kind=${data.creatures ? 'ghost' : 'soft'} disabled=${draft.reading} onClick=${() => act('/settings/icons', {}, null)}>Все картинки<//>`}
+    </div>`}
     ${job?.running && html`<${Bar} value=${job.part} tone="sun" label="Загрузка картинок" />`}${job?.error && html`<p class="small">${job.error}</p>`}<//>`
 }
 
@@ -313,14 +450,15 @@ function History() {
 
 export default function ImportPage() {
   const state = useDraft()
-  const [sending, send] = useSender()
+  const [sending, send] = useSender(state.data)
   const over = useDropAndPaste(send)
   const job = useJob(state.data?.job || 'import')
-  return html`<${Page} title="Импорт" note="Снимите сумку или названия в Универсопедии. Проверьте черновик перед сохранением.">
+  return html`<${Page} title="Импорт" note="Снимите сумку, названия или рисунки существ. Перед сохранением проверьте черновик.">
     <${Load} from=${state}>${draft => {
       const busy = draft.pictures.length > 0 || draft.rows.length > 0
       return html`${busy ? html`<${SlimZone} over=${over} send=${send} />` : html`<${Zone} over=${over} send=${send} />`}
+        <${ImportTools} draft=${draft} key=${draft.id} send=${send} />
         <${IconsNeeded} draft=${draft} /><${Reading} job=${job} sending=${sending} />
-        ${busy ? html`<${Review} draft=${draft} />` : html`<${Stale} /><${NoAccount} /><${History} />`}`
+        ${busy ? html`<${Review} draft=${draft} sending=${sending > 0} />` : html`<${Stale} /><${NoAccount} /><${History} />`}`
     }}<//><//>`
 }
