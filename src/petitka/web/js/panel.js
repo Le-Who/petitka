@@ -1,4 +1,5 @@
 import { html, useApi, useEffect, useRef, useState, listen, act, openSheet, Segments, Button, Icon, Load, Switch } from './kit.js'
+import { editPin } from './pin.js'
 
 export const sections = {
   today: ['Дела', 'sun-horizon'], shopping: ['Покупки', 'basket'], tasks: ['Задания', 'list-checks'],
@@ -72,7 +73,8 @@ export function PanelOptions({ desktop }) {
       <${Segments} label="Размер кнопок" options=${[['small', 'Малые'], ['normal', 'Средние'], ['large', 'Крупные']]}
         value=${desktop.size} onChange=${size => change({ size })} /></div>
     <${Switch} on=${desktop.labels} onChange=${labels => change({ labels })}>Подписи разделов<//>
-    <div class="row wrap"><${Button} small icon="grid-four" onClick=${customizePanel}>Выбрать кнопки и порядок<//></div>
+    <div class="row wrap"><${Button} small icon="grid-four" onClick=${customizePanel}>Выбрать кнопки и порядок<//>
+      <${Button} small icon="push-pin" onClick=${editPin}>Цель на панели<//></div>
   </div>`
 }
 

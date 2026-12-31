@@ -144,7 +144,7 @@ html:has(.compact-buttons), body:has(.compact-buttons) { background: transparent
 #app:has(> .compact-buttons) { grid-template-rows: auto minmax(0, auto) auto; align-content: start; }
 .compact-buttons .compact-deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--panel-gap); padding: 7px; border-radius: 20px; }
 .compact-buttons .compact-head, .compact-buttons .compact-foot { background: transparent; padding: 0; box-shadow: none; }
-.compact-buttons .compact-tabs { gap: var(--panel-gap); }
+.compact-buttons .compact-tabs, .compact-buttons .compact-head { gap: var(--panel-gap); }
 .compact-buttons .compact-tabs a, .compact-buttons .compact-foot .btn.soft, .compact-grip {
   color: var(--ink); background: var(--paper); box-shadow: inset 0 0 0 1px var(--line), inset 0 -2px 0 var(--paper-3);
 }
@@ -195,6 +195,22 @@ html:has(.compact-buttons), body:has(.compact-buttons) { background: transparent
 .panel-pick[aria-pressed="true"] .i:first-child { color: var(--leaf); }
 .panel-pick[aria-pressed="false"] { color: var(--ink-3); }
 .panel-pick:disabled { opacity: 1; }
+.pinned { display: flex; align-items: center; gap: 5px; background: var(--paper-2); border-radius: 14px; padding: 6px; min-width: 0; }
+.pinned.complete { background: var(--leaf-soft); }
+.pinned .btn { flex: none; }
+.pin-edit { display: grid; flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 5px; background: none; padding: 1px 5px 2px; border: 0; text-align: left; }
+.pin-line { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
+.pin-line .clip { flex: 1; min-width: 0; }
+.pin-line .i, .pin-line b { color: var(--leaf); }
+.pin-edit .bar { height: 5px; }
+.compact-buttons .pinned { background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); }
+.compact-buttons .pinned.complete { background: var(--leaf-soft); }
+.compact .pin-line { font-size: 13px; }
+.compact ~ .veil .pin-form { font-size: 14px; grid-template-columns: minmax(0, 1fr); }
+.compact ~ .veil .pin-form .row { gap: 5px; }
+.compact ~ .veil .pin-form .btn { min-height: 34px; font-size: 13px; padding-inline: 10px; }
+.compact ~ .veil .pin-form .stepper input { width: 52px; }
+.compact ~ .veil .pin-form .stepper button { width: 27px; height: 27px; }
 .compact-list .panel-options { font-size: 14px; }
 .compact-list .panel-options .segments { background: var(--line); }
 .compact-list .panel-options .segments button { padding: 7px 3px; font-size: 12px; }

@@ -2,6 +2,7 @@ import { html, useEffect, useRef, useState, useApi, useJob, Load, Segments, Butt
   left, serverTime, useNow, go, cls } from '../kit.js'
 import { useDesktop, setPanelButtons, PanelOptions, sections, tools } from '../panel.js'
 import { voiceSearch } from '../voice.js'
+import { Pinned } from '../pin.js'
 import { Action, Actions, Codes, Shopping, TIMES } from './today.js'
 import TaskBook from './tasks.js'
 import Market from './market.js'
@@ -60,6 +61,7 @@ function PanelHeader({ data, desktop, tab, choose }) {
         title=${label} aria-label=${label} aria-expanded=${desktop.buttons ? key === tab : null} onClick=${event => choose(event, key)}>
         <${Icon} name=${icon} />${desktop.labels !== false && html`<span>${label}</span>`}</a>`
     })}</nav>
+    <${Pinned} pin=${data?.pinned} floating=${desktop.buttons} />
   </header>`
 }
 

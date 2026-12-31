@@ -2,6 +2,7 @@
 import { html, useState, useEffect, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Empty, Item, Fact, Badge,
   act, get, post, go, openItem, openSheet, cls, count, left, ago, date, time, num, toast, useNow, useJob, isCompact, Out, tradeLink } from '../kit.js'
 import { openCatch } from './travel.js'
+import { Pinned, editPin } from '../pin.js'
 
 const KINDS = { gift: 'gift', talk: 'chat-circle-dots', request: 'clipboard-text', memo: 'note', dinner: 'fork-knife', cook: 'cooking-pot', sell: 'coins',
   trip: 'sailboat', donate: 'butterfly', plant: 'shovel', water: 'drop', harvest: 'basket', breed: 'flower-tulip', craft: 'hammer', check: 'scan' }
@@ -161,16 +162,22 @@ export default function Today({ args = [] }) {
         ${fold('later', 'Если останется время', data.later)}${fold('blocked', 'Ждёт материалов', data.blocked)}
         ${data.done.length > 0 && html`<div><button type="button" class="today-more" aria-expanded=${open === 'done'} onClick=${() => toggle(open === 'done' ? '' : 'done')}><${Icon} name=${open === 'done' ? 'caret-up' : 'caret-down'} />Сделано сегодня <span class="muted">${data.done.length}</span></button>
           ${open === 'done' && html`<div class="stack tight">${data.done.map(row => html`<div class="row" key=${row.id}><button type="button" class="today-check on" title="Снять отметку" aria-label=${'Снять отметку: ' + row.title} onClick=${() => act('/today/undone', { id: row.id }, 'Отметка снята')}><${Icon} name="check" /></button><span class="muted">${row.title}</span></div>`)}</div>`}</div>`}
-      </div><aside class="stack loose"><div class="today-shopping"><${Shopping} rows=${data.shopping} known=${data.freshness.stock > 0} /></div><${Goals} goals=${data.goals} /><${GameNow} data=${news} /><${Fresh} info=${data.freshness} /></aside></div>`
+      </div><aside class="stack loose"><${Goals} goals=${data.goals} pin=${data.pinned} />
+        <div class="today-shopping"><${Shopping} rows=${data.shopping} known=${data.freshness.stock > 0} /></div>
+        <${GameNow} data=${news} /><${Fresh} info=${data.freshness} /></aside></div>`
   }}<//></div>`
 }
 
-function Goals({ goals }) {
-  if (!goals.length) return null
+function Goals({ goals, pin }) {
   const routes = { dish: '/kitchen/', flower: '/flowers/', crop: '/farm', critter: '/collections', item: '' }
-  return html`<${Card} title="Мои цели" icon="target">${goals.map(goal => html`<div class="row" key=${goal.goal}>
+  return html`<${Card} title="Мои цели" icon="target"
+    aside=${html`<${Button} small icon=${pin ? 'pencil-simple' : 'push-pin'} onClick=${editPin}>${pin ? 'Изменить' : 'Закрепить'}<//>`}>
+    <${Pinned} pin=${pin} />
+    ${goals.map(goal => html`<div class="row" key=${goal.goal}>
     <button type="button" class="item-row grow" onClick=${() => goal.type === 'item' ? openItem(goal.id) : go(routes[goal.type] + (routes[goal.type].endsWith('/') ? goal.id : ''))}>
       <span class=${'item-dot q' + (goal.item.rarity || 1)}><${Art} item=${goal.item} /></span><span class="grow strong">${goal.item.ru}${goal.qty > 1 ? ` × ${goal.qty}` : ''}</span></button>
+    <${Button} kind="ghost" small icon="push-pin" title="Закрепить на панели" aria-pressed=${pin?.goal === goal.goal}
+      onClick=${() => pin?.goal === goal.goal ? editPin() : act('/today/pin', { goal: goal.goal }, 'Цель закреплена')} />
     <${Button} kind="ghost" small icon="x" title="Убрать цель" onClick=${() => act('/today/goal/remove', { goal: goal.goal }, 'Цель убрана')} /></div>`)}<//>`
 }
 
