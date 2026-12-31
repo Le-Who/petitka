@@ -52,6 +52,7 @@ def _region(islands: list[list[int]]) -> Any:
 
 def shape_panel(form: Any, islands: list[list[int]] | None) -> None:
     """Применяем контур к самому WebView2 и окну Windows, включая момент первой загрузки."""
+    from System.Drawing import Color
     from System.Windows.Forms import FormBorderStyle
 
     floating = islands is not None
@@ -63,6 +64,10 @@ def shape_panel(form: Any, islands: list[list[int]] | None) -> None:
     _corners(form, floating)
     region = _region(islands) if floating else None
     if hasattr(form, "webview"):
+        # У WebView2 собственный непрозрачный фон даже при прозрачных html и body.
+        background = Color.Transparent if floating else form.BackColor
+        if form.webview.DefaultBackgroundColor != background:
+            form.webview.DefaultBackgroundColor = background
         form.webview.Region = region.Clone() if floating else None
     form.Region = region
     form.Invalidate(True)

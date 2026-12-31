@@ -93,6 +93,33 @@ def test_only_controls_belong_to_the_window_and_keep_their_full_color():
         form.Dispose()
 
 
+def test_webview_pixels_are_transparent_even_before_the_first_frame():
+    from webview.platforms.edgechromium import WinForms
+
+    from petitka.desktop.panel import shape_panel
+
+    class TestWindow(WinForms.Form):
+        pass
+
+    form = TestWindow()
+    try:
+        from System.Drawing import Color
+
+        form.webview = SimpleNamespace(Region=None, DefaultBackgroundColor=Color.Black)
+        shape_panel(form, [])
+        assert form.webview.DefaultBackgroundColor.A == 0
+        assert not form.webview.Region.IsVisible(20, 20)
+        shape_panel(form, [[10, 10, 80, 60, 12]])
+        assert form.webview.Region.IsVisible(30, 30)
+        assert not form.webview.Region.IsVisible(120, 100)
+        assert form.Opacity == 1
+        shape_panel(form, None)
+        assert form.webview.DefaultBackgroundColor == form.BackColor
+        assert form.webview.Region is None
+    finally:
+        form.Dispose()
+
+
 def test_background_only_follows_slider_and_survives_restart(app, desktop, monkeypatch):
     values = []
     desktop._backdrop = SimpleNamespace(set_opacity=values.append)
