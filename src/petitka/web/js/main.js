@@ -2,10 +2,12 @@
 import { html, render, useState, useEffect, useMemo, useRef, Icon, Button, Loading, Fail, cls, useApi, useRoute, bindOverlay, connect,
   isCompact, act, planet, Search, Item, Person, Empty, get, go, listen, toast, openPicker, openItem } from './kit.js'
 import { ItemCard } from './item.js'
+import { Dictation, voiceSearch } from './voice.js'
+import { watchPanelShape } from './panel-shape.js'
 
 const PAGES = [
-  ['today', 'Сегодня', 'sun-horizon'], ['neighbors', 'Соседи', 'users-three'], ['kitchen', 'Кухня', 'cooking-pot'],
-  ['bag', 'Сумка', 'backpack'], ['travel', 'Экспедиции', 'sailboat'], ['collections', 'Коллекции', 'butterfly'],
+  ['today', 'Сегодня', 'sun-horizon'], ['tasks', 'Задания', 'list-checks'], ['neighbors', 'Соседи', 'users-three'], ['kitchen', 'Кухня', 'cooking-pot'],
+  ['bag', 'Сумка', 'backpack'], ['market', 'Торговля', 'storefront'], ['travel', 'Экспедиции', 'sailboat'], ['collections', 'Коллекции', 'butterfly'],
   ['flowers', 'Цветы', 'flower-tulip'], ['farm', 'Огород', 'carrot'],
 ]
 const FOOT = [['import', 'Импорт', 'scan'], ['settings', 'Настройки', 'gear-six']]
@@ -35,12 +37,13 @@ function Nav({ current, badges }) {
   const link = ([key, text, icon]) => html`<a href=${'#/' + key} key=${key} title=${text} aria-current=${current === key ? 'page' : null}>
     <${Icon} name=${icon} size="22px" /><span>${text}</span>${badges[key] > 0 && html`<span class="count">${badges[key]}</span>`}</a>`
   return html`<nav class="nav" aria-label="Разделы"><div class="nav-brand"><img src="/img/app.svg" alt="" /><span>Петитка</span></div>
-    <button type="button" class="nav-find" title="Найти предмет (Ctrl+K)" onClick=${findAnything}><${Icon} name="magnifying-glass" /><span>Найти в игре</span></button>
+    <div class="nav-search"><button type="button" class="nav-find" title="Найти предмет (Ctrl+K)" onClick=${findAnything}><${Icon} name="magnifying-glass" /><span>Найти в игре</span></button>
+      <${Button} kind="leaf" icon="microphone" title="Голосовой поиск (Alt+M)" onClick=${voiceSearch} /></div>
     ${PAGES.map(link)}<div class="nav-foot">${FOOT.map(link)}</div></nav>`
 }
 
 function PickerBody({ options, close }) {
-  const [text, type] = useState(''), [{ items: found, people }, set] = useState({ items: null, people: [] })
+  const [text, type] = useState(options.initial || ''), [{ items: found, people }, set] = useState({ items: null, people: [] })
   const { kinds, allow, onPick, keep } = options
   useEffect(() => {
     const query = new URLSearchParams({ q: text, kinds: (kinds || []).join(','), limit: 60 })
@@ -72,6 +75,7 @@ function Sheet({ sheet, close, origin }) {
     if (document.activeElement === edge || document.activeElement === box.current && event.shiftKey) { event.preventDefault(); next?.focus() }
   }
   const body = sheet.kind === 'item' ? html`<${ItemCard} id=${sheet.item} />`
+    : sheet.kind === 'voice' ? html`<${Dictation} options=${sheet} close=${close} />`
     : sheet.kind === 'picker' ? html`<${PickerBody} options=${sheet} close=${close} />` : sheet.render(close)
   return html`<div class=${cls('veil', sheet.center && 'center')} onMouseDown=${event => event.target === event.currentTarget && close()}>
     <aside class=${cls('sheet', sheet.wide && 'wide')} role="dialog" aria-modal="true" aria-label=${sheet.title || 'Подробнее'} tabindex="-1" ref=${box} onKeyDown=${hold}>
@@ -96,6 +100,12 @@ function Overlay() {
     })
     const keys = event => {
       if (event.key === 'Escape') close()
+      if (document.querySelector('.dictation')) return
+      if (event.altKey && event.code === 'KeyM' && !event.repeat) {
+        event.preventDefault()
+        const mic = event.target.closest('.voice-field, .stepper')?.querySelector('.voice-mic')
+        mic ? mic.click() : voiceSearch()
+      }
       if (event.ctrlKey && event.code === 'KeyK' && !isCompact) { event.preventDefault(); findAnything() }
     }
     addEventListener('keydown', keys)
@@ -114,13 +124,24 @@ function Shell() {
   const state = useApi('/today/state')
   const scroller = useRef()
   const page = name || 'today'
+  const next = !state.data?.desktop && (state.data?.onboarded || state.data?.demo) ? state.data.codes_next : null
+  useEffect(() => {
+    if (!next) return
+    const check = () => {
+      if (!document.hidden && Date.now() >= Date.parse(next)) act('/today/codes/refresh', { auto: true }, null)
+    }
+    check()
+    const timer = setInterval(check, 30000)
+    document.addEventListener('visibilitychange', check)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', check) }
+  }, [next])
   useEffect(() => { scroller.current?.scrollTo({ top: 0, behavior: 'instant' }) }, [page])
   if (state.error && !state.data) return html`<${Fail} error=${state.error} retry=${state.reload} />`
   if (!state.data) return null
   const { demo, onboarded, badges, theme } = state.data
   planet.shown = demo ? 'demo' : 'own'
   if (localStorage.getItem('petitka-theme') !== theme) window.setTheme(theme)
-  if (isCompact) return html`<${Screen} name="compact" args=${args} />`
+  if (isCompact) return html`<${Screen} name="compact" args=${[name, ...args]} />`
   if (!onboarded && !demo) return html`<div class="main" style="height:100vh"><${Screen} name="welcome" args=${args} /></div>`
   return html`<div class=${cls('shell', demo && 'with-note')}>
     ${demo && html`<div class="demo-note"><${Icon} name="planet" />Это пример планеты. Ваши данные не меняются.
@@ -131,3 +152,4 @@ function Shell() {
 listen(event => event.type === 'notice' && toast(event.text, { bad: event.bad }))
 connect()
 render(html`<${Shell} /><${Overlay} />`, document.getElementById('app'))
+if (isCompact) watchPanelShape()

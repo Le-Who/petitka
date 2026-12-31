@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = Path(__file__).resolve().parent / "windows"
 DIST = ROOT / "dist"
 FOLDER = "Петитка"
-REPOSITORY = "https://github.com/Le-Who/petitka"
+REPOSITORY = "https://github.com/pupa-jupa/dunitka"
 AGENT = "game-companion/1.0"
 # Проводник не распаковывает файлы с полным путём длиннее 260 знаков, поэтому внутри архива нужен запас.
 LONGEST_PATH = 140
@@ -131,6 +131,18 @@ def add_petitka(site: Path) -> None:
             shutil.copyfile(source, target)
 
 
+def add_voice(site: Path) -> None:
+    """В релиз входят оба проверенных архива TinyASR. Для сборки без сети можно указать папку с ними."""
+    from petitka.voice import SPEECH, VAD
+
+    local = os.environ.get("PETITKA_VOICE_MODELS")
+    cache = Path(local) if local else DIST / "voice"
+    target = site / "petitka" / "data" / "voice"
+    target.mkdir(parents=True, exist_ok=True)
+    for model in (SPEECH, VAD):
+        (target / model.name).write_bytes(model.archive(cache, download=not local))
+
+
 def is_unused(relative: str) -> bool:
     return any(fnmatch.fnmatchcase(relative, pattern) for pattern in UNUSED_FILES)
 
@@ -212,6 +224,7 @@ def build() -> Path:
         add_python(app)
         add_packages(site, stage / "requirements.txt")
         add_petitka(site)
+        add_voice(site)
         trim(site)
         if missing := missing_runtime(app):
             raise SystemExit(f"На чистой Windows не хватит библиотек: {missing}")

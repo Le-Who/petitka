@@ -44,11 +44,14 @@ class Names:
         self.names = list(self.owners)
         self._table = np.array([_counts(name) for name in self.names]).reshape(len(self.names), len(LETTERS))
 
+    def __contains__(self, text: str) -> bool:
+        return fold(text) in self.owners
+
     def find(self, text: str) -> tuple[str | None, float, list[dict]]:
         """(предмет или None, уверенность, похожие варианты). None: не похоже ни на что или похоже на разное."""
         found: dict[str, float] = {}
         for plain in {fold(text), fold(text.translate(TWINS))}:
-            if len(plain) < 3 or not self.names:
+            if len(plain) < 3 and plain not in self.owners:
                 continue
             limit = 0 if len(plain) < 5 else 1 if len(plain) < 8 else 2 if len(plain) < 16 else 3
             close = np.abs(self._table - _counts(plain)).sum(1) <= 2 * (limit + 2)

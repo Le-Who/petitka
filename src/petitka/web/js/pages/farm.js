@@ -1,6 +1,6 @@
 // Огород: грядки по дням, генератор схем и коллекция редких сортов.
 import { html, useState, useApi, Load, act, go, cls, count, num, Icon, Button, Chip, Segments, Switch, Stepper, Badge, Why, Card, Section, Page,
-  Empty, Art, Item, ItemRow, Fact, openSheet, closeSheet, confirm, Field as Labeled } from '../kit.js'
+  Empty, Art, Item, ItemRow, Fact, openSheet, closeSheet, confirm, Field as Labeled, NameField } from '../kit.js'
 
 const TABS = [['beds', 'Грядки', 'grid-four'], ['plan', 'Схема посадки', 'magic-wand'], ['rare', 'Редкие сорта', 'crown-simple']]
 const GOALS = [['plump', 'Наливной'], ['strange', 'Удивительный'], ['dreamcrown', 'Сказочный'], ['radiant', 'Сияющий'], ['regular', 'Обычный урожай']]
@@ -245,7 +245,7 @@ function bedSheet(bed) {
 function BedForm({ bed, close }) {
   const [name, setName] = useState(bed?.name || ''), [rows, setRows] = useState(bed?.rows || 4), [cols, setCols] = useState(bed?.cols || 6)
   const save = () => act('/farm/bed', { bed: bed?.id, name, rows, cols }, bed ? 'Сохранено' : 'Грядка добавлена').then(answer => answer && close())
-  return html`<${Labeled} label="Название"><input class="input" value=${name} maxlength="40" placeholder="Например, у дома" onInput=${event => setName(event.target.value)} /><//>
+  return html`<${Labeled} label="Название"><${NameField} value=${name} label="Название грядки" placeholder="Например, у дома" onChange=${setName} /><//>
     <div class="row wrap" style="gap:24px"><${Labeled} label="Рядов"><${Stepper} value=${rows} min=${1} max=${16} onChange=${setRows} label="Рядов" /><//>
       <${Labeled} label="Мест в ряду"><${Stepper} value=${cols} min=${1} max=${16} onChange=${setCols} label="Мест в ряду" /><//></div>
     <div class="farm-preview" aria-hidden="true" style=${{ '--cols': cols }}>${Array.from({ length: rows * cols }, () => html`<i></i>`)}</div>

@@ -9,7 +9,7 @@ from dataclasses import asdict
 from functools import cache
 from pathlib import Path
 
-from .. import news, words
+from .. import news, reminders, words
 from ..app import App
 from ..clock import SERVERS
 from ..plan import Card, adjust, pick
@@ -100,6 +100,7 @@ def state(app: App, query: dict) -> dict:
         "theme": settings["theme"],
         "badges": badges,
         "desktop": app.desktop is not None,
+        "codes_next": app.code_feed.next_check.isoformat(),
     }
 
 
@@ -125,6 +126,7 @@ def plan(app: App, query: dict) -> dict:
         ],
         "freshness": freshness(app),
         "goals": goals(app),
+        "pinned": pinned(app),
         "broken": day.broken,
     }
 
@@ -262,19 +264,38 @@ def resident(app: App, body: dict) -> dict:
 def game_now(app: App, query: dict) -> dict:
     planners = app.day().sections.values()
     ripening = [timer for section in planners for timer in section.data.get("timers", ())]
+    checked, source = app.code_feed.current(app.catalog)
     return {
         "timers": sorted(news.timers(app.clock()) + ripening, key=lambda timer: timer["at"])[:5],
-        "codes": news.codes(app),
+        "codes": news.codes(app, source),
+        "codes_checked": checked is not None,
         "events": news.events(app),
-        "updated": app.catalog.version,
+        "deadlines": reminders.deadlines(app),
+        "updated": checked.isoformat() if checked else app.catalog.version,
     }
+
+
+@router.post("/codes/refresh")
+def refresh_codes(app: App, body: dict) -> dict:
+    if body.get("auto") and app.clock().now < app.code_feed.next_check:
+        return {}
+    return app.jobs.start("codes", "Промокоды", app.code_feed.refresh)
 
 
 @router.post("/code")
 def use_code(app: App, body: dict) -> dict:
-    with app.store.change("Промокод") as change:
-        change.put("code", str(body["code"]), {"used": bool(body.get("used"))})
-    return {}
+    code = body.get("code")
+    marks = {key: body[key] for key in ("used", "copied") if key in body}
+    if not isinstance(code, str) or not news.CODE.fullmatch(code):
+        raise UserError("Неверный промокод.")
+    if not marks or not all(type(value) is bool for value in marks.values()):
+        raise UserError("Не удалось прочитать отметку промокода.")
+    before = app.store.data("code", code)
+    if all(before.get(key, False) == value for key, value in marks.items()):
+        return {}
+    with app.store.change("Промокод", quiet="used" not in marks) as change:
+        change.merge("code", code, **marks)
+    return {"change_id": change.id} if "used" in marks else {}
 
 
 @router.get("/facts")
@@ -308,6 +329,83 @@ def add_goal(app: App, body: dict) -> dict:
 
 @router.post("/goal/remove")
 def remove_goal(app: App, body: dict) -> dict:
+    key = str(body.get("goal"))
     with app.store.change("Цель убрана") as change:
-        change.delete("goal", str(body.get("goal")))
+        change.delete("goal", key)
+        if app.store.data("pin", "panel").get("goal") == key:
+            change.delete("pin", "panel")
+    return {"change_id": change.id}
+
+
+def _valid_counter(data: dict) -> bool:
+    current, target = data.get("current"), data.get("target")
+    return (
+        isinstance(data.get("name"), str)
+        and 0 < len(data["name"].strip()) <= 40
+        and type(current) is int
+        and type(target) is int
+        and 0 <= current <= target <= 99999
+        and target > 0
+    )
+
+
+def pinned(app: App) -> dict | None:
+    """Число из сумки, пока цель в плане, или отдельный счётчик без списания запасов."""
+    data = app.store.data("pin", "panel")
+    if not isinstance(data.get("id"), str):
+        return None
+    if "goal" not in data:
+        return data if _valid_counter(data) else None
+    goal = app.store.data("goal", str(data["goal"]))
+    item, qty = goal.get("id"), goal.get("qty")
+    if not isinstance(item, str) or not app.catalog.item(item) or type(qty) is not int or qty < 1:
+        return None
+    count = app.store.data("stock", item).get("qty", 0)
+    if goal.get("type") == "critter" and app.store.data("collect", item).get("caught"):
+        count = max(1, count)
+    return {**data, "name": app.catalog.name(item), "target": qty, "current": min(qty, count)}
+
+
+@router.post("/pin")
+def pin(app: App, body: dict) -> dict:
+    if "goal" in body:
+        key = str(body["goal"])
+        if not app.store.get("goal", key):
+            raise UserError("Такой цели уже нет в плане.")
+        data = {"goal": key}
+    elif _valid_counter(body):
+        data = {"name": body["name"].strip(), "current": body["current"], "target": body["target"]}
+    else:
+        raise UserError("Назовите цель, укажите количество от 1 до 99 999 и сколько уже собрано.")
+    with app.store.change("Цель на панели") as change:
+        change.put("pin", "panel", {**data, "id": change.id})
+    return {"change_id": change.id, "pinned": pinned(app)}
+
+
+def _active_pin(app: App, body: dict) -> dict:
+    data = pinned(app)
+    if not data or data["id"] != body.get("id"):
+        raise UserError("Цель на панели уже сменилась.")
+    return data
+
+
+@router.post("/pin/step")
+def pin_step(app: App, body: dict) -> dict:
+    data = _active_pin(app, body)
+    step = body.get("step")
+    if "goal" in data or type(step) is not int or step not in (-1, 1):
+        raise UserError("Менять можно только ручной счётчик, по одному за нажатие.")
+    count = data["current"] + step
+    if not 0 <= count <= data["target"]:
+        return {"pinned": data}
+    with app.store.change(f"Цель на панели · {data['name']}") as change:
+        change.merge("pin", "panel", current=count)
+    return {"change_id": change.id, "pinned": pinned(app)}
+
+
+@router.post("/pin/remove")
+def unpin(app: App, body: dict) -> dict:
+    _active_pin(app, body)
+    with app.store.change("Цель откреплена") as change:
+        change.delete("pin", "panel")
     return {"change_id": change.id}

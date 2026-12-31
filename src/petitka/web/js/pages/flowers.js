@@ -1,6 +1,6 @@
 // Цветы: каталог с моими кустами, цепочка к нужному цвету и клумбы.
 import { html, useState, useEffect, useRef, useApi, Load, Page, Card, Section, Segments, Chip, Button, Icon, Item, ItemRow, Art, Badge,
-  Stepper, Switch, Why, Fact, Empty, act, toast, go, cls, count, num, openSheet, openPicker, closeSheet, confirm, date } from '../kit.js'
+  Stepper, Switch, Why, Fact, Empty, act, toast, go, cls, count, num, openSheet, openPicker, closeSheet, confirm, date, NameField } from '../kit.js'
 
 const GROUND = ['', 'path', 'block']
 const bushes = n => count(n, 'куст', 'куста', 'кустов')
@@ -318,7 +318,7 @@ function Editor({ data, done }) {
           <${Button} small kind="ghost" icon="plus" onClick=${() => openPicker({ title: 'Какой цветок посадить', allow: data.colours, onPick: item => { change({ palette: { ...latest.current.palette, [item.id]: item } }); take(item.id) } })}>Цветок<//></div>
         <${Grid} plot=${plot} onPaint=${paint} drag label="План клумбы" /><${Totals} report=${plot.report} /><${Legend} /><//><${Rules} /></div>
       <div class="stack loose"><${Card} title="Участок" icon="selection">
-          <label class="field"><span>Название</span><input class="input" maxlength="40" value=${plot.name} onInput=${event => change({ name: event.target.value })} /></label>
+          <label class="field"><span>Название</span><${NameField} label="Название клумбы" value=${plot.name} onChange=${name => change({ name })} /></label>
           <div class="row between"><span>Рядов</span><${Stepper} value=${plot.rows} min=${1} max=${20} label="Рядов" onChange=${rows => resize(rows, plot.cols)} /></div>
           <div class="row between"><span>Клеток в ряду</span><${Stepper} value=${plot.cols} min=${1} max=${20} label="Клеток в ряду" onChange=${cols => resize(plot.rows, cols)} /></div><//>
         <${Card} title="Что выводим" icon="sparkle">${chosen.map(row => html`<div class="row" key=${row.pair.join()}><${Mix} ...${row} /><span class="small strong grow">${row.result.ru}</span>

@@ -25,7 +25,7 @@ export default function Welcome() {
       () => html`<div class="stack tight"><h1>Кто живёт на вашей планете?</h1><p class="muted">Нажмите на портреты тех, кто уже переехал. Уровень доверия можно указать позже.</p></div><div class="card"><${People} people=${data.people} /></div>`,
       () => html`<div class="stack tight"><h1>Как далеко вы продвинулись?</h1><p class="muted">Уровни видны в игре в разделах навыков. Не помните, пропустите: советы будут чуть осторожнее.</p></div>
         <div class="card">${level('chef_level', 'Уровень повара', 10)}${level('farm_level', 'Уровень фермерства', 12)}</div>`,
-      () => html`<div class="stack tight"><h1>Картинки предметов</h1><p class="muted">Петитка скачает их один раз с сайта Miracle Parade. Они нужны, чтобы узнавать предметы на снимках, и дальше работают без интернета.</p></div>
+      () => html`<div class="stack tight"><h1>Картинки предметов</h1><p class="muted">Для коллекции достаточно снимка с названиями существ. Чтобы узнавать предметы в сумке и рецепты по значкам, скачайте картинки с Miracle Parade. Потом они будут доступны без интернета.</p></div>
         <div class="card"><div class="row between wrap"><span class="strong">${data.missing ? `Осталось скачать ${num(data.missing)}` : 'Все картинки на месте'}</span>${data.missing > 0 && html`<${Button} icon="cloud-arrow-down" busy=${icons?.running} onClick=${pictures}>Скачать<//>`}</div><${JobLine} job=${icons} />${icons?.running && html`<p class="muted small">Можно идти дальше, загрузка продолжится сама.</p>`}</div>`,
     ]
     const last = step === STEPS - 1

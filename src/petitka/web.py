@@ -215,7 +215,7 @@ def build(app: App, token: str, port: int) -> Starlette:
 
 CSP = (
     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    "connect-src 'self'; frame-src https://gameta.gg/petit-planet/; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 )
 
 

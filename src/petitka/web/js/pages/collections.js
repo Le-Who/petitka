@@ -114,6 +114,7 @@ export default function Collections({ args }) {
   const state = useApi('/travel/collection?group=' + group)
   const { data } = state
   return html`<${Page} title="Коллекции" note=${data && html`<${Gallery} data=${data} />`}
-    aside=${data?.ready.length > 0 && html`<${Button} kind="main" icon="hand-heart" onClick=${openDonate}>Отнести Морзу: ${data.ready.length}<//>`}>
+    aside=${html`<${Button} icon="scan" href="#/import/creatures">Добавить улов<//>
+      ${data?.ready.length > 0 && html`<${Button} kind="main" icon="hand-heart" onClick=${openDonate}>Отнести Морзу: ${data.ready.length}<//>`}`}>
     <${Load} from=${state}>${data => html`<${Collection} data=${data} group=${data.group} choose=${choose} />`}<//><//>`
 }

@@ -42,6 +42,10 @@ user32.GetClientRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
 user32.ClientToScreen.argtypes = [wt.HWND, ctypes.POINTER(wt.POINT)]
 user32.GetForegroundWindow.restype = wt.HWND
 user32.SetWindowPos.argtypes = [wt.HWND, wt.HWND, *[ctypes.c_int] * 4, wt.UINT]
+user32.GetWindowLongW.argtypes = [wt.HWND, ctypes.c_int]
+user32.SetWindowLongW.argtypes = [wt.HWND, ctypes.c_int, wt.LONG]
+user32.SetLayeredWindowAttributes.argtypes = [wt.HWND, wt.DWORD, wt.BYTE, wt.DWORD]
+dwmapi.DwmSetWindowAttribute.argtypes = [wt.HWND, wt.DWORD, ctypes.c_void_p, wt.DWORD]
 user32.SetWindowDisplayAffinity.argtypes = [wt.HWND, wt.DWORD]
 for _name in ("IsWindowVisible", "IsIconic", "IsHungAppWindow", "SetForegroundWindow"):
     getattr(user32, _name).argtypes = [wt.HWND]

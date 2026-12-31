@@ -35,12 +35,9 @@ def status(app: App, query: dict) -> dict:
 
 @router.post("/compact", waits=True)
 def compact(app: App, body: dict) -> dict:
-    """{"show": bool} и/или {"opacity": 0.35..1}."""
+    """Открывает панель или переключает её между списком и отдельными кнопками."""
     desktop = _desktop(app)
-    if "opacity" in body:
-        if not isinstance(body["opacity"], int | float):
-            raise UserError("Прозрачность задаётся числом.")
-        desktop.compact_opacity(body["opacity"])
+    desktop.configure_panel(body)
     if "show" in body:
         desktop.compact(bool(body["show"]))
     return desktop.status()
@@ -48,6 +45,8 @@ def compact(app: App, body: dict) -> dict:
 
 @router.post("/hotkey", waits=True)
 def hotkey(app: App, body: dict) -> dict:
+    if body.get("target") == "panel":
+        return _desktop(app).set_panel_hotkey(str(body.get("hotkey", "")))
     return _capture(app).set_hotkey(str(body.get("hotkey", "")))
 
 

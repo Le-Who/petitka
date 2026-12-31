@@ -257,7 +257,7 @@ function Market() {
   return html`<${Load} from=${state}>${data => {
     const place = key => data.sell.filter(row => row.place === key)
     return html`<${Section} title="Дневной рынок сегодня" note=${`Цены сменятся через ${left(data.next)}, в ${time(data.next)}`}
-        aside=${html`<${Button} small icon="cloud-arrow-down" onClick=${() => act('/kitchen/reports', {}, 'Цены других игроков загружены')}>${data.reports ? 'Обновить чужие цены' : 'Узнать цены у других игроков'}<//>`}>
+        aside=${html`<${Button} small icon="rocket-launch" href="#/market/crops">Куда лететь<//><${Button} small icon="cloud-arrow-down" onClick=${() => act('/kitchen/reports', {}, 'Цены других игроков загружены')}>Цены у других<//>`}>
       ${data.crops.length ? html`<div class="cols kitchen-crops" style="--min:270px">${data.crops.map(row => html`<${Crop} key=${row.item.id} row=${row} />`)}</div>` : html`<p class="muted">Какие культуры рынок покупает на этой неделе, неизвестно.</p>`}
       <div class="row wrap small muted">${data.reports ? `Чужие цены: сообщения игроков с Miracle Parade, ${ago(data.reports.at)}. Продать по ним можно только на той планете.` : 'Пока цена не введена, Петитка знает только границы: от половины до двойной обычной. Полную цену дают за урожай этой недели.'}<${Fact} id="farm.market-range" /><${Fact} id="farm.market-limit" /><${Fact} id="farm.fresh-harvest" /></div><//>
       <${Pile} title="Сдать на рынок" rows=${place('market')} card=${data.cards.market} />

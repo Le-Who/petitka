@@ -16,6 +16,7 @@ import numpy as np
 MODEL = Path(__file__).parent / "models" / "eslav_PP-OCRv5_rec_mobile.onnx"
 THREADS = min(4, os.cpu_count() or 1)
 HEIGHT = 48
+MAX_CAPTIONS = 96  # ограничиваем число вырезок для нейросети на кадрах с пёстрым фоном
 
 
 @dataclass(frozen=True)
@@ -98,10 +99,10 @@ class Ocr:
         """Текст каждой вырезки и вероятность её самого слабого символа."""
         return [self._decode(steps, self._chars) for steps in self._probabilities(crops)] if len(crops) else []
 
-    def lines(self, rgb: np.ndarray, mask: np.ndarray, height: tuple[int, int]) -> list[Line]:
-        """Строки текста там, где маска отмечает цвет букв. `height`: допустимая высота строки в точках."""
-        boxes = _rows(mask, height)
-        edge = max(2, height[0] // 4)
+    def lines(self, rgb: np.ndarray, mask: np.ndarray, height: tuple[int, int] | None = None) -> list[Line]:
+        """Для подписей без известного масштаба расстояние между словами зависит от высоты букв."""
+        boxes = _rows(mask, height) if height else _captions(mask)
+        edge = max(2, height[0] // 4) if height else 3
         crops = [rgb[max(0, y - edge) : y + h + edge, max(0, x - edge) : x + w + edge] for x, y, w, h in boxes]
         return [
             Line(text.strip(), score, *map(float, box))
@@ -124,3 +125,22 @@ def _rows(mask: np.ndarray, height: tuple[int, int]) -> list[tuple[int, int, int
     joined = cv2.morphologyEx(letters, cv2.MORPH_CLOSE, np.ones((1, int(low * 1.1)), np.uint8))
     count, _, stats, _ = cv2.connectedComponentsWithStats(joined, connectivity=4)
     return [(int(x), int(y), int(w), int(h)) for x, y, w, h, _ in stats[1:count] if low <= h <= high and w >= low * 0.5]
+
+
+def _captions(mask: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """Соседние буквы и слова соединяются, когда зазор между ними не больше высоты буквы."""
+    _, _, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
+    letters = np.zeros(mask.shape, np.uint8)
+    _, _, widths, heights, areas = stats[1:].T
+    glyphs = stats[1:][(heights >= 4) & (heights <= 90) & (widths < 7 * heights) & (areas >= 4)]
+    for x, y, w, h, _ in glyphs:
+        gap = max(4, round(h * 0.55))
+        letters[y : y + h, max(0, x - gap) : x + w + gap] = 1
+    _, _, stats, _ = cv2.connectedComponentsWithStats(letters, connectivity=4)
+    boxes = []
+    for x, y, w, h, _ in stats[1:]:
+        if 8 <= h <= 96 and 2.4 * h <= w <= 26 * h and mask[y : y + h, x : x + w].mean() < 0.5:
+            boxes.append((int(x), int(y), int(w), int(h)))
+        if len(boxes) == MAX_CAPTIONS:
+            break
+    return boxes

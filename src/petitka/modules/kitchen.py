@@ -34,6 +34,7 @@ from ..plan import Card, Context, Day, Section, adjust
 from ..stock import Stock
 from ..store import utc_now
 from ..web import Router, UserError
+from .market import MARKET, api_server
 from .neighbors import fans
 from .today import where
 
@@ -42,7 +43,6 @@ if TYPE_CHECKING:
     from ..store import Change
 
 router = Router("kitchen")
-BOARD = "https://api.miracleparade.com/v1/market/board"
 MARKET_LIMIT = 50  # сколько штук одной культуры берёт рынок, см. farm.market-limit
 SPARE = 4  # столько каждого продукта не идёт в блюда на продажу
 RESERVE = {"crop": 10, "critter": 1, "dish": 2}  # столько каждого вида остаётся на кухню и подарки сверх обещанного
@@ -800,7 +800,8 @@ def load_reports(app: App, body: dict) -> dict:
     """Цены с доски Miracle Parade. Это сообщения других игроков об их планетах, а не цена у вас дома."""
     ctx = app.day().ctx
     try:
-        answer = httpx.get(BOARD, params={"server": ctx.clock.server}, headers={"User-Agent": "game-companion/1.0"}, timeout=12)
+        params = {"server": api_server(ctx.clock.server), "shopLimit": 0, "langs": "rus,eng"}
+        answer = httpx.get(f"{MARKET}/board", params=params, headers={"User-Agent": "game-companion/1.0"}, timeout=12)
         answer.raise_for_status()
         report = read_board(answer.json(), app.catalog, ctx.clock.server)
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:

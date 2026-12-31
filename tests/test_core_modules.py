@@ -240,7 +240,7 @@ def spoil(kind: str, **fields):
         {"theme": []},
         {"hotkey": []},
         {"region": {"x": 0}},
-        {"compact_opacity": "много"},
+        {"compact_buttons": "да"},
         {"farm_level": 99},
     ],
 )
@@ -369,7 +369,9 @@ NEED_QUERY = {
     ("flowers", "/colour"),
     ("flowers", "/plot"),
     ("imports", "/crop"),
+    ("imports", "/preview"),
     ("kitchen", "/dish"),
+    ("market", "/history"),
     ("neighbors", "/dinner"),
     ("neighbors", "/person"),
     ("travel", "/place"),

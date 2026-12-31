@@ -20,11 +20,28 @@ from . import catalog_build
 from .catalog import Catalog
 from .clock import SERVERS, GameClock
 from .icons import IconCache
+from .modules.market import Boards
+from .news import CodeFeed
 from .plan import Day, adjust
 from .store import Store, utc_now
+from .voice import Voice
 from .web import Events, UserError
 
-MODULES = ("bag", "neighbors", "kitchen", "travel", "flowers", "farm", "imports", "today", "settings", "desktop")
+MODULES = (
+    "bag",
+    "neighbors",
+    "kitchen",
+    "travel",
+    "flowers",
+    "farm",
+    "imports",
+    "today",
+    "settings",
+    "desktop",
+    "market",
+    "tasks",
+    "voice",
+)
 
 
 def _one_of(names: Iterable[str]) -> Callable[[Any], bool]:
@@ -33,6 +50,18 @@ def _one_of(names: Iterable[str]) -> Callable[[Any], bool]:
 
 def _whole(low: int, high: int) -> Callable[[Any], bool]:
     return lambda value: type(value) is int and low <= value <= high
+
+
+def _ordered(names: list[str], minimum: int = 0) -> Callable[[Any], bool]:
+    def valid(value: Any) -> bool:
+        return (
+            isinstance(value, list)
+            and minimum <= len(value) <= len(names)
+            and all(key in names for key in value)
+            and len(set(value)) == len(value)
+        )
+
+    return valid
 
 
 def _maybe(check: Callable[[Any], bool]) -> Callable[[Any], bool]:
@@ -54,6 +83,17 @@ def _is_region(value: Any) -> bool:
     )
 
 
+PANEL_TABS = ["today", "shopping", "tasks", "market", "codes"]
+PANEL_TOOLS = ["find", "voice", "shot"]
+PANEL_FIELDS = {
+    "buttons": "compact_buttons",
+    "opacity": "panel_opacity",
+    "tabs": "panel_tabs",
+    "tools": "panel_tools",
+    "size": "panel_size",
+    "labels": "panel_labels",
+}
+
 # Настройка: обычное значение и проверка. Значение из чужой копии, которое её не прошло, заменяется обычным.
 RULES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "server": ("europe", _one_of(SERVERS)),
@@ -65,11 +105,30 @@ RULES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "hotkey": ("ctrl+shift+s", _is_text),
     "region": (None, _maybe(_is_region)),
     "window_title": (None, _maybe(_is_text)),
-    "compact_opacity": (1.0, lambda value: type(value) in (int, float) and 0 < value <= 1),
+    "compact_buttons": (True, lambda value: type(value) is bool),
+    "panel_opacity": (0.0, lambda value: type(value) in (int, float) and 0 <= value <= 1),
+    "panel_hotkey": ("ctrl+shift+p", _is_text),
+    "panel_tabs": (PANEL_TABS, _ordered(PANEL_TABS, 1)),
+    "panel_tools": (PANEL_TOOLS, _ordered(PANEL_TOOLS)),
+    "panel_size": ("normal", _one_of(("small", "normal", "large"))),
+    "panel_labels": (True, lambda value: type(value) is bool),
+    "notify_codes": (True, lambda value: type(value) is bool),
+    "notify_season": (True, lambda value: type(value) is bool),
+    "auto_prices": (True, lambda value: type(value) is bool),
 }
 SETTINGS = {key: default for key, (default, _) in RULES.items()}
 # Настройки компьютера, а не планеты: пример планеты их не подменяет.
-DEVICE = {"theme", "hotkey", "region", "compact_opacity", "window_title"}
+DEVICE = {
+    "theme",
+    "hotkey",
+    "region",
+    "window_title",
+    "panel_hotkey",
+    "notify_codes",
+    "notify_season",
+    "auto_prices",
+    *PANEL_FIELDS.values(),
+}
 log = logging.getLogger("petitka")
 
 
@@ -122,7 +181,10 @@ class App:
         self.events = Events()
         self.jobs = Jobs(self.events)
         self.catalog = Catalog.load(self.folder / "catalog.json.gz")
+        self.code_feed = CodeFeed(self.folder / "redeem-codes.json", now)
         self.icons = IconCache(self.folder / "icons")
+        self.boards = Boards()
+        self.voice = Voice(self.folder / "voice")
         self.own_store = Store(self.folder / "petitka.sqlite3")
         self.demo_store: Store | None = None
         self.example = self.folder / "example"  # снимки, которые добавили в пример планеты
@@ -175,10 +237,14 @@ class App:
             return {**SETTINGS, **own}
         return {**SETTINGS, **self.store.data("settings", "app"), **{key: own[key] for key in DEVICE & own.keys()}}
 
-    def save_settings(self, **fields: Any) -> dict:
+    @staticmethod
+    def check_settings(**fields: Any) -> None:
         wrong = [key for key, value in fields.items() if key not in RULES or not RULES[key][1](value)]
         if wrong:
             raise UserError("Не получилось сохранить настройку: " + ", ".join(sorted(wrong)))
+
+    def save_settings(self, **fields: Any) -> dict:
+        self.check_settings(**fields)
         store = self.own_store if fields.keys() <= DEVICE else self.store
         with store.change("Настройки", quiet=True) as change:
             change.merge("settings", "app", **fields)
@@ -282,6 +348,7 @@ class App:
         return {"built_at": self.catalog.version, "added": len(added), "names": [self.catalog.name(key) for key in added[:12]]}
 
     def close(self) -> None:
+        self.voice.close()
         if self.demo_store:
             self.demo_store.close()
         shutil.rmtree(self.example, ignore_errors=True)
