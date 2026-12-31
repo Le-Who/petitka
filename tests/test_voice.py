@@ -54,6 +54,19 @@ def test_full_30_seconds_and_catalog_hint():
     assert api.transcribe(app, recording | {"search": True}) == {"text": "Амур"}
 
 
+def test_packaged_models_are_ready_offline_without_writing_to_profile(models, tmp_path, monkeypatch):
+    app, archives, calls = models
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    monkeypatch.setattr(voice, "BUNDLED", bundle)
+    for name, archive in archives.items():
+        (bundle / name).write_bytes(archive)
+    assert app.voice.ready()
+    app.voice.prepare()
+    assert not calls
+    assert not list(app.voice.folder.glob("*.gz"))
+
+
 @pytest.fixture
 def models(tmp_path, monkeypatch):
     # Крошечные архивы вместо весов. Проверяем запросы, кэш и распаковку до передачи в библиотеку.

@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from .catalog import Catalog
 
 DLL = Path(__file__).parent / "data" / "tinyasr.dll"
+BUNDLED = DLL.parent / "voice"
 REVISION = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
 SOURCE = f"https://huggingface.co/TelegramMessenger/TinyASR/resolve/{REVISION}/models"
 
@@ -40,9 +41,12 @@ class ModelFile:
             return None
         return data if hashlib.sha256(data).hexdigest() == self.sha256 else None
 
-    def read(self, folder: Path, download: bool) -> bytes:
+    def installed(self, folder: Path) -> bytes | None:
+        return self.cached(BUNDLED) or self.cached(folder)
+
+    def archive(self, folder: Path, download: bool) -> bytes:
         if data := self.cached(folder):
-            return gzip.decompress(data)
+            return data
         if not download:
             raise UserError("Сначала загрузите модель речи. Нажмите на микрофон ещё раз.")
         raw = bytearray()
@@ -64,7 +68,10 @@ class ModelFile:
             draft.replace(target)
         finally:
             draft.unlink(missing_ok=True)
-        return gzip.decompress(raw)
+        return bytes(raw)
+
+    def read(self, folder: Path, download: bool) -> bytes:
+        return gzip.decompress(self.cached(BUNDLED) or self.archive(folder, download))
 
 
 SPEECH = ModelFile("en-ru-uk.tzf.gz", 33_400_935, "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53")
@@ -153,7 +160,7 @@ class Voice:
         if self._recognizer:
             return True
         try:
-            return DLL.is_file() and all(model.cached(self.folder) is not None for model in (SPEECH, VAD))
+            return DLL.is_file() and all(model.installed(self.folder) is not None for model in (SPEECH, VAD))
         except OSError:
             return False
 
