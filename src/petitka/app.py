@@ -24,6 +24,7 @@ from .modules.market import Boards
 from .news import CodeFeed
 from .plan import Day, adjust
 from .store import Store, utc_now
+from .voice import Voice
 from .web import Events, UserError
 
 MODULES = (
@@ -39,6 +40,7 @@ MODULES = (
     "desktop",
     "market",
     "tasks",
+    "voice",
 )
 
 
@@ -140,6 +142,7 @@ class App:
         self.code_feed = CodeFeed(self.folder / "redeem-codes.json", now)
         self.icons = IconCache(self.folder / "icons")
         self.boards = Boards()
+        self.voice = Voice(self.folder / "voice")
         self.own_store = Store(self.folder / "petitka.sqlite3")
         self.demo_store: Store | None = None
         self.example = self.folder / "example"  # снимки, которые добавили в пример планеты
@@ -299,6 +302,7 @@ class App:
         return {"built_at": self.catalog.version, "added": len(added), "names": [self.catalog.name(key) for key in added[:12]]}
 
     def close(self) -> None:
+        self.voice.close()
         if self.demo_store:
             self.demo_store.close()
         shutil.rmtree(self.example, ignore_errors=True)
