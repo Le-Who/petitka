@@ -28,7 +28,6 @@ ICON = WEB / "img" / "app.ico"
 MAIN_SIZE, MAIN_SMALLEST = (1280, 840), (980, 640)
 PANEL_SIZE, PANEL_SMALLEST = (360, 640), (300, 360)
 BACKGROUND = {"night": "#1b2148", "day": "#e6f1ee"}
-FAINTEST = 0.35
 NO_ACTIVATE = 0x08000000
 EXTENDED_STYLE = -20
 log = logging.getLogger("petitka")
@@ -188,6 +187,9 @@ class Desktop:
             min_size=PANEL_SMALLEST,
             on_top=True,
             focus=False,
+            frameless=self._app.settings()["compact_buttons"],
+            easy_drag=False,
+            shadow=False,
             text_select=True,
             background_color=self._background(),
             hidden=True,
@@ -195,6 +197,12 @@ class Desktop:
         self._panel = panel
         panel.events.closing += self._remember_panel
         form = panel.native
+
+        def panel_shape(islands: list[list[int]] | None) -> None:
+            if self._panel is panel:
+                self._in_window(lambda: _shape_panel(form, islands) if self._panel is panel else None)
+
+        panel.expose(panel_shape)
         self._in_window(lambda: self._reveal_panel(form))
         panel.focus = True  # иначе pywebview после каждого нажатия снова запрещает панели получать фокус
 
@@ -202,7 +210,6 @@ class Desktop:
         """Показывает панель без фокуса, чтобы игра не потеряла управление."""
         self._guard(form)
         self._place(form, fit(self._memory.rect("panel"), PANEL_SIZE, win32.monitors(), right_edge=True))
-        form.Opacity = self._opacity
         form.Show()
         win32.keep_on_top(form.Handle.ToInt64())
         _allow_typing(form)
@@ -212,18 +219,9 @@ class Desktop:
         self._panel = None
         self._announce()
 
-    @property
-    def _opacity(self) -> float:
-        return min(max(float(self._app.settings()["compact_opacity"]), FAINTEST), 1.0)
-
-    def compact_opacity(self, value: float, *, preview: bool = False) -> None:
-        value = round(min(max(value, FAINTEST), 1.0), 2)
-        if not preview:
-            self._app.save_settings(compact_opacity=value)
-        if panel := self._panel:
-            self._in_window(lambda: setattr(panel.native, "Opacity", value))
-        if not preview:
-            self._announce()
+    def compact_buttons(self, enabled: bool) -> None:
+        self._app.save_settings(compact_buttons=enabled)
+        self._announce()
 
     # Ссылки, ярлыки, уведомления --------------------------------------------------
 
@@ -264,7 +262,7 @@ class Desktop:
         return {
             "available": True,
             "compact": self._panel is not None,
-            "opacity": self._opacity,
+            "buttons": self._app.settings()["compact_buttons"],
             "portable": bool(os.environ.get("PETITKA_LAUNCHER")),
         }
 
@@ -306,6 +304,36 @@ class Desktop:
 
         form.StartPosition = Forms.FormStartPosition.Manual
         form.Bounds = Rectangle(rect.left, rect.top, rect.width, rect.height)
+
+
+def _shape_panel(form: Any, islands: list[list[int]] | None) -> None:
+    """Windows рисует окно и принимает нажатия только внутри видимых элементов панели."""
+    from System.Drawing import Rectangle, Region
+    from System.Drawing.Drawing2D import FillMode, GraphicsPath
+    from System.Windows.Forms import FormBorderStyle
+
+    if not islands:
+        form.Region = None
+        form.FormBorderStyle = FormBorderStyle.Sizable
+        return
+    path = GraphicsPath(FillMode.Winding)
+    try:
+        for left, top, right, bottom, radius in islands:
+            width, height = right - left, bottom - top
+            diameter = min(2 * radius, width, height)
+            if diameter <= 0:
+                path.AddRectangle(Rectangle(left, top, width, height))
+                continue
+            x, y = right - diameter, bottom - diameter
+            path.AddArc(left, top, diameter, diameter, 180, 90)
+            path.AddArc(x, top, diameter, diameter, 270, 90)
+            path.AddArc(x, y, diameter, diameter, 0, 90)
+            path.AddArc(left, y, diameter, diameter, 90, 90)
+            path.CloseFigure()
+        form.FormBorderStyle = getattr(FormBorderStyle, "None")
+        form.Region = Region(path)
+    finally:
+        path.Dispose()
 
 
 def _engine_folder(folder: Path) -> Path:

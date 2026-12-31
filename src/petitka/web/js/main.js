@@ -3,6 +3,7 @@ import { html, render, useState, useEffect, useMemo, useRef, Icon, Button, Loadi
   isCompact, act, planet, Search, Item, Person, Empty, get, go, listen, toast, openPicker, openItem } from './kit.js'
 import { ItemCard } from './item.js'
 import { Dictation, voiceSearch } from './voice.js'
+import { watchPanelShape } from './panel-shape.js'
 
 const PAGES = [
   ['today', 'Сегодня', 'sun-horizon'], ['tasks', 'Задания', 'list-checks'], ['neighbors', 'Соседи', 'users-three'], ['kitchen', 'Кухня', 'cooking-pot'],
@@ -151,3 +152,4 @@ function Shell() {
 listen(event => event.type === 'notice' && toast(event.text, { bad: event.bad }))
 connect()
 render(html`<${Shell} /><${Overlay} />`, document.getElementById('app'))
+if (isCompact) watchPanelShape()

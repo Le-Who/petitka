@@ -82,11 +82,11 @@ RULES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "hotkey": ("ctrl+shift+s", _is_text),
     "region": (None, _maybe(_is_region)),
     "window_title": (None, _maybe(_is_text)),
-    "compact_opacity": (0.84, lambda value: type(value) in (int, float) and 0 < value <= 1),
+    "compact_buttons": (True, lambda value: type(value) is bool),
 }
 SETTINGS = {key: default for key, (default, _) in RULES.items()}
 # Настройки компьютера, а не планеты: пример планеты их не подменяет.
-DEVICE = {"theme", "hotkey", "region", "compact_opacity", "window_title"}
+DEVICE = {"theme", "hotkey", "region", "compact_buttons", "window_title"}
 log = logging.getLogger("petitka")
 
 
