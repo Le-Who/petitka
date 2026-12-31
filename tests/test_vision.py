@@ -119,7 +119,7 @@ def bag(cells: list[tuple[str, int]], size: tuple[int, int] = (1920, 1080), hide
 CELLS = [("critter.1", 1), ("crop.2", 25), ("forage.3", 3), ("furniture.4", 1), ("item.5", 48), ("recipe.6", 7)]
 
 
-@pytest.mark.parametrize("size", [(1920, 1080), (1920, 1200), (2560, 1440), (3440, 1440)])
+@pytest.mark.parametrize("size", [(1920, 1080), (1920, 1200), (2560, 1440), (3440, 1440), (5120, 1080)])
 def test_bag_is_read_at_any_resolution(reader: Reader, size: tuple[int, int]) -> None:
     frames, seen = reader.read([bag(CELLS, size)])
     assert frames[0].screen == "bag"
@@ -154,12 +154,13 @@ def test_other_pictures_are_rejected_with_an_explanation(reader: Reader) -> None
     assert "рюкзак" in frames[0].note and "маленький" in frames[1].note
 
 
-def test_collection_page_gives_names_and_stars(reader: Reader) -> None:
+@pytest.mark.parametrize("ink", [DARK, (134, 134, 134)])
+def test_collection_page_gives_names_and_stars(reader: Reader, ink: tuple[int, int, int]) -> None:
     page = Image.new("RGB", (1920, 1080), (244, 244, 228))
     draw = ImageDraw.Draw(page)
     draw.rectangle([0, 0, 1920, 110], fill=(140, 215, 170))
     for x, name, stars in ((250, "Grass Carp", 2), (530, "???", 0), (800, "Sea Urchin", 0)):
-        colour = DARK if name != "???" else (170, 165, 150)
+        colour = ink if name != "???" else (170, 165, 150)
         draw.text(
             (x, 450), name, font=ImageFont.load_default(size=27), anchor="mm", fill=colour, stroke_width=1, stroke_fill=colour
         )
@@ -171,20 +172,46 @@ def test_collection_page_gives_names_and_stars(reader: Reader) -> None:
     assert {s.key: s.fields for s in seen} == {"critter.1": {"caught": True, "stars": 2}, "forage.3": {"caught": True}}
 
 
-def test_collection_recognizes_creature_names_without_icons_or_page_frame(tmp_path) -> None:
+@pytest.mark.parametrize(
+    ("background", "ink", "size"), [("white", DARK, 21), ("#2d3340", "#f8f6dd", 31), ((244, 244, 228), DARK, 51)]
+)
+def test_collection_recognizes_creature_names_without_icons_or_page_frame(tmp_path, background, ink, size) -> None:
     catalog = Catalog.load()
     reader = Reader(catalog, IconCache(tmp_path))
-    page = Image.new("RGB", (960, 440), "white")
+    page = Image.new("RGB", (960, 440), background)
     draw = ImageDraw.Draw(page)
     names = ("Белый амур", "Иглобрюх", "Гамбузия", "Огненный угорь")
-    font = ImageFont.truetype("seguisb.ttf" if sys.platform == "win32" else "DejaVuSans-Bold.ttf", 21)
+    font = ImageFont.truetype("seguisb.ttf" if sys.platform == "win32" else "DejaVuSans-Bold.ttf", size)
     for index, name in enumerate(names):
-        draw.text((250 + 460 * (index % 2), 132 + 158 * (index // 2)), name, font=font, anchor="mm", fill=DARK)
+        draw.text((250 + 460 * (index % 2), 132 + 158 * (index // 2)), name, font=font, anchor="mm", fill=ink)
     frames, seen = reader.read([page])
     reader.close()
     assert {s.key for s in seen} == {catalog.by_name(name) for name in names}
     assert frames[0].screen == "collection"
     assert all(s.kind == "collect" and s.fields == {"caught": True} and s.doubts for s in seen)
+
+
+def test_cropped_labels_join_words_but_not_adjacent_creatures(tmp_path) -> None:
+    reader = Reader(Catalog.load(), IconCache(tmp_path))
+    page = Image.new("RGB", (790, 138), "#edefff")
+    draw = ImageDraw.Draw(page)
+    for column, words in enumerate((("Mantis", "Shrimp"), ("Grass Carp", "Firefly"), ("???", "Tomato"))):
+        for row, word in enumerate(words):
+            draw.text((130 + 264 * column, 45 + 36 * row), word, font=ImageFont.load_default(size=26), anchor="mm", fill=DARK)
+    _, seen = reader.read([page])
+    reader.close()
+    assert {s.key for s in seen} == {"critter.43024", "critter.41002", "critter.44062"}
+    assert {s.text for s in seen} == {"Mantis Shrimp", "Grass Carp", "Firefly"}
+    assert all(0 <= s.box[1] < page.height and s.doubts for s in seen)
+
+
+def test_ordinary_labels_outside_the_collection_are_not_catches(reader: Reader) -> None:
+    page = Image.new("RGB", (980, 560), "white")
+    draw = ImageDraw.Draw(page)
+    for i, word in enumerate(("Tomato", "Mushroom Soup", "DIY Bench", "???", "Storage room")):
+        draw.text((300, 70 + 75 * i), word, font=ImageFont.load_default(size=32), anchor="mm", fill=DARK)
+    frames, seen = reader.read([page])
+    assert not seen and frames[0].screen == "unknown"
 
 
 def test_video_with_scrolling_is_one_inventory(reader: Reader, tmp_path) -> None:
@@ -257,6 +284,12 @@ def test_names_forgive_a_typo_but_not_ambiguity() -> None:
     key, _, options = names.find("Светлячок")
     assert key is None and {o["key"] for o in options} == {"d", "e"}
     assert names.find("Совсем другое") == (None, 0.0, [])
+
+
+def test_short_creature_name_requires_exact_spelling() -> None:
+    names = Names([("one", "Аю")])
+    assert names.find("Аю")[0] == "one"
+    assert names.find("Ая")[0] is None
 
 
 def test_empty_bag_cells_are_not_slots() -> None:

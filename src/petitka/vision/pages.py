@@ -46,30 +46,42 @@ def is_collection(rgb: np.ndarray) -> bool:
     # Верх страницы окрашен в цвет раздела, у остальных кремовых экранов он другой.
     band = small[1:4, 45:80].mean((0, 1))
     coloured = band[2] > 150 or band[1] > band[0] + 5
-    return bool(page.mean() > 0.35 and coloured)
+    return bool(page.mean() > 0.35 and coloured and np.abs(band - CREAM).max() >= 14)
 
 
-def read_collection(rgb: np.ndarray, ocr: Ocr) -> list[Tile]:
+def read_collection(rgb: np.ndarray, ocr: Ocr, names: Names, *, cropped: bool = False) -> list[Tile]:
     """Подписи собранных предметов. У ненайденных вместо имени серые знаки вопроса, они сюда не попадают."""
-    top = round(CANVAS * TITLE_TOP)
-    area = rgb[top:].astype(np.int16)
-    light = area.mean(2)
-    mask = (light < 128) & (area.max(2) - area.min(2) < 60)
-    lines = sorted(ocr.lines(rgb[top:], mask, (15, 40)), key=lambda line: line.y)
+    top = 0 if cropped else round(CANVAS * TITLE_TOP)
+    area = rgb[top:]
+    light = cv2.cvtColor(area, cv2.COLOR_RGB2GRAY)
+    mask = light < 148
+    if not cropped:
+        mask &= np.ptp(area, axis=2) < 60
+    lines = ocr.lines(area, mask)
+    if cropped:
+        lines += ocr.lines(255 - area, light > 162)
+    lines = sorted((line for line in lines if re.search(r"[^\W\d_]{2}", line.text)), key=lambda line: line.y)
     out: list[Tile] = []
     used: set[int] = set()
     for index, line in enumerate(lines):
-        if index in used or not re.search(r"[^\W\d_]{2}", line.text):
+        if index in used:
             continue
         parts = [line]
         for other in range(index + 1, len(lines)):
             below = lines[other]
-            if other not in used and 0 < below.y - parts[-1].y < 1.7 * parts[-1].h + 8 and abs(below.cx - line.cx) < 14:
-                parts.append(below)
-                used.add(other)
+            previous = parts[-1]
+            if below.y - previous.y > 2 * previous.h + 8:
+                break
+            if other in used or below.y < previous.y + previous.h or abs(below.cx - line.cx) >= 14:
+                continue
+            if _join([*parts, below]) not in names and (_join(parts) in names or below.text in names):
+                break
+            parts.append(below)
+            used.add(other)
         x0, x1 = min(p.x for p in parts), max(p.x + p.w for p in parts)
         y0, y1 = parts[0].y + top, parts[-1].y + parts[-1].h + top
-        out.append(Tile(_join(parts), min(p.score for p in parts), (x0, y0, x1 - x0, y1 - y0), _stars(rgb, line.cx, y0)))
+        stars = 0 if cropped else _stars(rgb, line.cx, y0)
+        out.append(Tile(_join(parts), min(p.score for p in parts), (x0, y0, x1 - x0, y1 - y0), stars))
     return out
 
 

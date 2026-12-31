@@ -5,6 +5,7 @@ import { html, useState, useEffect, useRef, useApi, useJob, listen, post, upload
 const token = new URLSearchParams(location.search).get('t') || ''
 const ACCEPT = 'image/*,video/*,.mkv,.csv,.txt'
 const DOUBTS = {
+  collection: 'Подтвердите поимку',
   icon: 'Похоже сразу на несколько предметов', twins: 'Так называются разные предметы', name: 'Название не совпало точно', grade: 'Непонятно, какой это сорт',
   qty: 'Проверьте число', cut: 'Ячейка обрезана краем снимка',  differs: 'В разных местах разные числа', unsure: 'Картинка нечёткая',
 }
@@ -67,19 +68,20 @@ function Doubt({ row }) {
   useEffect(() => set(row.qty), [row.qty])
   const stock = row.kind === 'stock', typed = stock && qty != null && qty !== row.qty ? { qty } : {}
   const ready = row.item && (!stock || qty != null)
-  return html`<article class="card import-doubt">
+  const { caption } = row
+  return html`<article class=${cls('card import-doubt', caption && 'import-caption')}>
     <${Crop} row=${row} />
     <div class="stack tight import-guess">
       <div class="row"><${Picture} row=${row} /><div class="grow"><h3>${row.item ? fullName(row, row.item) : 'Предмет не узнан'}</h3>
-        <span class="small import-reason">${reasons(row)}</span></div></div>
+        ${!caption && html`<span class="small import-reason">${reasons(row)}</span>`}</div></div>
       <div class="row wrap import-options">
         ${(row.doubts.some(code => KEY_DOUBTS.includes(code)) ? row.candidates.slice(0, 3) : []).map(option => html`<button type="button" class="import-candidate" key=${option.key} onClick=${() => edit(row, { key: option.key, ...typed })}>
           ${row.kind === 'neighbor' ? html`<${Person} person=${option.item} size=${26} />` : html`<${Art} item=${option.item} size=${26} />`}<span>${fullName(row, option.item)}</span></button>`)}
-        <${Button} small kind="ghost" icon="magnifying-glass" onClick=${() => pickItem(row, typed)}>${row.item ? 'Другой предмет' : 'Найти предмет'}<//>
+        <${Button} small kind="ghost" icon="magnifying-glass" onClick=${() => pickItem(row, typed)}>${caption ? 'Исправить' : row.item ? 'Другой предмет' : 'Найти предмет'}<//>
       </div>
     </div>
     <div class="import-answer">
-      ${stock ? html`<${Stepper} value=${qty} onChange=${set} max=${99999} label=${`Количество: ${row.item?.ru || 'предмет не узнан'}`} />` : html`<span class="small muted">${valueText(row.kind, row.fields)}</span>`}
+      ${stock ? html`<${Stepper} value=${qty} onChange=${set} max=${99999} label=${`Количество: ${row.item?.ru || 'предмет не узнан'}`} />` : !caption && html`<span class="small muted">${valueText(row.kind, row.fields)}</span>`}
       ${row.options.length > 1 && html`<div class="row wrap import-numbers">${row.options.map(option => html`<${Chip} key=${option} on=${qty === option} onClick=${() => edit(row, { qty: option })}>${num(option)}<//>`)}</div>`}
       <div class="row import-buttons"><${Button} small kind="leaf" icon="check" disabled=${!ready} onClick=${() => edit(row, stock ? { qty, ok: true } : { ok: true })}>Верно<//>
         <${Button} small kind="ghost" icon="sliders-horizontal" title="Изменить подробнее" onClick=${() => openRow(row)} />
@@ -121,6 +123,8 @@ function Review({ draft }) {
   const [saving, setSaving] = useState(false)
   const group = (...states) => draft.rows.filter(row => states.includes(row.state))
   const doubts = group('doubt'), held = group('newer', 'less'), changes = group('new', 'change'), same = group('same'), dropped = group('dropped')
+  const captions = doubts.length > 0 && doubts.every(row => row.caption)
+  const confirmCaptions = () => act('/imports/confirm-captions', { ids: doubts.map(row => row.id) }, null)
   const save = async () => {
     setSaving(true)
     try {
@@ -140,7 +144,9 @@ function Review({ draft }) {
       aside=${failed.some(picture => picture.status === 'failed') && html`<${Button} small icon="arrows-clockwise" disabled=${draft.reading} onClick=${() => act('/imports/reread', {}, null)}>Прочитать заново<//>`}>
       <ul class="import-plain">${failed.map(picture => html`<li key=${picture.id}>${picture.name}: ${picture.error || picture.note || 'Знакомых предметов не нашлось.'}</li>`)}</ul><//>`}
     ${hints.length > 0 && html`<div class="card flat import-hints">${hints.map(hint => html`<div class="row" key=${hint}><${Icon} name="lightbulb" size="20px" /><span>${hint}</span></div>`)}</div>`}
-    ${doubts.length > 0 && html`<${Section} title=${`Проверьте ${count(doubts.length, 'строку', 'строки', 'строк')}`} note=${`${doubts.some(row => row.crop) ? 'Слева кусочек снимка' : 'Слева строка из списка'}, рядом догадка. Если не проверить, прежнее значение не изменится.`}>
+    ${doubts.length > 0 && html`<${Section} title=${`Проверьте ${count(doubts.length, 'строку', 'строки', 'строк')}`}
+      note=${captions ? 'Слева подпись на снимке, рядом название в игре.' : `${doubts.some(row => row.crop) ? 'Слева кусочек снимка' : 'Слева строка из списка'}, рядом догадка. Если не проверить, прежнее значение не изменится.`}
+      aside=${captions && doubts.length > 1 && html`<${Button} small icon="check" disabled=${draft.reading} onClick=${confirmCaptions}>Подтвердить все<//>`}>
       <div class="stack">${doubts.map(row => html`<${Doubt} key=${row.id} row=${row} />`)}</div><//>`}
     ${held.length > 0 && html`<${Section} title="Оставим как есть" note="Снимок похож на старый. Если прав всё же он, возьмите значение с него.">
       <div class="card"><div class="import-held">${held.map(row => html`<${Cell} key=${row.id} row=${row} note=${`${row.state === 'newer' ? `изменено ${ago(row.was_at)}, позже снимка` : 'на снимке меньше, чем уже достигнуто'}: ${valueText(row.kind, row.was)}`}>
@@ -249,19 +255,20 @@ function Reading({ job, sending }) {
     <${Bar} value=${job?.running ? job.part : 0} label="Чтение снимков" /></div>`
 }
 
-/** Без иконок предметы не узнать. После загрузки черновик перечитывается сам. */
-function IconsNeeded({ pictures }) {
+/** После загрузки иконок черновик перечитывается сам. */
+function IconsNeeded({ draft }) {
   const { data, reload } = useApi('/imports/reader')
   const job = useJob('icons')
   const was = useRef(false)
   useEffect(() => {
-    if (was.current && job && !job.running) { reload(); if (pictures && !job.error) act('/imports/reread', {}, null) }
+    if (was.current && job && !job.running) { reload(); if (draft.pictures.length && !job.error) act('/imports/reread', {}, null) }
     was.current = !!job?.running
   }, [job?.running])
   if (!data?.missing) return null
-  return html`<${Card} tone="sun" icon="cloud-arrow-down" title="Нужны картинки предметов"
+  if (!job?.running && draft.pictures.length && draft.pictures.every(p => p.found) && draft.rows.every(row => row.kind === 'collect')) return null
+  return html`<${Card} tone="sun" icon="cloud-arrow-down" title="Картинки для сумки и рецептов"
     aside=${!job?.running && html`<${Button} small icon="download-simple" onClick=${() => act('/settings/icons', {}, null)}>Скачать<//>`}>
-    <p>${`По ним Петитка узнаёт предметы на снимках. Осталось скачать ${num(data.missing)} из ${num(data.total)}, это нужно один раз.`}</p>
+    <p>${`Для коллекции достаточно названий. Чтобы узнать предметы без подписей, скачайте ещё ${num(data.missing)} из ${num(data.total)} картинок.`}</p>
     ${job?.running && html`<${Bar} value=${job.part} tone="sun" label="Загрузка картинок" />`}${job?.error && html`<p class="small">${job.error}</p>`}<//>`
 }
 
@@ -301,11 +308,11 @@ export default function ImportPage() {
   const [sending, send] = useSender()
   const over = useDropAndPaste(send)
   const job = useJob(state.data?.job || 'import')
-  return html`<${Page} title="Импорт" note="Снимите сумку или Универсопедию, а Петитка перепишет всё сама. Перед записью вы увидите, что изменится.">
+  return html`<${Page} title="Импорт" note="Снимите сумку или названия в Универсопедии. Проверьте черновик перед сохранением.">
     <${Load} from=${state}>${draft => {
       const busy = draft.pictures.length > 0 || draft.rows.length > 0
       return html`${busy ? html`<${SlimZone} over=${over} send=${send} />` : html`<${Zone} over=${over} send=${send} />`}
-        <${IconsNeeded} pictures=${draft.pictures.length} /><${Reading} job=${job} sending=${sending} />
+        <${IconsNeeded} draft=${draft} /><${Reading} job=${job} sending=${sending} />
         ${busy ? html`<${Review} draft=${draft} />` : html`<${Stale} /><${NoAccount} /><${History} />`}`
     }}<//><//>`
 }

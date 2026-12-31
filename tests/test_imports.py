@@ -292,6 +292,46 @@ def test_collection_import_keeps_other_fields_and_never_unlearns(player):
     assert player.draft()["rows"][0]["state"] == "less"
 
 
+def test_creature_names_from_crops_wait_for_confirmation(player):
+    seen = player.see("Иглобрюх", None, kind="collect", fields={"caught": True}, doubts=["collection"])
+    player.shoot(10, seen)
+    player.shoot(11, seen)
+    [row] = player.draft()["rows"]
+    assert row["state"] == "doubt"
+    with pytest.raises(UserError, match="Проверьте строки"):
+        player.save()
+    assert not player.app.store.all("collect")
+    player.edit(row, key=player.key("Золотой иглобрюх"))
+    assert player.save()["saved"] == 1
+    assert player.app.store.data("collect", player.key("Золотой иглобрюх")) == {"caught": True}
+    assert not player.app.store.data("collect", player.key("Иглобрюх"))
+    assert not player.app.store.all("stock")
+
+
+def test_confirming_captions_only_prepares_reviewed_creatures(player):
+    def caption(name):
+        return player.see(name, None, kind="collect", fields={"caught": True}, doubts=["collection"])
+
+    player.shoot(1, caption("Иглобрюх"), caption("Гамбузия"))
+    shown = [row["id"] for row in player.draft()["rows"]]
+    player.shoot(2, caption("Белый амур"))
+    with pytest.raises(UserError):
+        imports.confirm_captions(player.app, {"ids": shown})
+    assert all(row["state"] == "doubt" for row in player.draft()["rows"])
+    imports.confirm_captions(player.app, {"ids": [row["id"] for row in player.draft()["rows"]]})
+    assert all(row["state"] == "new" for row in player.draft()["rows"])
+    assert not player.app.store.all("collect")
+    assert player.save()["saved"] == 3
+
+
+def test_group_confirmation_never_accepts_a_guessed_name(player):
+    player.shoot(1, player.see("Иглобрюх", None, kind="collect", fields={"caught": True}, doubts=["name"]))
+    [guess] = player.draft()["rows"]
+    with pytest.raises(UserError):
+        imports.confirm_captions(player.app, {"ids": [guess["id"]]})
+    assert player.row("Иглобрюх")["state"] == "doubt"
+
+
 def test_neighbor_and_recipe_rows(player):
     person = next(iter(player.app.catalog.neighbors))
     dish = player.key("Томатный суп с рыбой")

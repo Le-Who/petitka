@@ -31,7 +31,10 @@ SURE_COUNT = 0.90
 CORNER_NOISE = 36.0  # при большем отличии от иконки в этом месте есть цифра, даже если она не распозналась
 SMALL_SLOT = 27.0  # радиус ячейки в точках исходного снимка, меньше которого цифры могут потеряться
 
-UNKNOWN = "Не похоже на рюкзак, Универсопедию, книгу рецептов или карточку соседа. Откройте нужный экран и снимите его целиком."
+UNKNOWN = (
+    "Не удалось узнать экран. Снимите рюкзак, книгу рецептов или карточку соседа целиком. "
+    "Для коллекции нужны названия существ на русском или английском."
+)
 NO_ICONS = "Иконки ещё не скачаны, поэтому предметы на этом снимке узнать нельзя."
 CLOTHES = "Это вкладка с одеждой. Одежду приложение в запасах не считает."
 CUT = "Нижний ряд виден не целиком. Прокрутите список и добавьте ещё один снимок."
@@ -172,18 +175,29 @@ class Reader:
 
     def _frame(self, index: int, rgb: np.ndarray, hint: str | None) -> tuple[Frame, list[Sighting]]:
         frame = Frame(index, rgb.shape[1], rgb.shape[0])
-        if min(rgb.shape[:2]) < 240:
-            frame.note = "Снимок слишком маленький, на нём ничего не разобрать."
-            return frame, []
-        big, scale = canvas(rgb)
-        order = sorted(SCREENS, key=lambda name: name != hint)
-        for screen in order:
-            seen = getattr(self, f"_read_{screen}")(frame, big, scale)
-            if seen is not None:
-                frame.screen = screen
-                return frame, seen
-        frame.note = UNKNOWN
-        return frame, []
+        small = min(rgb.shape[:2]) < 240
+        unresolved = []
+        if not small:
+            big, scale = canvas(rgb)
+            for screen in sorted(SCREENS, key=lambda name: name != hint):
+                seen = getattr(self, f"_read_{screen}")(frame, big, scale)
+                if seen is not None:
+                    frame.screen = screen
+                    if screen != "collection" or any(row.key for row in seen):
+                        return frame, seen
+                    unresolved = seen
+                    break
+        scale = min(1.0, 2560 / max(rgb.shape[:2]))
+        if scale < 1:
+            size = max(1, round(frame.width * scale)), max(1, round(frame.height * scale))
+            rgb = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+        if seen := self._read_collection(frame, rgb, scale, cropped=True):
+            frame.screen = "collection"
+            frame.note = "По названиям отмечается только поимка. Звёзды и отметка «Отдано Морзу» не изменятся."
+            return frame, seen
+        if not frame.note and not unresolved:
+            frame.note = "Снимок слишком маленький, на нём ничего не разобрать." if small else UNKNOWN
+        return frame, unresolved
 
     def _read_bag(self, frame: Frame, rgb: np.ndarray, scale: float) -> list[Sighting] | None:
         slots, paper = find_slots(rgb)
@@ -249,13 +263,13 @@ class Reader:
         rows = [{"key": self._matcher.refs[i].key, "score": round(max(0.0, 1 - error / 48), 3)} for i, error in match.ranked]
         return rows[:5]
 
-    def _read_collection(self, frame: Frame, rgb: np.ndarray, scale: float) -> list[Sighting] | None:
-        if not pages.is_collection(rgb):
+    def _read_collection(self, frame: Frame, rgb: np.ndarray, scale: float, *, cropped: bool = False) -> list[Sighting] | None:
+        if not cropped and not pages.is_collection(rgb):
             return None
         out = []
-        for tile in pages.read_collection(rgb, self.ocr):
+        for tile in pages.read_collection(rgb, self.ocr, self._things, cropped=cropped):
             key, score, options = self._things.find(tile.text)
-            if not options:
+            if not options or (cropped and (not key or not key.startswith("critter.") or score < 0.85)):
                 continue
             fields = {"caught": True}
             if tile.stars and key and key.startswith("critter."):
@@ -263,12 +277,14 @@ class Reader:
             # Имя целиком совпало со справочником: это надёжнее оценки самого распознавания.
             level = max(0.9, tile.score) if score == 1.0 else score * max(tile.score, 0.5)
             doubts = [] if key and score == 1.0 else ["name"]
+            if cropped and not doubts:
+                doubts.append("collection")
             out.append(
                 Sighting(
                     "collect", key, None, fields, round(level, 3), _back(tile.box, scale), frame.index, options, tile.text, doubts
                 )
             )
-        if not out:
+        if not out and not cropped:
             frame.note = "Подписей собранных предметов не видно. Подходит русский или английский язык игры."
         return out
 

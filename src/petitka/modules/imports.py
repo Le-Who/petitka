@@ -50,7 +50,7 @@ LABEL = "Импорт: "
 KINDS = ("stock", "collect", "neighbor", "recipe")
 DEFAULTS: dict[str, dict] = {"stock": {}, "collect": {"caught": True}, "neighbor": {"home": True}, "recipe": {"known": True}}
 TYPED_DOUBTS = {"name", "twins"}  # имя из списка: похоже, но не точно; так называются два предмета
-KEY_DOUBTS, QTY_DOUBTS = {"icon", "grade", "unsure", *TYPED_DOUBTS}, {"qty", "differs", "cut", "unsure"}
+KEY_DOUBTS, QTY_DOUBTS = {"icon", "grade", "unsure", "collection", *TYPED_DOUBTS}, {"qty", "differs", "cut", "unsure"}
 # Эти поля в игре только растут: поимку, рецепт и доверие нельзя потерять. Меньшее значение похоже на ошибку чтения.
 FIELDS = {"stock": (), "collect": ("caught", "donated", "stars"), "neighbor": ("home", "bond", "memo"), "recipe": ("known",)}
 GROWING = ("caught", "donated", "stars", "known", "bond")
@@ -117,6 +117,10 @@ class Row:
         if self.kind == "stock":
             return None if self.qty is None else {"qty": self.qty}
         return {name: value for name, value in self.fields.items() if value is not None} or None
+
+    @property
+    def caption(self) -> bool:
+        return self.kind == "collect" and self.doubts == ["collection"] and self.data == {"caught": True}
 
 
 @dataclass
@@ -570,6 +574,7 @@ def row_view(app: App, row: Row, state: str) -> dict:
         "fields": row.fields,
         "state": state,
         "doubts": row.doubts,
+        "caption": row.caption,
         "options": row.options,
         "text": row.text,
         "at": row.at,
@@ -609,7 +614,7 @@ def people(app: App, query: dict) -> dict:
 
 @router.get("/reader")
 def reader_state(app: App, query: dict) -> dict:
-    """Сколько картинок предметов ещё не скачано: без них снимки не прочитать."""
+    """Сколько картинок предметов ещё нужно для чтения сумки и книги рецептов."""
     from ..vision import names_needed
 
     names = names_needed(app.catalog)
@@ -652,6 +657,23 @@ def edit_row(app: App, body: dict) -> dict:
             row.forced = bool(body["forced"])
         if {"ok", "key", "qty", "kind", "fields"} & set(body):
             row.checked_at = utc_now() if not row.doubts and row.data else None
+        desk.save()
+    app.events.publish("import")
+    return {}
+
+
+@router.post("/confirm-captions")
+def confirm_captions(app: App, body: dict) -> dict:
+    """Подтвердить в черновике только точные подписи, которые видел игрок."""
+    desk = desk_of(app)
+    with desk.lock:
+        states = verdicts(app, desk.draft)
+        rows = [row for row in desk.draft.rows if states[row.id] == "doubt"]
+        if desk.reading or not rows or not all(row.caption for row in rows) or body.get("ids") != [row.id for row in rows]:
+            raise UserError("Список изменился. Проверьте названия ещё раз.")
+        now = utc_now()
+        for row in rows:
+            row.doubts, row.checked_at = [], now
         desk.save()
     app.events.publish("import")
     return {}
@@ -1066,7 +1088,7 @@ def neighbor_screen(app: App) -> dict | None:
 def collection_screen(app: App) -> dict | None:
     if app.store.all("collect"):
         return None
-    return screen("collect", "Универсопедия", "Откройте вкладки с существами: так Петитка узнает, кого вы уже нашли.")
+    return screen("collect", "Универсопедия", "Снимите названия пойманных существ на русском или английском. Иконки не нужны.")
 
 
 @router.get("/history")
