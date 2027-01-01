@@ -17,8 +17,10 @@
 | `src/petitka/web.py` | Сервер на 127.0.0.1, `Router`, `UserError`, `Download`, события |
 | `src/petitka/modules/*.py` | Разделы. Каждый даёт маршруты и свою часть плана |
 | `src/petitka/vision/` | Чтение снимков экрана |
-| `src/petitka/desktop/` | Окно, компактная панель, горячая клавиша |
+| `src/petitka/desktop/` | Окно, оверлей, горячие клавиши |
 | `src/petitka/web/js/kit.js` | Все элементы интерфейса и запросы. Страницы берут их только отсюда |
+| `src/petitka/web/js/panel.js` | Разделы оверлея (`sections`), их адреса в окне и настройки вида. Новый раздел добавьте и в `PANEL_SECTIONS` в `app.py` |
+| `src/petitka/web/css/overlay.css` | Плотный вид обычных страниц в оверлее |
 | `src/petitka/web/css/app.css` | Цвета, размеры и общие классы. Темы «день» и «ночь» |
 
 ## Договор модуля
