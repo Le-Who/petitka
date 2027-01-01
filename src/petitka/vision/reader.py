@@ -16,7 +16,7 @@ from ..catalog import Catalog
 from ..icons import IconCache
 from . import pages
 from .artwork import CreatureArt
-from .grid import RADIUS, Slot, canvas, find_slots
+from .grid import Slot, canvas, find_slots
 from .matcher import Match, Matcher, Reference
 from .names import Names
 from .ocr import Ocr
@@ -41,6 +41,7 @@ ART = "Рисунок сам по себе не подтверждает пои�
 NO_ICONS = "Иконки ещё не скачаны, поэтому предметы на этом снимке узнать нельзя."
 CLOTHES = "Это вкладка с одеждой. Одежду приложение в запасах не считает."
 CUT = "Нижний ряд виден не целиком. Прокрутите список и добавьте ещё один снимок."
+EDGE = "Часть ячеек обрезана краем снимка. Захватите их целиком."
 SMALL = "Снимок маленький, мелкие цифры могли прочитаться неточно. Лучше снимать в полном размере."
 
 type Progress = Callable[[str, float], None]
@@ -182,10 +183,13 @@ class Reader:
         frame = Frame(index, rgb.shape[1], rgb.shape[0])
         small = min(rgb.shape[:2]) < 240
         unresolved = []
+        if small and (seen := self._read_bag(frame, rgb)) is not None:  # вырезанный ряд ячеек бывает и ниже
+            frame.screen = "bag"
+            return frame, seen
         if not small:
             big, scale = canvas(rgb)
             for screen in sorted(SCREENS, key=lambda name: name != hint):
-                seen = getattr(self, f"_read_{screen}")(frame, big, scale)
+                seen = self._read_bag(frame, rgb) if screen == "bag" else getattr(self, f"_read_{screen}")(frame, big, scale)
                 if seen is not None:
                     frame.screen = screen
                     if screen != "collection":
@@ -242,11 +246,12 @@ class Reader:
             frame.note = ART
         return out
 
-    def _read_bag(self, frame: Frame, rgb: np.ndarray, scale: float) -> list[Sighting] | None:
-        slots, paper = find_slots(rgb)
-        if not slots or paper is None:
+    def _read_bag(self, frame: Frame, picture: np.ndarray) -> list[Sighting] | None:
+        bag = find_slots(picture)
+        if bag is None:
             return None
-        if self._clothes_tab(rgb, slots[0].r / RADIUS):
+        rgb, scale, slots, paper = bag.rgb, bag.scale, bag.slots, bag.paper
+        if self._clothes_tab(rgb):
             frame.note = CLOTHES
             return []
         if not self._matcher or not self._matcher.refs:
@@ -254,7 +259,8 @@ class Reader:
             return []
         whole = [slot for slot in slots if not slot.cut]
         small = whole and whole[0].r / scale < SMALL_SLOT
-        frame.note = " ".join(note for note, on in ((SMALL, small), (CUT, len(whole) < len(slots))) if on)
+        partial = CUT if bag.window else EDGE
+        frame.note = " ".join(note for note, on in ((SMALL, small), (partial, len(whole) < len(slots))) if on)
         counts = read_counts(rgb, whole, paper, self.ocr)
         out = []
         for slot, count in zip(whole, counts, strict=True):
@@ -263,10 +269,12 @@ class Reader:
                 out.append(self._stock(frame, slot, scale, match, count))
         return out
 
-    def _clothes_tab(self, rgb: np.ndarray, unit: float) -> bool:
+    def _clothes_tab(self, rgb: np.ndarray) -> bool:
         width = rgb.shape[1]
-        title = rgb[: round(66 * unit), max(0, round(width - 620 * unit)) : round(width - 300 * unit)]
-        lines = self.ocr.lines(title, title.max(2) < 120, (round(13 * unit), round(40 * unit)))
+        if width <= 300:  # на узкой вырезке заголовка нет
+            return False
+        title = rgb[:66, max(0, width - 620) : width - 300]
+        lines = self.ocr.lines(title, title.max(2) < 120, (13, 40))
         return any(word in line.text.casefold() for line in lines for word in ("одежд", "clothing"))
 
     def _stock(self, frame: Frame, slot: Slot, scale: float, match: Match, count: Count) -> Sighting:

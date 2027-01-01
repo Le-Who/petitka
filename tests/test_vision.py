@@ -92,8 +92,18 @@ def badge(text: str, height: float) -> Image.Image:
     return big.resize((round(big.width * scale * 0.7), round(180 * scale)), Image.Resampling.LANCZOS)
 
 
-def bag(cells: list[tuple[str, int]], size: tuple[int, int] = (1920, 1080), hide: int | None = None) -> Image.Image:
-    """Рюкзак справа, как в игре: ряды по четыре круга, количество в углу, единица не подписана."""
+def bag(
+    cells: list[tuple[str, int]],
+    size: tuple[int, int] = (1920, 1080),
+    hide: int | None = None,
+    turn: float = 0.0,
+    bend: float = 0.0,
+    pale: int | None = None,
+) -> Image.Image:
+    """Рюкзак справа, как в игре: ряды по четыре круга, количество в углу, единица не подписана.
+
+    `turn`: поворот сетки в градусах. `bend`: насколько каждый следующий ряд уходит в сторону сильнее предыдущего.
+    `pale`: ячейка, которую игра показывает полупрозрачной."""
     width, height = size
     unit = min(width / 1920, height / 1080)
     page = Image.new("RGB", size, (60, 120, 90))
@@ -102,7 +112,10 @@ def bag(cells: list[tuple[str, int]], size: tuple[int, int] = (1920, 1080), hide
     radius = 44 * unit
     for index, (key, qty) in enumerate(cells):
         row, col = divmod(index, 4)
-        x, y = width - (530 - col * 103.3) * unit, (150 + row * 103.3 + col * 2.5) * unit
+        right, down = col * 103.3 + bend * row * row, row * 103.3 + col * 2.5
+        cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        x, y = width - (530 - right * cos + down * sin) * unit, (150 + down * cos + right * sin) * unit
+        before = page.copy() if index == pale else None
         draw.ellipse([x - radius, y - radius, x + radius, y + radius], fill=list(GRADES.values())[index % 4])
         side = round(2 * radius * 0.915)
         icon = shape(key).resize((side, side), Image.Resampling.LANCZOS)
@@ -113,6 +126,8 @@ def bag(cells: list[tuple[str, int]], size: tuple[int, int] = (1920, 1080), hide
             page.paste(stamp, (round(left - stamp.width / 2), round(middle - stamp.height / 2)), stamp)
         if index == hide:
             draw.rectangle([x - radius * 0.6, y - radius * 0.6, x + radius * 0.6, y + radius * 0.6], fill=(250, 90, 200))
+        if before:
+            page.paste(Image.blend(before, page, 0.4))
     return page
 
 
@@ -125,6 +140,42 @@ def test_bag_is_read_at_any_resolution(reader: Reader, size: tuple[int, int]) ->
     assert frames[0].screen == "bag"
     assert {s.key: s.qty for s in seen} == dict(CELLS)
     assert all(not s.doubts and s.confidence > 0.85 for s in seen)
+
+
+GRID = [CELLS[(row + col) % 6] for row in range(4) for col in range(4)]
+
+
+@pytest.mark.parametrize("scale", [5 / 6, 1, 2])
+@pytest.mark.parametrize(
+    ("area", "rows"),
+    [((1310, 95, 1770, 525), 4), ((1310, 95, 1770, 310), 2), ((1310, 95, 1770, 205), 1), ((1240, 0, 1920, 1080), 4)],
+)
+def test_cut_out_part_of_the_bag_is_read_like_the_whole_window(reader: Reader, area, rows: int, scale: float) -> None:
+    whole = bag(GRID, (round(1920 * scale), round(1080 * scale)))
+    piece = whole.crop(tuple(round(edge * scale) for edge in area))
+    frames, seen = reader.read([piece])
+    assert frames[0].screen == "bag"
+    expected: dict[str, int] = {}
+    for key, qty in GRID[: 4 * rows]:
+        expected[key] = expected.get(key, 0) + qty
+    assert {s.key: s.qty for s in seen} == expected
+
+
+@pytest.mark.parametrize(("turn", "bend"), [(-7, 0), (-5, 3), (0, 5), (5, -3), (7, 0)])
+def test_slanted_and_curved_grid_keeps_every_cell(turn: float, bend: float) -> None:
+    # Бледная угловая ячейка сама по себе не видна, её место подсказывает только форма сетки.
+    page = bag(GRID, turn=turn, bend=bend, pale=15)
+    for picture in (page, page.crop((1240, 60, 1920, 640))):
+        assert len(find_slots(np.asarray(picture)).slots) == 16
+
+
+def test_cells_cut_by_the_edge_of_the_picture_are_not_guessed(reader: Reader) -> None:
+    frames, seen = reader.read([bag(GRID).crop((1310, 95, 1770, 485))])
+    expected: dict[str, int] = {}
+    for key, qty in GRID[:12]:
+        expected[key] = expected.get(key, 0) + qty
+    assert {s.key: s.qty for s in seen} == expected
+    assert "краем снимка" in frames[0].note
 
 
 def test_boxes_point_at_the_original_picture(reader: Reader) -> None:
@@ -298,5 +349,4 @@ def test_empty_bag_cells_are_not_slots() -> None:
     for col in range(4):  # пустая ячейка: тонкий бледный круг на бумаге
         x, y = 1920 - 530 + col * 103, 360
         draw.ellipse([x - 40, y - 40, x + 40, y + 40], outline=(221, 216, 196), width=3)
-    slots, _ = find_slots(np.asarray(page))
-    assert len(slots) == 3
+    assert len(find_slots(np.asarray(page)).slots) == 3

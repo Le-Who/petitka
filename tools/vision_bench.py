@@ -1,6 +1,6 @@
 """Проверка чтения снимков на искусственных страницах рюкзака и на настоящих снимках из своей папки.
 
-    python tools/vision_bench.py ПАПКА_С_ИКОНКАМИ [--pages 40] [--absent 0.1] [--seed 7]
+    python tools/vision_bench.py ПАПКА_С_ИКОНКАМИ [--pages 40] [--absent 0.1] [--seed 7] [--cut]
     python tools/vision_bench.py ПАПКА_С_ИКОНКАМИ --sheet лист.png снимок.png ...
 
 Иконки и снимки принадлежат HoYoverse: держите их и готовые листы вне репозитория.
@@ -118,7 +118,21 @@ def bag_page(rng: random.Random, catalog: Catalog, icons: IconCache, size: tuple
     return Image.open(buffer).convert("RGB"), truth
 
 
-def synthetic(catalog: Catalog, icons: IconCache, pages: int, absent: float, seed: int, sizes: list[tuple[int, int]]) -> None:
+def cut_out(rng: random.Random, page: Image.Image, truth: list[tuple]) -> tuple[Image.Image, list[tuple]]:
+    """Кусок рюкзака в несколько рядов, как его выделяют мышью. В правде остаются только ячейки, видные целиком."""
+    unit = min(page.width / 1920, page.height / 1080)
+    left, right = page.width - rng.randint(600, 660) * unit, page.width - rng.randint(60, 170) * unit
+    top = rng.randint(100, 600) * unit
+    bottom = min(page.height, top + rng.randint(120, 520) * unit)
+    left, top, right, bottom = map(round, (left, top, right, bottom))
+    edge = RADIUS * unit
+    seen = [(k, q, x - left, y - top) for k, q, x, y in truth if top + edge <= y <= bottom - edge]
+    return page.crop((left, top, right, bottom)), seen
+
+
+def synthetic(
+    catalog: Catalog, icons: IconCache, pages: int, absent: float, seed: int, sizes: list[tuple[int, int]], cut: bool
+) -> None:
     rng = random.Random(seed)
     reader = Reader(catalog, icons)
     hidden: set[str] = set()
@@ -131,6 +145,8 @@ def synthetic(catalog: Catalog, icons: IconCache, pages: int, absent: float, see
     for number in range(pages):
         size = sizes[number % len(sizes)]
         page, truth = bag_page(rng, catalog, icons, size)
+        if cut:
+            page, truth = cut_out(rng, page, truth)
         started = time.perf_counter()
         with reader._lock:
             reader._prepare()
@@ -212,6 +228,7 @@ def main() -> None:
     parser.add_argument("--absent", type=float, default=0.0, help="доля иконок, которых нет у приложения")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--height", type=int, default=0, help="только страницы этой высоты")
+    parser.add_argument("--cut", action="store_true", help="читать вырезанные куски, а не окно целиком")
     parser.add_argument("--sheet", type=Path)
     parser.add_argument("shots", type=Path, nargs="*")
     args = parser.parse_args()
@@ -219,7 +236,8 @@ def main() -> None:
     if args.sheet:
         sheet(catalog, icons, args.sheet, args.shots)
     else:
-        synthetic(catalog, icons, args.pages, args.absent, args.seed, [size for size in SIZES if args.height in (0, size[1])])
+        sizes = [size for size in SIZES if args.height in (0, size[1])]
+        synthetic(catalog, icons, args.pages, args.absent, args.seed, sizes, args.cut)
 
 
 if __name__ == "__main__":
