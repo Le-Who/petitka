@@ -1,4 +1,4 @@
-"""Команды окна: панель рядом с игрой, снимок, ярлык, ссылки."""
+"""Команды окна: оверлей, снимок, ярлык, ссылки."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def status(app: App, query: dict) -> dict:
 
 @router.post("/compact", waits=True)
 def compact(app: App, body: dict) -> dict:
-    """Открывает панель или переключает её между списком и отдельными кнопками."""
+    """Открывает или закрывает оверлей и меняет его вид. {"reset": true} возвращает исходные кнопки."""
     desktop = _desktop(app)
     desktop.configure_panel(body)
     if "show" in body:
@@ -43,10 +43,19 @@ def compact(app: App, body: dict) -> dict:
     return desktop.status()
 
 
+@router.post("/swap", waits=True)
+def swap(app: App, body: dict) -> dict:
+    """{"overlay": true} превращает окно в оверлей, false возвращает окно."""
+    desktop = _desktop(app)
+    desktop.swap(body.get("overlay") is not False)
+    return desktop.status()
+
+
 @router.post("/hotkey", waits=True)
 def hotkey(app: App, body: dict) -> dict:
-    if body.get("target") == "panel":
-        return _desktop(app).set_panel_hotkey(str(body.get("hotkey", "")))
+    """target: "panel" показывает и скрывает оверлей, "swap" меняет его с окном, без него: снимок."""
+    if (target := body.get("target")) in ("panel", "swap"):
+        return _desktop(app).set_hotkey(target, str(body.get("hotkey", "")))
     return _capture(app).set_hotkey(str(body.get("hotkey", "")))
 
 

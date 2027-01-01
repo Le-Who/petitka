@@ -20,7 +20,8 @@ shcore = ctypes.WinDLL("shcore")
 ENUM_WINDOWS = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 ENUM_MONITORS = ctypes.WINFUNCTYPE(wt.BOOL, wt.HMONITOR, wt.HDC, ctypes.POINTER(wt.RECT), wt.LPARAM)
 
-SW_RESTORE = 9
+SW_SHOWNOACTIVATE, SW_MINIMIZE, SW_SHOWNA, SW_RESTORE = 4, 6, 8, 9
+RESTORE_TO_MAXIMIZED = 0x2
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x1, 0x2, 0x10
 TOPMOST = wt.HWND(-1)
 EXCLUDE_FROM_CAPTURE = 0x11
@@ -50,6 +51,7 @@ user32.SetWindowDisplayAffinity.argtypes = [wt.HWND, wt.DWORD]
 for _name in ("IsWindowVisible", "IsIconic", "IsHungAppWindow", "SetForegroundWindow"):
     getattr(user32, _name).argtypes = [wt.HWND]
 user32.ShowWindow.argtypes = [wt.HWND, ctypes.c_int]
+user32.GetWindowPlacement.argtypes = [wt.HWND, ctypes.c_void_p]
 shcore.GetDpiForMonitor.argtypes = [wt.HMONITOR, ctypes.c_int, ctypes.POINTER(wt.UINT), ctypes.POINTER(wt.UINT)]
 
 
@@ -171,6 +173,26 @@ def bring_to_front(handle: int) -> None:
         user32.ShowWindow(handle, SW_RESTORE)
     with _shared_input():
         user32.SetForegroundWindow(handle)
+
+
+def minimize(handle: int) -> None:
+    """Сворачивает окно. Фокус получает следующее за ним, обычно игра. Вызывать из потока окон."""
+    user32.ShowWindow(handle, SW_MINIMIZE)
+
+
+def show_quietly(handle: int) -> None:
+    """Показывает окно, не забирая фокус у игры. Вызывать из потока окон."""
+    user32.ShowWindow(handle, SW_SHOWNOACTIVATE if user32.IsIconic(handle) else SW_SHOWNA)
+
+
+def is_active(handle: int) -> bool:
+    return user32.GetForegroundWindow() == handle
+
+
+def restores_maximized(handle: int) -> bool:
+    """Было ли свёрнутое окно развёрнуто на весь экран."""
+    placement = (wt.UINT * 11)(44)  # WINDOWPLACEMENT: размер структуры, затем флаги
+    return bool(user32.GetWindowPlacement(handle, placement)) and bool(placement[1] & RESTORE_TO_MAXIMIZED)
 
 
 def keep_on_top(handle: int) -> None:

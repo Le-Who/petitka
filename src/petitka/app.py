@@ -52,11 +52,11 @@ def _whole(low: int, high: int) -> Callable[[Any], bool]:
     return lambda value: type(value) is int and low <= value <= high
 
 
-def _ordered(names: list[str], minimum: int = 0) -> Callable[[Any], bool]:
+def _ordered(names: list[str], minimum: int = 0, maximum: int | None = None) -> Callable[[Any], bool]:
     def valid(value: Any) -> bool:
         return (
             isinstance(value, list)
-            and minimum <= len(value) <= len(names)
+            and minimum <= len(value) <= (maximum or len(names))
             and all(key in names for key in value)
             and len(set(value)) == len(value)
         )
@@ -83,7 +83,12 @@ def _is_region(value: Any) -> bool:
     )
 
 
-PANEL_TABS = ["today", "shopping", "tasks", "market", "codes"]
+# Разделы оверлея. Закрепить в ряду можно до пяти, остальные открываются через «Ещё».
+PANEL_SECTIONS = [
+    *("today", "shopping", "catch", "tasks", "neighbors", "kitchen", "farm", "flowers"),
+    *("bag", "import", "travel", "collections", "market", "codes"),
+]
+PANEL_TABS = ["today", "shopping", "catch", "tasks", "market"]
 PANEL_TOOLS = ["find", "voice", "shot"]
 PANEL_FIELDS = {
     "buttons": "compact_buttons",
@@ -108,7 +113,8 @@ RULES: dict[str, tuple[Any, Callable[[Any], bool]]] = {
     "compact_buttons": (True, lambda value: type(value) is bool),
     "panel_opacity": (0.0, lambda value: type(value) in (int, float) and 0 <= value <= 1),
     "panel_hotkey": ("ctrl+shift+p", _is_text),
-    "panel_tabs": (PANEL_TABS, _ordered(PANEL_TABS, 1)),
+    "swap_hotkey": ("ctrl+shift+o", _is_text),
+    "panel_tabs": (PANEL_TABS, _ordered(PANEL_SECTIONS, 1, 5)),
     "panel_tools": (PANEL_TOOLS, _ordered(PANEL_TOOLS)),
     "panel_size": ("normal", _one_of(("small", "normal", "large"))),
     "panel_labels": (True, lambda value: type(value) is bool),
@@ -124,6 +130,7 @@ DEVICE = {
     "region",
     "window_title",
     "panel_hotkey",
+    "swap_hotkey",
     "notify_codes",
     "notify_season",
     "auto_prices",

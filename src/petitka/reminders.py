@@ -20,11 +20,6 @@ WEEK = timedelta(days=7)
 DAY = timedelta(days=1)
 
 
-def _missing(app: App, key: str) -> bool:
-    marks = app.store.data("collect", key)
-    return not (marks.get("caught") or marks.get("donated") or app.store.data("stock", key).get("qty"))
-
-
 def _home(app: App) -> Iterator[dict]:
     clock = app.clock()
     season = clock.season
@@ -35,7 +30,7 @@ def _home(app: App) -> Iterator[dict]:
     planets = [home.biome] if home.biome else travel.PLANETS
     for key in home.creatures:
         item = app.catalog.items[key]
-        if not _missing(app, key):
+        if not travel.missing(app.store, key):
             continue
         seasons = {
             planet: {s for rule in item["spawn"] if planet in rule["biomes"] for s in rule.get("seasons") or travel.SEASON_ORDER}
@@ -57,7 +52,7 @@ def _snow(app: App) -> Iterator[dict]:
             if app.catalog.items[key].get("zone"):
                 locations.setdefault(key, []).append(place.ru)
     for key, names in locations.items():
-        if key not in elsewhere and _missing(app, key):
+        if key not in elsewhere and travel.missing(app.store, key):
             yield {**app.catalog.brief(key), "where": ", ".join(sorted(set(names))), "now": False}
 
 

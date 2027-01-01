@@ -40,6 +40,7 @@ SECTIONS = (
     "/bag/list",
     "/travel/board",
     "/travel/collection",
+    "/travel/now",
     "/flowers/list",
     "/flowers/plots",
     "/farm/state",

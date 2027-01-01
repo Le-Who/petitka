@@ -432,3 +432,24 @@ def test_catch_sheet_offers_every_islet_of_the_zone(start):
 def test_gallery_total_matches_the_game(start):
     gallery = travel.collection(start(), {"group": "fish"})["gallery"]
     assert (gallery["total"], gallery["donated"]) == (317, 0)
+
+
+def test_now_lists_only_reachable_creatures_and_puts_missing_first(start):
+    day, night = start(NOON), start(NIGHT)
+    owl, always = find(day, hours=[[18, 6]]), find(day)
+
+    def rows(app):
+        return {row["id"]: row for row in travel.catch_now(app, {})["rows"]}
+
+    assert owl not in rows(day)
+    assert rows(night)[owl]["when"] == "до 06:00"
+    assert rows(day)[always]["where"] == ["Ваша планета"] and rows(day)[always]["missing"]
+    travel.mark(day, {"ids": [always], "field": "caught", "value": True})
+    assert not rows(day)[always]["missing"]
+    order = [row["missing"] for row in travel.catch_now(day, {})["rows"]]
+    assert order == sorted(order, reverse=True)
+    before = set(rows(day))
+    put(day, "zone", H83, {"open": True, "late": True})
+    opened = rows(day)
+    assert before < set(opened)
+    assert any("Ваша планета" not in row["where"] for row in opened.values())

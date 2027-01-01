@@ -940,8 +940,14 @@ def shelf(catalog: Catalog, key: str, group: str) -> str:
     return RARITIES[catalog.brief(key).get("rarity") or 1]
 
 
+def missing(store: Store, key: str) -> bool:
+    """Вида нет ни в коллекции, ни у Морза, ни в сумке."""
+    marks = store.data("collect", key)
+    return not (marks.get("caught") or marks.get("donated") or store.data("stock", key).get("qty"))
+
+
 def catchable(app: App, keys: Iterable[str]) -> dict[str, dict]:
-    """Можно ли встретить существо сейчас на своей планете или в открытых зонах."""
+    """Можно ли встретить существо сейчас на своей планете или в открытых зонах и где именно."""
     clock, store, catalog = app.clock(), app.store, app.catalog
     zones = open_zones(store)
     places = [home_place(catalog, store, clock)]
@@ -951,8 +957,23 @@ def catchable(app: App, keys: Iterable[str]) -> dict[str, dict]:
         for key in wanted.intersection(place.creatures):
             here = spot(catalog.items[key], place, clock.season)
             if key not in found or STATES.index(here.state) < STATES.index(found[key]["state"]):
-                found[key] = {"state": here.state, "when": here.when}
+                found[key] = {"state": here.state, "when": here.when, "where": []}
+            if here.state == found[key]["state"]:
+                found[key]["where"].append(place.ru)
     return found
+
+
+@router.get("/now")
+def catch_now(app: App, query: dict) -> dict:
+    """Кто водится прямо сейчас: сначала те, кого ещё нет, среди них самые редкие. "maybe" зависит от погоды или сезона."""
+    groups = {key: name for name in CREATURES for key in members(app.catalog)[name]}
+    rows = []
+    for key, found in catchable(app, groups).items():
+        if found["state"] in ("now", "maybe"):
+            shadow, needed = app.catalog.items[key].get("shadow"), missing(app.store, key)
+            rows.append({**app.catalog.brief(key), **found, "group": groups[key], "shadow": shadow, "missing": needed})
+    rows.sort(key=lambda row: (not row["missing"], row["state"] != "now", -row.get("rarity", 1), row["ru"]))
+    return {"rows": rows, "zones": len(open_zones(app.store))}
 
 
 def donate_visit(app: App) -> Card | None:

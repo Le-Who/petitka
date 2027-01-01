@@ -1,4 +1,4 @@
-"""Главное окно и компактная панель на pywebview (WebView2)."""
+"""Главное окно и оверлей (компактная панель поверх игры) на pywebview (WebView2)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from ..app import PANEL_FIELDS
+from ..app import PANEL_FIELDS, SETTINGS
 from ..reminders import Reminders
 from ..web import WEB, UserError
 from . import hotkey, shortcut, win32
@@ -31,6 +31,7 @@ TITLE = "Петитка"
 ICON = WEB / "img" / "app.ico"
 MAIN_SIZE, MAIN_SMALLEST = (1280, 840), (980, 640)
 PANEL_SIZE, PANEL_SMALLEST = (360, 640), (300, 360)
+LAYOUT = ("panel_tabs", "panel_tools", "panel_size", "panel_labels")
 BACKGROUND = {"night": "#1b2148", "day": "#e6f1ee"}
 log = logging.getLogger("petitka")
 
@@ -86,6 +87,15 @@ class WindowMemory:
             log.warning("window.json: %s", error)
 
 
+class Shortcut:
+    """Сочетание клавиш, которое работает и в игре. Если оно занято, причина остаётся в error."""
+
+    def __init__(self, setting: str, pressed: Callable[[], None]):
+        self.setting = setting
+        self.listener = hotkey.Listener(lambda: threading.Thread(target=pressed, name=setting, daemon=True).start())
+        self.error: str | None = None
+
+
 class Desktop:
     def __init__(self, app: App, url: str):
         win32.per_monitor_dpi()
@@ -96,8 +106,7 @@ class Desktop:
         self._panel_lock = threading.Lock()
         self._panel_hidden = False
         self._backdrop: Backdrop | None = None
-        self._shortcut = hotkey.Listener(self._toggle_pressed)
-        self._shortcut_error: str | None = None
+        self._shortcuts = {"panel": Shortcut("panel_hotkey", self._toggle), "swap": Shortcut("swap_hotkey", self._swap_pressed)}
         self._tray: Any = None
         self._failure: str | None = None
 
@@ -129,7 +138,7 @@ class Desktop:
         self._main.events.closing += self._remember_main
         self._main.events.closed += self._close_rest
         on_second_launch(self.show)
-        self._start_shortcut()
+        self._start_shortcuts()
         try:
             webview.start(
                 private_mode=False, storage_path=str(_engine_folder(self._app.folder)), icon=str(ICON) if ICON.is_file() else None
@@ -138,7 +147,7 @@ class Desktop:
             raise DesktopUnavailable(str(error)) from error
         finally:
             reminders.stop()
-            self._shortcut.stop()
+            self._stop_shortcuts()
             self._main = None
         if self._failure:
             raise DesktopUnavailable(self._failure)
@@ -163,7 +172,9 @@ class Desktop:
     def _remember_main(self) -> None:
         if not self._failure:
             form = self._main.native
-            self._memory.keep(main=_bounds(form), maximized=str(form.WindowState) == "Maximized")
+            state = str(form.WindowState)
+            maximized = state == "Maximized" or state == "Minimized" and win32.restores_maximized(form.Handle.ToInt64())
+            self._memory.keep(main=_bounds(form), maximized=maximized)
 
     def _close_rest(self) -> None:
         self.compact(False)
@@ -174,13 +185,13 @@ class Desktop:
     def show(self) -> None:
         """Выводит главное окно на передний план."""
         if self._main and self._main.events.shown.wait(20):
-            self._in_window(lambda: win32.bring_to_front(self._main.native.Handle.ToInt64()))
+            self._in_window(lambda: win32.bring_to_front(_handle(self._main)))
 
     def close_for_update(self) -> None:
         window = self._opened()
         self._in_window(lambda: window.native.Close())
 
-    # Панель рядом с игрой ------------------------------------------------------------
+    # Оверлей ---------------------------------------------------------------------------
 
     def compact(self, show: bool) -> None:
         with self._panel_lock:
@@ -192,29 +203,65 @@ class Desktop:
                 self._panel.destroy()
         self._announce()
 
-    def _start_shortcut(self) -> None:
-        self._shortcut.start()
-        try:
-            self._assign_shortcut(self._app.settings()["panel_hotkey"])
-        except UserError as error:
-            self._shortcut_error = str(error)
+    def swap(self, overlay: bool | None = None) -> None:
+        """Превращает окно в оверлей или обратно. Открытый раздел переходит вместе с игроком.
+        Без направления: из окна, с которым сейчас работают, в другое."""
+        with self._panel_lock:
+            main = self._opened()
+            shown = self._panel is not None and not self._panel_hidden
+            if overlay is None:
+                overlay = not shown or self._in_window(lambda: win32.is_active(_handle(main)))
+            if overlay:
+                route = self._in_window(lambda: _route(main)) or "/today"
+                # Сначала сворачиваем: тогда фокус получает игра, а не оверлей.
+                self._in_window(lambda: win32.minimize(_handle(main)))
+                if self._panel is None:
+                    self._open_panel(route)
+                else:
+                    self._app.events.publish("route", view="compact", route=route)
+                    self._set_visible(True)
+            else:
+                if panel := self._panel:
+                    self._app.events.publish("route", view="main", route=self._in_window(lambda: _route(panel)))
+                    self._set_visible(False)
+                self._in_window(lambda: win32.bring_to_front(_handle(main)))
+        self._announce()
 
-    def _assign_shortcut(self, text: str) -> str:
-        key = hotkey.parse(text)
-        if key.text == self._app.settings()["hotkey"]:
-            raise UserError("Это сочетание уже делает снимок. Выберите другое для панели.")
-        if not self._shortcut.assign(key):
-            raise UserError(f"Сочетание {key.text.upper()} уже занято. Выберите другое для панели.")
+    def _swap_pressed(self) -> None:
+        if self._main:
+            self.swap()
+
+    def _start_shortcuts(self) -> None:
+        earlier: list[Shortcut] = []  # при совпадении работает первое: новое сочетание не отключит привычное
+        for item in self._shortcuts.values():
+            item.listener.start()
+            try:
+                self._assign(item, self._app.settings()[item.setting], earlier)
+            except UserError as error:
+                item.error = str(error)
+            earlier.append(item)
+
+    def _stop_shortcuts(self) -> None:
+        for item in self._shortcuts.values():
+            item.listener.stop()
+
+    def _assign(self, target: Shortcut, text: str, others: list[Shortcut]) -> str:
+        key, settings = hotkey.parse(text), self._app.settings()
+        if key.text == settings["hotkey"]:
+            raise UserError("Это сочетание уже делает снимок. Выберите другое.")
+        if any(key.text == settings[other.setting] for other in others):
+            raise UserError("Это сочетание уже управляет оверлеем. Выберите другое.")
+        if not target.listener.assign(key):
+            raise UserError(f"Сочетание {key.text.upper()} занято другой программой. Выберите другое.")
         return key.text
 
-    def set_panel_hotkey(self, text: str) -> dict:
-        self._app.save_settings(panel_hotkey=self._assign_shortcut(text))
-        self._shortcut_error = None
+    def set_hotkey(self, name: str, text: str) -> dict:
+        target = self._shortcuts[name]
+        others = [item for item in self._shortcuts.values() if item is not target]
+        self._app.save_settings(**{target.setting: self._assign(target, text, others)})
+        target.error = None
         self._announce()
         return self.status()
-
-    def _toggle_pressed(self) -> None:
-        threading.Thread(target=self._toggle, name="toggle-panel", daemon=True).start()
 
     def _toggle(self) -> None:
         with self._panel_lock:
@@ -237,7 +284,7 @@ class Desktop:
                 handle = form.Handle.ToInt64()
                 style = win32.user32.GetWindowLongW(handle, EXTENDED_STYLE)
                 win32.user32.SetWindowLongW(handle, EXTENDED_STYLE, style | NO_ACTIVATE)
-                form.Show()
+                win32.show_quietly(handle)  # form.Show() забрал бы фокус у игры
                 win32.keep_on_top(handle)
                 _allow_typing(form)
             else:
@@ -246,13 +293,13 @@ class Desktop:
 
         self._in_window(toggle)
 
-    def _open_panel(self) -> None:
+    def _open_panel(self, route: str = "") -> None:
         import webview
 
         self._opened()
         panel = webview.create_window(
             TITLE,
-            self._url + "&view=compact",
+            f"{self._url}&view=compact#{route}",
             width=PANEL_SIZE[0],
             height=PANEL_SIZE[1],
             min_size=PANEL_SMALLEST,
@@ -284,8 +331,9 @@ class Desktop:
         panel.focus = True  # иначе pywebview после каждого нажатия снова запрещает панели получать фокус
 
     def _reveal_panel(self, form: Any) -> None:
-        """Показывает панель без фокуса, чтобы игра не потеряла управление."""
+        """Показывает оверлей без фокуса, чтобы игра не потеряла управление."""
         self._guard(form)
+        form.MinimizeBox = False  # свёрнутый оверлей не отличить от показанного, прячет его клавиша
         self._place(form, fit(self._memory.rect("panel"), PANEL_SIZE, win32.monitors(), right_edge=True))
         settings = self._app.settings()
         self._backdrop = Backdrop(form, settings["panel_opacity"])
@@ -303,7 +351,8 @@ class Desktop:
         self._announce()
 
     def configure_panel(self, body: dict) -> None:
-        fields = {name: body[key] for key, name in PANEL_FIELDS.items() if key in body}
+        fields = {name: SETTINGS[name] for name in LAYOUT} if body.get("reset") is True else {}
+        fields |= {name: body[key] for key, name in PANEL_FIELDS.items() if key in body}
         if not fields:
             return
         preview = body.get("preview") is True
@@ -358,9 +407,15 @@ class Desktop:
             "available": True,
             "compact": self._panel is not None and not self._panel_hidden,
             **{key: settings[name] for key, name in PANEL_FIELDS.items()},
-            "panel_hotkey": settings["panel_hotkey"],
-            "panel_registered": self._shortcut.current is not None,
-            "panel_error": self._shortcut_error,
+            **{
+                key: value
+                for name, item in self._shortcuts.items()
+                for key, value in {
+                    item.setting: settings[item.setting],
+                    f"{name}_registered": item.listener.current is not None,
+                    f"{name}_error": item.error,
+                }.items()
+            },
             "portable": bool(os.environ.get("PETITKA_LAUNCHER")),
         }
 
@@ -416,6 +471,16 @@ def _engine_folder(folder: Path) -> Path:
     return folder / names[0]
 
 
+def _handle(window: Window) -> int:
+    return window.native.Handle.ToInt64()
+
+
+def _route(window: Window) -> str:
+    """Раздел, открытый в окне: «/market/racks»."""
+    source = window.native.webview.Source
+    return str(source.Fragment).removeprefix("#") if source else ""
+
+
 def _bounds(form: Any) -> list[int]:
     """Обычный размер окна, даже если сейчас оно свёрнуто или развёрнуто на весь экран."""
     area = form.Bounds if str(form.WindowState) == "Normal" else form.RestoreBounds
@@ -423,7 +488,7 @@ def _bounds(form: Any) -> list[int]:
 
 
 def _allow_typing(form: Any) -> None:
-    """Панель открылась без фокуса. Дальше игрок может сам нажать на неё и печатать в поиске."""
+    """Оверлей открылся без фокуса. Дальше игрок может сам нажать на неё и печатать в поиске."""
     handle = form.Handle.ToInt64()
     style = win32.user32.GetWindowLongW(handle, EXTENDED_STYLE)
     win32.user32.SetWindowLongW(handle, EXTENDED_STYLE, style & ~NO_ACTIVATE)
