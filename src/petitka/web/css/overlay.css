@@ -1,0 +1,60 @@
+/* Оверлей: меню разделов и обычные страницы в узком окне поверх игры. */
+.compact-tabs a { position: relative; min-width: 0; }
+.compact-tabs.many a { font-size: 11px; letter-spacing: -.01em; }
+.compact-tabs a > span:not(.count) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compact-tabs .count, .compact-menu .count { position: absolute; top: 3px; left: calc(50% + 5px); min-width: 17px; padding: 0 4px; font-size: 10.5px; line-height: 16px; letter-spacing: 0; }
+.compact-menu { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.compact-menu a { position: relative; display: grid; justify-items: center; gap: 5px; padding: 11px 2px 9px; border-radius: 15px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); text-decoration: none; font-size: 12px; font-weight: 600; }
+.compact-menu a:hover { background: var(--area-soft, var(--leaf-soft)); }
+.compact-menu .i { font-size: 23px; color: var(--area, var(--ink-2)); }
+.compact-menu .count { top: 5px; left: calc(50% + 8px); }
+.compact-menu-foot .btn { flex: 1; padding-inline: 8px; }
+.compact-foot .compact-shot { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 11px; border-radius: 14px; background: var(--leaf-soft); }
+.compact-foot .compact-shot > .i { color: var(--leaf); }
+.compact-foot .compact-shot .btn { flex: none; min-height: 30px; padding: 4px 11px; font-size: 13px; }
+.compact-foot .compact-shot .btn.icon { width: 28px; padding: 0; } .compact-foot .compact-shot .btn .i { font-size: 15px; }
+.compact .catch-list { padding: 10px 12px; gap: 9px; }
+
+/* Страница целиком: без полей, колонок и длинных пояснений */
+.compact .page { max-width: none; padding: 0; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.compact .page-head { gap: 8px; align-items: center; } .compact .page-head > div:first-child { flex: 1 1 130px; }
+.compact .page-head h1, .compact .page h1 { font-size: 17px; } .compact .page-head p { display: none; }
+.compact .page .card, .compact .compact-list > .card { padding: 12px; border-radius: 17px; gap: 9px; }
+.compact .page h2 { font-size: 15px; } .compact .page h3 { font-size: 14px; }
+.compact .page .btn:not(.icon) { min-height: 34px; padding: 6px 12px; font-size: 13.5px; }
+.compact .page .btn { max-width: 100%; }
+.compact .page .cols, .compact .page .split { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.compact .page .stack.loose { gap: 10px; } .compact .page .stack, .compact .page .section { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.compact .page .tiles { --tile: 68px !important; gap: 8px; }
+.compact .page .chip { min-height: 30px; padding: 3px 10px; font-size: 13px; }
+.compact .page .row.wrap { gap: 7px; }
+.compact .page .item-name { font-size: 11.5px; }
+.compact .page .empty { padding: 20px 10px; }
+.compact .page .segments { flex-wrap: wrap; border-radius: 19px; } .compact .page .segments button { padding-inline: 7px; } .compact .page .segments .i { display: none; }
+.compact .page .page-head > .row { max-width: 100%; } .compact .page :is(.card, .stack, .section, .row, .cols, .split) > * { min-width: 0; }
+.compact-tabs a.long > span:not(.count) { font-size: 9.5px; letter-spacing: -.03em; overflow: visible; }
+
+/* Разделы, которым тесно даже так */
+.compact :is(.neighbors-grid, .neighbors-options, .neighbors-plates, .kitchen-grid, .travel-islets, .farm-rare, .farm-lab, .farm-scheme, .flowers-gather, .flowers-mixes, .flowers-rules, .import-grid) { grid-template-columns: minmax(0, 1fr); }
+.compact .neighbors-grid, .compact .kitchen-grid { gap: 9px; }
+.compact .neighbors-roster, .compact .import-people { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; } .compact .neighbors-roster button { padding: 9px 3px; font-size: 12.5px; }
+.compact .neighbors-side { columns: 1; } .compact .neighbors-side > .card { margin-bottom: 10px; }
+.compact .neighbors-gift { grid-template-columns: 74px minmax(0, 1fr); gap: 12px; } .compact .neighbors-head { gap: 12px; } .compact .neighbors-head > .person { --s: 74px !important; } .compact .neighbors-bond.large button { padding: 3px 1.5px; } .compact .neighbors-bond.large button .i { width: 18px; height: 18px; }
+.compact .kitchen-search { flex-basis: 100%; max-width: none; }
+.compact .kitchen-dish { grid-template-columns: 52px minmax(0, 1fr) 30px; gap: 5px 10px; padding: 10px; border-radius: 17px; } .compact .kitchen-dish > .item-dot { --s: 42px; width: 52px; height: 52px; border-radius: 14px; }
+.compact .kitchen-line { flex-wrap: wrap; gap: 4px 8px; } .compact .kitchen-line .badge { white-space: normal; }
+.compact .kitchen-head { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; } .compact .kitchen-head > .item-dot { --s: 60px; width: 76px; height: 76px; border-radius: 18px; }
+.compact .farm-beds { columns: 1; } .compact .farm-beds > .card { margin-bottom: 10px; } .compact .farm-next { display: none; } .compact .farm-beds .card-head { flex-wrap: wrap; gap: 4px; } .compact .farm-beds .card-head > .grow { flex: 1 1 100%; } .compact .farm-bed-tools { margin-left: -8px; } .compact .farm-aim { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; } .compact .farm-aim > .btn { grid-column: 1 / -1; }
+.compact .flowers-species { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 0; } .compact .flowers-tiles { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; } .compact .flowers-tiles .item-pic { width: 64px; }
+.compact .collections-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .compact .collections-groups button { padding: 6px 8px 7px; } .compact .collections-groups b { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .compact .collections-groups .small { font-size: 11.5px; }
+.compact .collections-legend { display: none; } .compact .collections-tools .segments { width: 100%; } .compact .collections-search { flex: 1 1 100%; }
+.compact .travel-direction.first { padding: 12px; } .compact .travel-sign { width: 36px; height: 36px; } .compact .travel-late { margin-left: 0; }
+.compact :is(.import-tools, .import-account, .import-privacy, .import-zone-icon) { display: none; }
+.compact .import-zone { padding: 14px; } .compact .import-zone h2 { font-size: 15px; } .compact .import-slim { padding: 9px 11px; }
+.compact .import-slim > .grow:not(.import-file-buttons) { display: none; }
+.compact .import-doubt, .compact .import-doubt:not(.import-caption) { grid-template-columns: 72px minmax(0, 1fr); gap: 9px; } .compact .import-doubt:not(.import-caption) .import-crop { width: 72px; height: 72px; }
+.compact .import-doubt.import-caption > * { grid-column: 1 / -1; } .compact .import-answer { grid-column: 1 / -1; }
+.compact .import-history .row { flex-wrap: wrap; } .compact .import-when { width: auto; }
+.compact .import-bar { bottom: 0; flex-wrap: wrap; border-radius: 17px; padding: 9px 11px; gap: 7px; } .compact .import-bar > .grow { flex-basis: 100%; }
+.compact .bag-row { gap: 6px; }
+.compact .travel-direction > header { display: grid; grid-template-columns: auto minmax(0, 1fr); } .compact .travel-badges { grid-column: 1 / -1; justify-content: flex-start; } .compact .travel-badges:empty { display: none; }

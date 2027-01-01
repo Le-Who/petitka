@@ -1,5 +1,5 @@
 // Коллекции: поймано, отдано Морзу и лежит в сумке. Три отметки не выводятся друг из друга.
-import { html, useState, useEffect, useMemo, useApi, act, cls, count, num, openSheet, openItem, Page, Load, Card, Button, Icon, Chip,
+import { html, useState, useEffect, useMemo, useApi, act, area, cls, count, num, openSheet, openItem, Page, Load, Card, Button, Icon, Chip,
   Segments, Search, Empty, Item, Bar, Fact } from '../kit.js'
 
 const FOUND = { dish: ['Приготовлено', 'приготовлено'], furniture: ['Получено', 'получено'], clothing: ['Получено', 'получено'], fish: ['Поймано', 'поймано'],
@@ -89,16 +89,15 @@ function Collection({ data, group, choose }) {
   const open = marking ? visible.filter(row => row[mode] !== true).map(row => row.id) : []
   const blank = marking ? visible.filter(row => row[mode] == null).map(row => row.id) : []
   const modes = [['look', 'Смотреть', 'eye'], ['caught', title, 'check'], ...(creature ? [['donated', 'Отдано', 'medal']] : []), ['bag', 'В сумку', 'backpack']]
-  const hint = { look: 'Нажмите на картинку, чтобы открыть карточку.', caught: `Каждое нажатие меняет отметку: ${word}, не ${word}, не отмечено.`,
-    donated: 'Каждое нажатие меняет отметку: отдано, не отдано, не отмечено.', bag: 'Каждое нажатие кладёт в сумку одну штуку. Отметки при этом не меняются.' }[mode]
-  return html`<nav class="collections-groups" aria-label="Группы">${data.groups.map(row => html`<button type="button" key=${row.id} class=${cls(row.id === group && 'on')} aria-pressed=${row.id === group} onClick=${() => choose(row.id)}>
+  const hint = { caught: `Нажатия: ${word} → нет → не отмечено`, donated: 'Нажатия: отдано → нет → не отмечено', bag: 'Нажатие: +1 в сумку' }[mode]
+  return html`<nav class="collections-groups" aria-label="Группы">${data.groups.map(row => html`<button type="button" key=${row.id} class=${cls(area(row.id), row.id === group && 'on')} aria-pressed=${row.id === group} onClick=${() => choose(row.id)}>
       <b>${row.ru}</b><span class="small">${row.known ? `${num(row.caught)} из ${num(row.total)}` : 'Пока не отмечено'}</span><${Bar} value=${row.caught} max=${row.total} label=${row.ru} /></button>`)}</nav>
     <${Mismatch} rows=${rows} word=${word} />
     <div class="collections-tools"><div class="row wrap between"><${Segments} label="Что отмечаем" value=${mode} options=${modes} onChange=${setMode} /><div class="collections-search"><${Search} value=${text} onChange=${type} placeholder="Найти по названию" /></div></div>
       <div class="row wrap" style="gap:6px">${Object.entries(FILTERS).filter(([, row]) => creature || !row[2]).map(([key, [name, test]]) => html`<${Chip} key=${key} on=${filter === key} onClick=${() => setFilter(key)}>${name} <span class="collections-count">${rows.filter(test).length}</span><//>`)}</div>
-      <div class="row wrap"><span class="small muted grow" style="min-width:220px">${hint}</span>
+      ${hint && html`<div class="row wrap"><span class="small muted grow">${hint}</span>
         ${blank.length > 0 && html`<${Button} small kind="ghost" onClick=${() => act('/travel/mark', { ids: blank, field: mode, value: false }, `Отмечено: ${blank.length}`)}>Остальных нет: ${blank.length}<//>`}
-        ${open.length > 0 && html`<${Button} small icon="check-square" onClick=${() => act('/travel/mark', { ids: open, field: mode, value: true }, `Отмечено: ${open.length}`)}>Отметить все: ${open.length}<//>`}</div></div>
+        ${open.length > 0 && html`<${Button} small icon="check-square" onClick=${() => act('/travel/mark', { ids: open, field: mode, value: true }, `Отмечено: ${open.length}`)}>Отметить все: ${open.length}<//>`}</div>`}</div>
     ${visible.length ? html`<${Legend} creature=${creature} word=${title} /><${Shelves} rows=${visible.slice(0, shown)} creature=${creature} word=${word} giving=${mode === 'donated'} press=${press} />
       ${visible.length > shown && html`<div class="row"><${Button} wide onClick=${() => more(shown + PORTION)}>Показать ещё ${Math.min(PORTION, visible.length - shown)}<//></div>`}`
       : html`<${Card} flat><${Empty} icon=${needle ? 'magnifying-glass' : 'butterfly'} title=${needle ? 'Ничего не нашлось' : 'Здесь пусто'}
@@ -106,7 +105,7 @@ function Collection({ data, group, choose }) {
 }
 
 const EMPTY = { all: 'Попробуйте другое название.', missing: 'Ничего не отмечено как ненайденное.', unknown: 'В этой группе всё отмечено.',
-  now: 'Сейчас новых видов нет. Посмотрите после 06:00 или 18:00, или отметьте открытые зоны в экспедициях.',
+  now: 'Новые виды появятся после 06:00 или 18:00.',
   give: 'Всё пойманное уже у Морза.', bring: 'В сумке нет видов, которые можно отдать.' }
 
 export default function Collections({ args }) {

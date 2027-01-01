@@ -1,6 +1,6 @@
 // Сегодня: что полезнее всего сделать сейчас, список покупок и уже сделанное.
 import { html, useState, useEffect, useMemo, useApi, Load, Segments, Button, Icon, Art, Person, Card, Empty, Item, ItemRow, Fact, Badge,
-  act, get, post, go, openItem, openSheet, cls, count, left, ago, date, time, num, toast, useNow, useJob, isCompact, Out, tradeLink } from '../kit.js'
+  act, get, post, go, openItem, openSheet, area, cls, count, left, ago, date, time, num, toast, useNow, useJob, Out, tradeLink } from '../kit.js'
 import { openCatch } from './travel.js'
 import { Pinned, editPin } from '../pin.js'
 
@@ -19,33 +19,34 @@ const SECTIONS = { travel: 'Экспедиции', neighbors: 'Соседи', ki
 
 /** Раздел, который не посчитался. Остальной план при этом верен. */
 export const Broken = ({ names }) => names.length > 0 && html`<${Card} flat><div class="row top"><${Icon} name="warning-circle" size="24px" /><div class="grow stack tight"><div class="strong">Не посчиталось: ${names.map(name => SECTIONS[name]).join(', ')}</div>
-  <div class="muted small">Остальные советы верны. Причина записана в журнал, он есть в настройках.</div></div></div><//>`
+  <div class="muted small">Причина в журнале ошибок, он в настройках.</div></div></div><//>`
 
 const Waiting = ({ cards }) => html`<div class="today-list">${cards.map(card => html`<${Action} key=${card.id} card=${card} />`)}</div>`
+
+const Expires = () => html`<span class="today-expires" title="Сгорит с новым игровым днём"><${Icon} name="clock-countdown" size="17px" label="Сгорит с новым игровым днём" /></span>`
 
 export function Action({ card, compact }) {
   const picture = card.face
   const line = card.blocked || card.why[0]
   const more = () => openSheet(card.title, close => html`<${Details} card=${card} close=${close} />`)
-  return html`<article class=${cls('today-act', card.blocked && 'blocked')}>
+  return html`<article class=${cls('today-act', area(card.route), card.blocked && 'blocked')}>
     ${card.blocked ? html`<span class="today-check" style="border-style:dashed" title="Пока не хватает"></span>`
       : html`<button type="button" class="today-check" aria-label=${'Отметить: ' + card.title} title="Готово" onClick=${() => finish(card)}><${Icon} name="check" /></button>`}
     <span class=${cls('today-pic', !picture && card.person && 'face')}>${picture ? html`<${Art} item=${picture} />` : card.person ? html`<${Person} person=${card.person} size=${58} />` : html`<${Icon} name=${KINDS[card.kind] || 'star'} size="30px" />`}
       ${picture && card.person && html`<${Person} person=${card.person} size=${28} />`}</span>
     <button type="button" class="today-text" onClick=${more}><span class="strong">${card.title}</span>${line && html`<span class="muted small">${line}</span>`}</button>
-    ${!compact && html`<span class="today-meta">${card.daily && !card.blocked && html`<${Badge} tone="sun">сегодня<//>`}${html`<span>${Math.max(1, Math.round(card.minutes))} мин</span>`}</span>`}</article>`
+    ${!compact && html`<span class="today-meta">${card.daily && !card.blocked && html`<${Expires} />`}${html`<span>${Math.max(1, Math.round(card.minutes))} мин</span>`}</span>`}</article>`
 }
 
 const VISIT = { talk: () => 'Поговорить', gift: card => 'Подарить: ' + card.items[0].item.ru, request: card => card.title.split(': ').slice(1).join(': ') ? 'Просьба: ' + card.title.split(': ').slice(1).join(': ') : 'Выполнить просьбу', memo: () => 'Задание доверия' }
 
 /** Все дела с одним соседом на одной карточке. */
 function Visit({ person, cards, compact }) {
-  return html`<article class="today-act today-visit"><span class="today-pic face"><${Person} person=${person} size=${58} /></span>
-    <div>${compact ? html`<span class="strong">${person.ru}</span>`
-      : html`<button type="button" class="today-text" onClick=${() => go('/neighbors/' + person.id)}><span class="strong">${person.ru}</span></button>`}
+  return html`<article class="today-act today-visit area-people"><span class="today-pic face"><${Person} person=${person} size=${58} /></span>
+    <div><button type="button" class="today-text" onClick=${() => go('/neighbors/' + person.id)}><span class="strong">${person.ru}</span></button>
       <div class="today-steps">${cards.map(card => html`<div class="today-step" key=${card.id}><button type="button" class="today-check" aria-label=${'Отметить: ' + card.title} title="Готово" onClick=${() => finish(card)}><${Icon} name="check" /></button>
         <button type="button" class="today-text" onClick=${() => openSheet(card.title, close => html`<${Details} card=${card} close=${close} />`)}><span class="strong">${VISIT[card.kind](card)}</span>${!compact && card.kind !== 'talk' && html` <span class="muted small">${card.why[0]}</span>`}</button></div>`)}</div></div>
-    ${!compact && html`<span class="today-meta">${cards.some(card => card.daily) && html`<${Badge} tone="sun">сегодня<//>`}<span>${Math.max(1, Math.round(cards.reduce((sum, card) => sum + card.minutes, 0)))} мин</span></span>`}</article>`
+    ${!compact && html`<span class="today-meta">${cards.some(card => card.daily) && html`<${Expires} />`}<span>${Math.max(1, Math.round(cards.reduce((sum, card) => sum + card.minutes, 0)))} мин</span></span>`}</article>`
 }
 
 /** Список дел. Разговор, подарок и просьба одного соседа собираются в один визит. */
@@ -72,8 +73,10 @@ function Details({ card, close }) {
     ${card.needs.length > 0 && html`<div class="stack tight"><h3>Не хватает</h3>${card.needs.map(need => html`<div class="row between"><span>${need.name}</span><span class="strong nowrap">${num(need.qty)}</span></div>`)}</div>`}
     ${card.facts.length > 0 && html`<div class="row wrap">${card.facts.map(id => html`<${Fact} key=${id} id=${id} named />`)}</div>`}
     <div class="row wrap">${!card.blocked && html`<${Button} kind="leaf" icon="check-circle" onClick=${() => finish(card)}>Готово<//>`}
-      ${!isCompact && html`<${Button} icon="arrow-right" href=${'#' + card.route.replace(/^#/, '')}>Открыть раздел<//>`}</div>`
+      <${Button} icon="arrow-right" href=${'#' + card.route.replace(/^#/, '')}>Открыть раздел<//></div>`
 }
+
+export const openCodes = () => openSheet('Промокоды', () => html`<${Codes} />`)
 
 const HEIGHT = 216
 /** Высота поверхности планеты в пикселях от верха картинки. share: место по ширине от 0 до 1 */
@@ -83,7 +86,6 @@ const TREES = [['tree-evergreen', 0.045, 58], ['house-simple', 0.115, 62], ['tre
 /** Горизонт: солнце или луна идёт по небу от сброса до сброса, соседи стоят на планете. */
 function Horizon({ data, codes }) {
   useNow()
-  const desktop = useApi('/desktop/status').data
   const { clock, residents } = data
   const since = 1 - Math.max(0, new Date(clock.next_reset) - Date.now()) / 86400000
   const half = Math.min(1, Math.max(0, (clock.is_day ? since : since - 0.5) * 2))
@@ -105,17 +107,16 @@ function Horizon({ data, codes }) {
     ${residents.map((person, i) => html`<button type="button" key=${person.id} class="today-walker" style=${{ left: place(i) * 100 + '%', top: surface(place(i)) + 7 + 'px' }} title=${person.ru} onClick=${() => go('/neighbors/' + person.id)}>
       <${Person} person=${person} size=${residents.length > 7 ? 52 : 62} /><span class=${cls('today-dot', !busy(person) && 'ok')}><${Icon} name=${busy(person) ? 'dots-three' : 'check'} /></span></button>`)}
     <div class="today-dock">
-      <${Button} small icon="ticket" onClick=${() => openSheet('Промокоды', () => html`<${Codes} />`)}>Промокоды ${codes > 0 && html`<span class="count">${codes}</span>`}<//>
+      <${Button} small icon="ticket" onClick=${openCodes}>Промокоды ${codes > 0 && html`<span class="count">${codes}</span>`}<//>
       <${Button} small icon="snowflake" href="#/tasks">Сезон и базар<//>
       <${Button} small icon="storefront" href="#/market">Торговля<//>
-      ${desktop?.available && html`<${Button} small icon="picture-in-picture" title="Открыть панель поверх игры" onClick=${() => act('/desktop/compact', { show: true }, null)}>Панель<//>`}
     </div></section>`
 }
 
 export function Shopping({ rows, known }) {
   const [all, showAll] = useState(false)
   const shown = all ? rows : rows.slice(0, 7)
-  return html`<${Card} title="Купить и собрать" icon="basket" aside=${rows.length > 0 && html`<${Badge}>${rows.filter(row => !row.got).length}<//>`}>
+  return html`<${Card} title="Купить и собрать" icon="basket" class="area-goods" aside=${rows.length > 0 && html`<${Badge}>${rows.filter(row => !row.got).length}<//>`}>
     ${rows.length === 0 ? html`<p class="muted">${known ? 'Для сегодняшних дел всего хватает.' : 'Список появится, когда Петитка узнает, что лежит в сумке.'}</p>` : html`<div>${shown.map(row => html`<div key=${row.key} class=${cls('today-buy', row.got && 'got')}>
       <button type="button" class=${cls('today-tick', row.got && 'on')} aria-pressed=${row.got} aria-label=${'Есть: ' + row.item.ru} onClick=${() => act('/today/got', { key: row.key, on: !row.got }, null)}><${Icon} name="check" size="13px" /></button>
       <button type="button" class=${'item-dot q' + (row.item.rarity || 1)} title=${row.item.ru} onClick=${() => row.fits.length ? openSheet(row.item.ru, () => html`<p class="muted">Подойдёт любое из этого:</p><div class="tiles">${row.fits.map(item => html`<${Item} key=${item.id} item=${item} />`)}</div>`) : openItem(row.item.id)}><${Art} item=${row.item} /></button>
@@ -139,6 +140,12 @@ export default function Today({ args = [] }) {
   useEffect(() => {
     if (args[0] === 'shopping' && state.data) document.querySelector('.today-shopping')?.scrollIntoView({ block: 'start' })
   }, [args[0], !!state.data])
+  useEffect(() => {
+    if (args[0] !== 'codes') return
+    // Смена адреса закрывает листы, поэтому открываем после неё.
+    addEventListener('hashchange', () => setTimeout(openCodes), { once: true })
+    location.replace('#/today')
+  }, [args[0]])
   const choose = minutes => act('/settings/save', { minutes }, null)
   const fold = (key, title, cards) => cards.length > 0 && html`<div><button type="button" class="today-more" aria-expanded=${open === key} onClick=${() => toggle(open === key ? '' : key)}>
     <${Icon} name=${open === key ? 'caret-up' : 'caret-down'} />${title} <span class="muted">${cards.length}</span></button>
@@ -152,13 +159,13 @@ export default function Today({ args = [] }) {
           <span class="muted">${data.now.length ? `${count(data.now.length, 'дело', 'дела', 'дел')}, около ${count(total, 'минуты', 'минут', 'минут')}` : ''}</span></div>
         <${Broken} names=${data.broken} />
         ${!empty && !data.residents.length && html`<${Card} flat><div class="row top"><${Icon} name="users-three" size="26px" /><div class="grow stack tight"><div class="strong">Кто живёт на вашей планете?</div>
-          <div class="muted small">Отметьте соседей, и здесь появятся подарки, просьбы и совместные ужины.</div><div><${Button} small icon="users-three" href="#/neighbors">Отметить соседей<//></div></div></div><//>`}
+          <div class="muted small">Появятся подарки, просьбы и ужины.</div><div><${Button} small icon="users-three" href="#/neighbors">Отметить соседей<//></div></div></div><//>`}
         ${!empty && !data.freshness.stock && html`<${Card} flat><div class="row top"><${Icon} name="backpack" size="26px" /><div class="grow stack tight"><div class="strong">Что лежит в сумке?</div>
-          <div class="muted small">Без запасов Петитка не советует подарки и блюда наугад. Хватит снимка экрана с открытой сумкой.</div><div><${Button} small icon="scan" href="#/import">Показать сумку<//></div></div></div><//>`}
+          <div class="muted small">Хватит снимка экрана с открытой сумкой.</div><div><${Button} small icon="scan" href="#/import">Показать сумку<//></div></div></div><//>`}
         ${data.now.length > 0 && html`<${Actions} cards=${data.now} />`}
         ${empty && (data.done.length ? html`<${Empty} icon="confetti" title="На сегодня всё">Новый игровой день начнётся через ${left(data.clock.next_reset)}.<//>`
           : html`<${Empty} icon="scan" title="Покажите Петитке свою планету" action=${html`<${Button} kind="main" icon="scan" href="#/import">Добавить снимок сумки<//>`}>Нужны соседи и запасы. Хватит снимка экрана с открытой сумкой, остальное можно отметить парой нажатий.<//>`)}
-        ${!empty && !data.now.length && html`<p class="muted">В это время ничего не помещается. Выберите больше минут или загляните ниже.</p>`}
+        ${!empty && !data.now.length && html`<p class="muted">Ничего не помещается. Выберите больше минут.</p>`}
         ${fold('later', 'Если останется время', data.later)}${fold('blocked', 'Ждёт материалов', data.blocked)}
         ${data.done.length > 0 && html`<div><button type="button" class="today-more" aria-expanded=${open === 'done'} onClick=${() => toggle(open === 'done' ? '' : 'done')}><${Icon} name=${open === 'done' ? 'caret-up' : 'caret-down'} />Сделано сегодня <span class="muted">${data.done.length}</span></button>
           ${open === 'done' && html`<div class="stack tight">${data.done.map(row => html`<div class="row" key=${row.id}><button type="button" class="today-check on" title="Снять отметку" aria-label=${'Снять отметку: ' + row.title} onClick=${() => act('/today/undone', { id: row.id }, 'Отметка снята')}><${Icon} name="check" /></button><span class="muted">${row.title}</span></div>`)}</div>`}</div>`}
@@ -177,12 +184,12 @@ function Goals({ goals, pin }) {
     ${goals.map(goal => html`<div class="row" key=${goal.goal}>
     <button type="button" class="item-row grow" onClick=${() => goal.type === 'item' ? openItem(goal.id) : go(routes[goal.type] + (routes[goal.type].endsWith('/') ? goal.id : ''))}>
       <span class=${'item-dot q' + (goal.item.rarity || 1)}><${Art} item=${goal.item} /></span><span class="grow strong">${goal.item.ru}${goal.qty > 1 ? ` × ${goal.qty}` : ''}</span></button>
-    <${Button} kind="ghost" small icon="push-pin" title="Закрепить на панели" aria-pressed=${pin?.goal === goal.goal}
+    <${Button} kind="ghost" small icon="push-pin" title="Закрепить в оверлее" aria-pressed=${pin?.goal === goal.goal}
       onClick=${() => pin?.goal === goal.goal ? editPin() : act('/today/pin', { goal: goal.goal }, 'Цель закреплена')} />
     <${Button} kind="ghost" small icon="x" title="Убрать цель" onClick=${() => act('/today/goal/remove', { goal: goal.goal }, 'Цель убрана')} /></div>`)}<//>`
 }
 
-function useNews() {
+export function useNews() {
   const state = useApi('/today/news')
   const now = useNow()
   if (!state.data) return state
@@ -252,7 +259,7 @@ function CodeRow({ row }) {
 export function Codes() {
   const state = useNews(), job = useJob('codes')
   const [filter, select] = useState('all')
-  const status = job?.running ? 'Проверяю промокоды…' : job?.error || 'Автопроверка каждые 4 часа.'
+  const status = job?.running ? 'Проверяю промокоды…' : job?.error
   return html`<${Load} from=${state}>${data => {
     const used = data.codes.filter(row => row.used)
     const groups = [
@@ -267,7 +274,7 @@ export function Codes() {
       <div class="strong">Miracle Parade</div>
       <div class="muted">${data.codes_checked ? `Обновлено ${date(data.updated)} в ${time(data.updated)}` : `Справочник от ${date(data.updated)}`}</div>
     </div><${Button} small icon="arrows-clockwise" busy=${job?.running} onClick=${() => act('/today/codes/refresh', {}, null)}>Обновить<//></div>
-    <p class="muted small" role="status">${status} ${data.codes.length ? 'После активации отметьте «Введён».' : 'Сейчас нет действующих промокодов.'}</p>
+    <p class="muted small" role="status">${status || (!data.codes.length && 'Сейчас нет действующих промокодов.')}</p>
     ${!!data.codes.length && html`<div class="row wrap between"><span class="strong small">Осталось ${data.codes.length - used.length} из ${data.codes.length}</span>
       <select class="input code-filter" aria-label="Какие промокоды показать" value=${filter} onChange=${e => select(e.target.value)}>
         ${groups.map(([id, title, list]) => html`<option value=${id}>${title} · ${list.length}</option>`)}</select></div>`}

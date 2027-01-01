@@ -2,7 +2,7 @@
 import { html, useState, useApi, useJob, Load, Page, Card, Segments, Button, Switch, Stepper, Icon, Badge, Bar, Out, act, post, upload, download, toast,
   confirm, openSheet, openFact, ago, date, time, num, count, left, serverTime, useNow, useEffect, useRef, get } from '../kit.js'
 import { voiceSearch } from '../voice.js'
-import { useDesktop, PanelOptions } from '../panel.js'
+import { useDesktop, openOverlay, PanelOptions } from '../panel.js'
 
 const save = (fields, text = null) => act('/settings/save', fields, text)
 const Line = ({ title, note, children }) => html`<div class="set-line"><div><div class="strong">${title}</div>${note && html`<div class="muted small">${note}</div>`}</div><div class="row wrap" style="justify-content:flex-end">${children}</div></div>`
@@ -55,20 +55,19 @@ function Capture() {
   if (!state.data?.available) return null
   const { data, reload } = state
   const run = async (path, body, text) => { await act(path, body, text); reload() }
-  const toggle = () => act('/desktop/compact', { show: !data.compact }, null)
-  return html`<${Card} title="Панель рядом с игрой" icon="picture-in-picture"
+  const toggle = () => data.compact ? act('/desktop/compact', { show: false }, null) : openOverlay()
+  return html`<${Card} title="Оверлей поверх игры" icon="picture-in-picture"
     aside=${html`<${Button} small kind=${data.compact ? 'soft' : 'main'} onClick=${toggle}>${data.compact ? 'Закрыть' : 'Открыть'}<//>`}>
-    <${Line} title="Показать или скрыть" note=${data.panel_error || 'Сочетание работает и в игре. Открытый раздел сохранится.'}>
+    <${Line} title="Окно в оверлей и обратно" note=${data.swap_error}>
+      <${Hotkey} target="swap" hotkey=${data.swap_hotkey} reload=${reload} /><//>
+    <${Line} title="Показать или скрыть" note=${data.panel_error}>
       <${Hotkey} target="panel" hotkey=${data.panel_hotkey} reload=${reload} /><//>
     <${PanelOptions} desktop=${data} />
-    <p class="muted small">${data.buttons
-      ? 'При 100% между кнопками видна игра. Нажатия проходят сквозь фон при любой прозрачности.'
-      : 'Включите «Только кнопки», чтобы сделать фон прозрачным. В обычном режиме можно изменить размер окна.'}</p>
   <//><${Card} title="Во время игры" icon="game-controller">
-    <${Line} title="Снимок по клавише" note=${data.error || 'Снимок сразу попадает в импорт, игра не сворачивается.'}><${Hotkey} hotkey=${data.hotkey} reload=${reload} /><//>
-    <${Line} title="Область снимка" note=${data.region ? 'Снимается выбранная часть окна игры.' : 'Снимается всё окно игры.'}>
+    <${Line} title="Снимок по клавише" note=${data.error}><${Hotkey} hotkey=${data.hotkey} reload=${reload} /><//>
+    <${Line} title="Область снимка" note=${data.region ? 'Выбранная часть окна игры' : 'Всё окно игры'}>
       ${data.region && html`<${Button} small kind="ghost" onClick=${() => run('/desktop/region', { action: 'clear' }, 'Снова снимается всё окно')}>Всё окно<//>`}<${Button} small icon="selection" onClick=${() => run('/desktop/region', { action: 'select' }, null)}>Выбрать<//><//>
-    <${Line} title="Ярлык" note="Чтобы запускать Петитку с рабочего стола."><${Button} small icon="app-window" onClick=${() => act('/desktop/shortcut', { place: 'desktop' }, 'Ярлык на рабочем столе')}>Создать<//><//><//>`
+    <${Line} title="Ярлык на рабочем столе"><${Button} small icon="app-window" onClick=${() => act('/desktop/shortcut', { place: 'desktop' }, 'Ярлык на рабочем столе')}>Создать<//><//><//>`
 }
 
 function Speech() {
@@ -76,10 +75,10 @@ function Speech() {
   useEffect(() => { get('/voice/status').then(result => set(result.ready), () => set(false)) }, [])
   const install = async () => { if (await act('/voice/prepare', {}, 'Диктовка готова')) set(true) }
   return html`<${Card} title="Голосовой ввод" icon="microphone">
-    <${Line} title="Telegram TinyASR" note=${ready ? 'Готово к работе без интернета. Записи не сохраняются.' : 'Модель занимает 35 МБ. Речь обрабатывается на компьютере.'}>
+    <${Line} title="Telegram TinyASR" note=${ready ? 'Работает без интернета, записи не сохраняются' : '35 МБ, работает без интернета'}>
       ${ready ? html`<${Button} small icon="microphone" onClick=${voiceSearch}>Попробовать<//>`
         : html`<${Button} small icon="cloud-arrow-down" disabled=${ready === null} onClick=${install}>Скачать<//>`}<//>
-    <p class="small muted">Нажмите микрофон рядом с полем или <kbd>Alt</kbd> + <kbd>M</kbd>. Для количества сначала нажмите на число. Вне поля назовите предмет или скажите «открой рынок».</p>
+    <p class="small muted"><kbd>Alt</kbd> + <kbd>M</kbd>, затем назовите предмет, число или раздел: «открой рынок».</p>
   <//>`
 }
 
@@ -87,9 +86,7 @@ function Reminders({ settings }) {
   return html`<${Card} title="Уведомления и цены" icon="bell">
     <${Switch} on=${settings.notify_codes} onChange=${notify_codes => save({ notify_codes })}>Новые промокоды<//>
     <${Switch} on=${settings.notify_season} onChange=${notify_season => save({ notify_season })}>Кого ещё успеть поймать<//>
-    <p class="small muted">Петитка проверяет коды каждые 4 часа и напоминает о существах за неделю и за сутки до смены сезона. Окно можно свернуть.</p>
-    <${Switch} on=${settings.auto_prices} onChange=${auto_prices => save({ auto_prices })}>Собирать цены в фоне<//>
-    <p class="small muted">После первого просмотра цен Петитка раз в час записывает цены на вашем сервере, пока программа открыта. На графике видна последняя неделя.</p>
+    <${Switch} on=${settings.auto_prices} onChange=${auto_prices => save({ auto_prices })}>Записывать цены раз в час<//>
   <//>`
 }
 
@@ -101,17 +98,17 @@ function Copies({ data }) {
     if (!chosen) return
     try { const answer = await upload('/settings/restore', chosen); toast(`Восстановлено: ${count(answer.records, 'запись', 'записи', 'записей')}`, { undo: answer.change_id }) } catch (error) { toast(error.message, { bad: true }) }
   }
-  const old = () => openSheet('Автоматические копии', close => html`<p class="muted">Петитка хранит последние семь ежедневных копий. Перед обновлением или очисткой создаёт отдельную копию.</p>${data.copies.length === 0 && html`<p>Первая копия появится завтра.</p>`}
+  const old = () => openSheet('Автоматические копии', close => html`<p class="muted">Хранятся последние семь дней.</p>${data.copies.length === 0 && html`<p>Первая копия появится завтра.</p>`}
     ${data.copies.map(copy => html`<${Line} key=${copy.name} title=${copy.name.replace('.petitka', '')} note=${`${date(copy.at)}, ${time(copy.at)}`}><${Button} small onClick=${async () => { if (await act('/settings/restore-copy', { name: copy.name }, 'Копия восстановлена')) close() }}>Вернуть<//><//>`)}`)
-  const sample = html`<${Line} title="Пример планеты" note="Посмотреть, как всё выглядит с данными. Ваши записи не меняются."><${Button} small icon="planet" onClick=${() => act('/settings/demo', { on: !data.demo }, null)}>${data.demo ? 'Вернуться к своей' : 'Посмотреть'}<//><//>`
-  if (data.demo) return html`<${Card} title="Мои данные" icon="floppy-disk"><p class="muted small">Сейчас открыт пример. Копии, история и очистка появятся, когда вернётесь к своей планете.</p>${sample}<//>`
-  return html`<${Card} title="Мои данные" icon="floppy-disk"><p class="muted small">${count(data.records, 'запись', 'записи', 'записей')} на этом компьютере. Никуда не отправляются.</p>
-    <${Line} title="Резервная копия" note="Один файл. Его можно перенести на другой компьютер."><${Button} small icon="download-simple" onClick=${() => download('/settings/backup')}>Сохранить<//>
+  const sample = html`<${Line} title="Пример планеты" note="Ваши записи не меняются"><${Button} small icon="planet" onClick=${() => act('/settings/demo', { on: !data.demo }, null)}>${data.demo ? 'Вернуться к своей' : 'Посмотреть'}<//><//>`
+  if (data.demo) return html`<${Card} title="Мои данные" icon="floppy-disk"><p class="muted small">Сейчас открыт пример.</p>${sample}<//>`
+  return html`<${Card} title="Мои данные" icon="floppy-disk"><p class="muted small">${count(data.records, 'запись', 'записи', 'записей')} только на этом компьютере</p>
+    <${Line} title="Резервная копия"><${Button} small icon="download-simple" onClick=${() => download('/settings/backup')}>Сохранить<//>
       <${Button} small icon="upload-simple" onClick=${() => file.current.click()}>Восстановить<//><input type="file" accept=".petitka" hidden ref=${file} onChange=${restore} /><//>
     <${Line} title="Автоматические копии" note=${data.copies.length ? `Последняя: ${date(data.copies[0].at)}` : 'Раз в день при запуске'}><${Button} small onClick=${old}>Показать<//><//>
-    <${Line} title="История изменений" note="Любую правку и импорт можно отменить."><${Button} small icon="arrow-counter-clockwise" onClick=${() => openSheet('История изменений', () => html`<${History} />`)}>Открыть<//><//>
+    <${Line} title="История изменений"><${Button} small icon="arrow-counter-clockwise" onClick=${() => openSheet('История изменений', () => html`<${History} />`)}>Открыть<//><//>
     ${sample}
-    <${Line} title="Начать заново" note="Очистит всё, кроме настроек. Копия сохранится автоматически."><${Button} small kind="danger" onClick=${() => confirm('Очистить все данные?', 'Запасы, соседи, коллекции, участки и цели станут пустыми. Перед этим сохранится копия.', 'Очистить', () => act('/settings/wipe', {}, 'Данные очищены'))}>Очистить<//><//><//>`
+    <${Line} title="Начать заново" note="Очистит всё, кроме настроек. Копия сохранится."><${Button} small kind="danger" onClick=${() => confirm('Очистить все данные?', 'Запасы, соседи, коллекции, участки и цели станут пустыми. Перед этим сохранится копия.', 'Очистить', () => act('/settings/wipe', {}, 'Данные очищены'))}>Очистить<//><//><//>`
 }
 
 function Update({ data }) {
@@ -123,7 +120,7 @@ function Update({ data }) {
     const note = data.demo ? 'Для обновления вернитесь к своей планете.'
       : job?.result?.newer ? 'Перезапускаю Петитку…'
       : job?.result ? 'У вас последняя версия.'
-      : 'Если есть новая версия, Петитка сохранит копию записей и перезапустится. Прежняя версия останется в отдельной папке рядом.'
+      : 'Записи сохранятся, программа перезапустится'
     return html`<${Line} title=${title} note=${note}>
       <${Button} small kind="leaf" icon="arrows-clockwise" busy=${job?.running} disabled=${data.demo || job?.result?.newer} onClick=${install}>Обновить Петитку<//><//>
       <div aria-live="polite"><${JobLine} job=${job} />
@@ -132,7 +129,7 @@ function Update({ data }) {
       </div>`
   }
   const check = async () => { try { setVersion(await post('/settings/update')) } catch (error) { toast(error.message, { bad: true }) } }
-  const note = version ? version.newer ? `Есть версия ${version.latest}.` : 'У вас последняя версия.' : 'Установка в один клик доступна в распакованной версии для Windows.'
+  const note = version ? version.newer ? `Есть версия ${version.latest}.` : 'У вас последняя версия.' : null
   return html`<${Line} title=${title} note=${note}>
     ${version?.newer ? html`<${Button} small kind="leaf" onClick=${() => post('/desktop/open', { url: version.url }).catch(() => open(version.url, '_blank'))}>Скачать<//>` : html`<${Button} small onClick=${check}>Проверить<//>`}<//>`
 }
@@ -141,12 +138,12 @@ function Book({ data }) {
   const icons = useJob('icons'), catalog = useJob('catalog')
   const start = path => post(path).catch(error => toast(error.message, { bad: true }))
   return html`<${Card} title="Справочник и обновления" icon="book-open-text">
-    <${Line} title="Справочник игры" note=${`${count(data.catalog.counts.items, 'предмет', 'предмета', 'предметов')}, данные от ${date(data.catalog.built_at)}. Обновление не меняет ваш прогресс.`}><${Button} small icon="arrows-clockwise" busy=${catalog?.running} onClick=${() => start('/settings/catalog')}>Обновить<//><//><${JobLine} job=${catalog} />
-    <${Line} title="Картинки предметов" note=${data.icons.missing ? `Скачано ${num(data.icons.total - data.icons.missing)} из ${num(data.icons.total)}` : 'Все на месте, интернет для них больше не нужен.'}>${data.icons.missing > 0 && html`<${Button} small icon="cloud-arrow-down" busy=${icons?.running} onClick=${() => start('/settings/icons')}>Скачать<//>`}<//><${JobLine} job=${icons} />
+    <${Line} title="Справочник игры" note=${`${count(data.catalog.counts.items, 'предмет', 'предмета', 'предметов')}, данные от ${date(data.catalog.built_at)}`}><${Button} small icon="arrows-clockwise" busy=${catalog?.running} onClick=${() => start('/settings/catalog')}>Обновить<//><//><${JobLine} job=${catalog} />
+    <${Line} title="Картинки предметов" note=${data.icons.missing ? `Скачано ${num(data.icons.total - data.icons.missing)} из ${num(data.icons.total)}` : 'Все на месте'}>${data.icons.missing > 0 && html`<${Button} small icon="cloud-arrow-down" busy=${icons?.running} onClick=${() => start('/settings/icons')}>Скачать<//>`}<//><${JobLine} job=${icons} />
     <${Update} data=${data} />
-    <${Line} title="Откуда взяты правила" note="Источники и степень уверенности для каждой механики."><${Button} small icon="seal-check" onClick=${() => openSheet('Правила игры', () => html`<${Facts} />`)}>Открыть<//><//>
-    <${Line} title="Журнал ошибок" note="Пригодится, если что-то сломалось."><${Button} small onClick=${() => download('/settings/log')}>Сохранить<//><//>
-    <p class="muted small">Данные игры: <${Out} href="https://miracleparade.com">Miracle Parade<//>. Часть расчётов: <${Out} href="https://github.com/Wolfsblvt/petit-mcp">petit-mcp<//>. Код Петитки открыт: <${Out} href="https://github.com/Le-Who/petitka">GitHub<//>, лицензия AGPL-3.0. Это неофициальное приложение, оно не связано с HoYoverse.</p><//>`
+    <${Line} title="Откуда взяты правила"><${Button} small icon="seal-check" onClick=${() => openSheet('Правила игры', () => html`<${Facts} />`)}>Открыть<//><//>
+    <${Line} title="Журнал ошибок"><${Button} small onClick=${() => download('/settings/log')}>Сохранить<//><//>
+    <p class="muted small">Данные игры: <${Out} href="https://miracleparade.com">Miracle Parade<//>. Часть расчётов: <${Out} href="https://github.com/Wolfsblvt/petit-mcp">petit-mcp<//>. Код Петитки открыт: <${Out} href="https://github.com/Le-Who/petitka">GitHub<//>, лицензия AGPL-3.0. Приложение неофициальное и не связано с HoYoverse.</p><//>`
 }
 
 export default function Settings() {
@@ -154,11 +151,11 @@ export default function Settings() {
   const state = useApi('/settings/all')
   return html`<${Page} title="Настройки"><${Load} from=${state}>${data => {
     const { settings, clock } = data
-    const level = (key, title, note, max) => html`<${Line} title=${title} note=${note}><${Stepper} value=${settings[key]} min=${1} max=${max} label=${title} clear onChange=${value => save({ [key]: value })} /><//>`
+    const level = (key, title, max) => html`<${Line} title=${title}><${Stepper} value=${settings[key]} min=${1} max=${max} label=${title} clear onChange=${value => save({ [key]: value })} /><//>`
     return html`<div class="cols" style="--min:430px">
       <div class="stack loose"><${Card} title="Моя игра" icon="planet">
         <${Line} title="Сервер" note=${`Сейчас там ${serverTime(clock)}, новый день через ${left(clock.next_reset)}`}><select class="input" style="width:auto" aria-label="Сервер" value=${settings.server} onChange=${event => save({ server: event.target.value })}>${data.servers.map(([key, name]) => html`<option value=${key} key=${key}>${name}</option>`)}</select><//>
-        ${level('chef_level', 'Уровень повара', 'Какие блюда уже доступны', 10)}${level('farm_level', 'Уровень фермерства', 'Какие сорта урожая открыты', 12)}<//>
+        ${level('chef_level', 'Уровень повара', 10)}${level('farm_level', 'Уровень фермерства', 12)}<//>
         <${Card} title="Вид" icon="paint-brush"><${Line} title="Тема"><${Segments} label="Тема" value=${settings.theme} onChange=${theme => { window.setTheme(theme); save({ theme }) }} options=${[['day', 'День', 'sun'], ['night', 'Ночь', 'moon'], ['auto', 'Как в Windows']]} /><//><//><${Capture} /><${Speech} /></div>
       <div class="stack loose">${data.desktop && html`<${Reminders} settings=${settings} />`}
         <${Copies} data=${data} /><${Book} data=${data} /></div></div>`

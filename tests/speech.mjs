@@ -21,7 +21,10 @@ test('У каждой команды есть явный адрес, обычн�
   assert.deepEqual(voiceAction('Где продать рис?'), { route: '/market/crops/' + encodeURIComponent('рис') })
   assert.deepEqual(voiceAction('Найди Белый амур.'), { query: 'Белый амур' })
   assert.deepEqual(voiceAction('Рыночная сумка.'), { query: 'Рыночная сумка' })
-  assert.deepEqual(voiceAction('Соседи', true), { query: 'Соседи' })
+  assert.deepEqual(voiceAction('Соседи', true), { route: '/neighbors' })
+  assert.deepEqual(voiceAction('Кого поймать?', true), { route: '/catch' })
+  assert.deepEqual(voiceAction('Настройки', true), { route: '/setup' })
+  assert.deepEqual(voiceAction('Настройки'), { route: '/settings' })
   assert.deepEqual(voiceAction('Удали запасы.'), { query: 'Удали запасы' })
 })
 

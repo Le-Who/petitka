@@ -29,13 +29,13 @@ const ORIGIN = { shop: 'семена у Гленна', islet: 'кусты с о�
 function Catalogue() {
   const state = useApi('/flowers/list')
   const [filter, setFilter] = useState('all'), [on, mark] = useState(false)
-  return html`<${Page} title="Цветы" note=${state.data && (state.data.have ? `Растёт ${count(state.data.have, 'цвет', 'цвета', 'цветов')} из ${state.data.total}. Срезанные цветы считаются отдельно, в сумке.` : 'Включите «Отмечать кусты» и нажмите на цветы, которые растут в саду.')} aside=${html`<${Tabs} value="" />`}>
+  return html`<${Page} title="Цветы" note=${state.data && (state.data.have ? `Растёт ${count(state.data.have, 'цвет', 'цвета', 'цветов')} из ${state.data.total}` : 'Включите «Отмечать кусты» и нажмите на цветы, которые растут в саду.')} aside=${html`<${Tabs} value="" />`}>
     <${Load} from=${state}>${data => {
       const test = FILTERS.find(([key]) => key === filter)[2]
       const rows = data.species.map(row => ({ ...row, shown: row.colours.filter(test) })).filter(row => row.shown.length)
       return html`<${Goals} data=${data} />
         <${Section} title="Все цвета" aside=${html`<${Switch} on=${on} onChange=${mark}>Отмечать кусты<//>`}
-          note=${on ? 'Нажмите на цветок, который растёт у вас в саду. Число можно поправить под картинкой.' : 'Нажмите на цветок, чтобы увидеть, как его получить.'}>
+          note=${on && 'Нажмите на то, что растёт в саду'}>
           <div class="row wrap">${FILTERS.map(([key, text, check]) => html`<${Chip} key=${key} on=${filter === key} onClick=${() => setFilter(key)}>${text}
             <span class="muted">${data.species.flatMap(row => row.colours).filter(check).length}</span><//>`)}</div>
           ${rows.length ? html`<div class="card flowers-book">${rows.map(row => html`<${Species} key=${row.id} row=${row} save=${on && savePlants} />`)}</div>`
@@ -55,7 +55,7 @@ const Species = ({ row, save }) => html`<div class="flowers-species">
 const Goals = ({ data }) => html`<div class="cols" style="--min:360px">
   <${Card} title="Мои цели" icon="target">${data.goals.length ? data.goals.map(row => html`<${ItemRow} key=${row.goal} item=${row.item} onClick=${() => go('/flowers/' + row.item.id)}
       note=${row.next ? row.next.blocked || row.next.title : row.plants >= row.qty ? 'Уже растёт' : 'Ждём бутон на клумбе'}><${Icon} name="caret-right" /><//>`)
-    : html`<p class="muted">Откройте любой цвет и нажмите «Хочу этот цвет». Петитка покажет самый короткий путь и напомнит о каждом шаге.</p>`}<//>
+    : html`<p class="muted">Откройте цветок и нажмите «Хочу этот цвет».</p>`}<//>
   <${Card} title="Можно вывести сейчас" icon="sparkle">${data.ready.length ? html`<div class="flowers-mixes">${data.ready.slice(0, 6).map(row => html`<button type="button" class="flowers-mix"
       onClick=${() => go(newPlot(row.pair))} title=${`${row.a.ru} и ${low(row.b.ru)}: посадить`}><${Mix} ...${row} /><span class="small strong grow">${row.result.ru}</span></button>`)}</div>`
     : html`<p class="muted">${data.marked ? 'Из отмеченных кустов новых пар не складывается. Отметьте другие цвета или купите семена.' : 'Включите «Отмечать кусты», нажмите на цветы из своего сада, и здесь появятся новые цвета.'}</p>`}<//></div>`
@@ -87,8 +87,7 @@ function Mine({ item }) {
   const spare = (item.plants || 0) - item.reserve, worn = item.wear && item.harvests >= item.wear - 1
   return html`<div class="stack loose"><${Card} title="В саду" icon="potted-plant">
       <div class="row between"><span>Кустов растёт</span><${Stepper} value=${item.plants} max=${999} label="Кустов в саду" onChange=${qty => savePlants(item, qty)} /></div>
-      ${item.wear && html`<div class="row between"><span>Не срезать</span><${Stepper} value=${item.reserve} max=${999} label="Сколько кустов не срезать" onChange=${reserve => act('/flowers/reserve', { id: item.id, reserve }, null)} /></div>
-        <p class="small muted">Из запасных кустов цвет разводят заново, если остальные станут обычными.</p>`}<//>
+      ${item.wear && html`<div class="row between"><span>Не срезать</span><${Stepper} value=${item.reserve} max=${999} label="Сколько кустов не срезать" onChange=${reserve => act('/flowers/reserve', { id: item.id, reserve }, null)} /></div>`}<//>
     <${Card} title="Срезанные цветы" icon="backpack"><div class="row between"><span>В сумке</span><span class="strong">${item.cut == null ? 'неизвестно' : num(item.cut)}</span></div>
       ${item.wear && item.plants > 0 && html`<div class="stack tight"><div class="row between small"><span>Сборов с этих кустов</span><span class="strong">${item.harvests}</span></div>
         <div class="flowers-cuts" role="img" aria-label=${`${item.harvests} из ${item.wear}`}>${Array.from({ length: item.wear }, (_, n) => html`<i class=${cls(n < item.harvests && 'on', n >= item.wear - 2 && 'late')}></i>`)}</div>
@@ -97,7 +96,7 @@ function Mine({ item }) {
       ${item.plants > 0 && html`<div class="row wrap">${spare <= 0 ? html`<span class="small muted">Все кусты в запасе, срезать нечего.</span>`
           : !worn && html`<${Button} small icon="scissors" onClick=${() => act('/flowers/harvest', { id: item.id, qty: spare }, `Срезано: ${spare}`)}>Срезать ${spare}<//>`}
         ${item.harvests > 0 && html`<${Button} small kind="ghost" onClick=${() => openFaded(item)}>Цвет пропал<//>`}</div>`}
-      <p class="small muted">Срезанный цветок посадить нельзя. Чтобы перенести куст, выкопайте его лопатой.</p><//></div>`
+      <p class="small muted">Срезанный цветок не посадить. Куст переносят лопатой.</p><//></div>`
 }
 
 const openFaded = item => openSheet('Что случилось с кустом', close => html`<div class="stack"><${Button} wide onClick=${() => { close(); act('/flowers/faded', { id: item.id }, 'Одним кустом меньше') }}>Один куст стал обычного цвета<//>
@@ -124,7 +123,7 @@ function Chain({ data, route, turn, setTurn, group, setGroup }) {
         <${Badge} tone="sun" icon="clock">не раньше чем через ${days(route.days)}<//>
         <span class="small muted flowers-chance">Шанс нового цвета: <${Fact} id="flowers.chance" /></span></div>
       <${Why} items=${[...route.why, 'Срок считается так: каждое поколение ждёт хотя бы одну смену дня. Рост из семян и удача добавят ещё, сколько именно, неизвестно.']} icon="info" /><//>
-    <${Section} title="Шаги" aside=${html`<${Segments} label="Размер группы" value=${group} options=${SIZES} onChange=${setGroup} />`} note="Размер группы: чем больше пар, тем больше попыток">
+    <${Section} title="Шаги" aside=${html`<${Segments} label="Размер группы" value=${group} options=${SIZES} onChange=${setGroup} />`}>
       ${(route.shop.length > 0 || route.dig.length > 0) && html`<${Gather} route=${route} />`}
       ${route.steps.map((step, index) => html`<${StepRow} key=${step.result.id} step=${step} group=${group} number=${index + 1} main=${index === first && (data.goal || data.item.plants)} />`)}<//>`
 }
@@ -164,7 +163,7 @@ const Tree = ({ node, root }) => html`<div class="flowers-tree">
 
 function Plots() {
   const state = useApi('/flowers/plots')
-  return html`<${Page} title="Клумбы" note="Полив отмечается одним нажатием и сбрасывается с новым игровым днём." aside=${html`<${Tabs} value="/plots" />
+  return html`<${Page} title="Клумбы" aside=${html`<${Tabs} value="/plots" />
       ${state.data?.plots.length > 0 && html`<${Button} kind="main" icon="plus" href="#/flowers/plots/new">Новая клумба<//>`}`}>
     <${Load} from=${state}>${({ plots }) => plots.length ? html`<div class="cols" style="--min:300px">${plots.map(plot => html`<${PlotCard} key=${plot.id} plot=${plot} />`)}</div>`
       : html`<${Card}><${Empty} icon="shovel" title="Клумб пока нет" action=${html`<${Button} kind="main" icon="plus" href="#/flowers/plots/new">Разметить первую<//>`}>Выберите цвет, который хотите вывести, и я расставлю кусты так, чтобы осталось место для новых и проход с лейкой.<//><//>`}<//><//>`
@@ -236,11 +235,11 @@ function Care({ data, edit }) {
   return html`<${Page} title=${data.name} note=${`Посажена ${date(data.planted)}. ${data.days ? `Прошло ${days(data.days)}.` : 'Первые бутоны возможны завтра.'}`}
     aside=${html`<${Button} kind="ghost" icon="arrow-left" href="#/flowers/plots">Все клумбы<//><${Button} icon="pencil-simple" onClick=${edit}>Изменить<//>
       ${data.watered ? html`<${Badge} tone="water" icon="check">Сегодня полито<//>` : html`<${Water} id=${data.id} kind="main" />`}`}>
-    <div class="split" style="--side:310px"><div class="stack loose"><${Card}><p class="muted">Вырос новый куст? Нажмите на его клетку и выберите цвет.</p>
+    <div class="split" style="--side:310px"><div class="stack loose"><${Card}><p class="muted">Вырос новый куст? Нажмите на клетку.</p>
         <${Grid} plot=${data} onPaint=${tap} label="Клумба" /><${Totals} report=${data.report} /><${Legend} /><//><${Rules} /></div>
       <div class="stack loose"><${Card} title="Может вырасти" icon="sparkle">${data.report.results.length ? data.report.results.map(item => html`<${ItemRow} key=${item.id} item=${item} onClick=${() => go('/flowers/' + item.id)} />`)
           : html`<p class="muted">${data.report.pairs ? 'Свободных мест рядом с парами нет. Выкопайте лишние кусты.' : 'Пары, из которой выходит новый цвет, на клумбе нет.'}</p>`}
-          <p class="small muted">Каждый день это случайность. Часто вырастает копия родителя: выкопайте её, чтобы освободить место. <${Fact} id="flowers.copies" short /></p><//></div></div><//>`
+          <p class="small muted">Часто вырастает копия родителя. Её можно выкопать. <${Fact} id="flowers.copies" short /></p><//></div></div><//>`
 }
 
 function Sprout({ data, cell, close }) {
@@ -308,7 +307,7 @@ function Editor({ data, done }) {
   const chosen = plot.pairs.map(pair => options[pair.join('+')]).filter(Boolean)
   const colours = [...new Map([...chosen.flatMap(row => [row.a, row.b]), ...plot.report.counts, ...(plot.palette[tool] ? [plot.palette[tool]] : [])].map(item => [item.id, item])).values()]
   const pickPair = () => openSheet('Какой цвет вывести', close => html`<${PairList} options=${data.options} chosen=${plot.pairs} pick=${row => { close(); setPairs([...latest.current.pairs, row.pair], row.species) }} />`)
-  return html`<${Page} title=${data.id ? data.name : 'Новая клумба'} note="Отметьте на участке дорожки и препятствия, потом расставьте кусты. Любую клетку можно поправить вручную."
+  return html`<${Page} title=${data.id ? data.name : 'Новая клумба'}
     aside=${html`<${Button} kind="ghost" icon="arrow-left" onClick=${() => data.planted ? done() : go('/flowers/plots')}>${data.planted ? 'Не менять' : 'Все клумбы'}<//>
       ${data.planted ? html`<${Button} kind="main" icon="check" onClick=${() => save(false)}>Сохранить<//>`
         : html`<${Button} icon="floppy-disk" onClick=${() => save(false)}>Сохранить план<//><${Button} kind="main" icon="shovel" disabled=${!plot.report.counts.length} onClick=${() => save(true)}>Уже посажено<//>`}`}>

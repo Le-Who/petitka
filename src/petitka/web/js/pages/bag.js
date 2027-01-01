@@ -1,6 +1,6 @@
 // Сумка: всё, что приложение знает о запасах. Количество меняется прямо здесь.
 import { html, useState, useApi, Load, Page, Segments, Search, Item, ItemRow, Stepper, Button, Chip, Empty, Section,
-  act, openPicker, openItem, num, count, ago } from '../kit.js'
+  act, area, openPicker, openItem, num, count, ago } from '../kit.js'
 
 const SHOW = { all: () => true, free: row => row.free > 0, promised: row => row.promised.length > 0, locked: row => row.locked, old: row => row.stale || !row.sure }
 
@@ -8,7 +8,7 @@ export default function Bag() {
   const state = useApi('/bag/list')
   const [group, setGroup] = useState('all'), [text, type] = useState(''), [show, setShow] = useState('all'), [edit, setEdit] = useState(false)
   const add = () => openPicker({ title: 'Что добавить?', onPick: item => openItem(item.id) })
-  return html`<${Page} title="Сумка" note="Нажмите на предмет, чтобы изменить количество, защитить запас или узнать, кому его подарить."
+  return html`<${Page} title="Сумка"
     aside=${html`<${Button} icon="plus" onClick=${add}>Добавить<//><${Button} kind="main" icon="scan" href="#/import">Снимок сумки<//>`}>
     <${Load} from=${state}>${data => {
       if (!data.rows.length) return html`<${Empty} icon="backpack" title="В сумке пока ничего не отмечено" action=${html`<${Button} icon="plus" onClick=${add}>Добавить вручную<//>`}>Сделайте снимок открытой сумки в игре: Петитка сама прочитает предметы и количества.<//>`
@@ -31,7 +31,7 @@ export default function Bag() {
         ${Object.entries(data.groups).map(([key, title]) => {
           const list = rows.filter(row => row.group === key)
           if (!list.length) return null
-          return html`<${Section} key=${key} title=${title} note=${count(list.length, 'предмет', 'предмета', 'предметов')}>${edit
+          return html`<${Section} key=${key} class=${area(key)} title=${title} note=${count(list.length, 'предмет', 'предмета', 'предметов')}>${edit
             ? html`<div class="cols" style="--min:330px;gap:2px 26px">${list.map(row => html`<div class="bag-row" key=${row.id}><${ItemRow} item=${row} note=${`${row.source}, ${ago(row.observed_at)}`} />
                 <${Stepper} value=${row.qty} label=${'Сколько: ' + row.ru} onChange=${qty => act('/bag/set', { id: row.id, qty }, null)} /></div>`)}</div>`
             : html`<div class="tiles">${list.map(row => html`<${Item} key=${row.id} item=${row} qty=${row.qty} off=${row.qty === 0} mark=${row.locked ? 'lock-simple' : row.stale || !row.sure ? 'clock-countdown' : row.promised.length ? 'hand-coins' : null} />`)}</div>`}<//>`

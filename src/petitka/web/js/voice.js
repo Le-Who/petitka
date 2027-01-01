@@ -1,4 +1,5 @@
-import { html, useState, useRef, useEffect, Icon, Button, get, post, planet, isCompact, dictate, openPicker, openItem, openSheet, go } from './kit.js'
+import { html, useState, useRef, useEffect, Icon, Button, get, post, planet, isCompact, dictate, openPicker, openItem, go, parseRoute } from './kit.js'
+import { windowRoute } from './panel.js'
 import { cleanSpeech, spokenNumber, voiceAction } from './speech.js'
 
 const SECONDS = 30, RATE = 16000
@@ -13,12 +14,12 @@ const PROMPTS = {
 async function quick(text) {
   const { route, query } = voiceAction(text, isCompact)
   if (route === '/codes' && !isCompact) {
-    const { Codes } = await import('./pages/today.js')
-    openSheet('Промокоды', () => html`<${Codes} />`)
+    const { openCodes } = await import('./pages/today.js')
+    openCodes()
   } else if (route) {
-    go(!isCompact && route === '/shopping' ? '/today/shopping' : route)
+    go(isCompact ? route : windowRoute(parseRoute(route)) || route)
   } else {
-    openPicker({ title: 'Поиск по игре', initial: query, keep: true, people: !isCompact, onPick: item => openItem(item.id) })
+    openPicker({ title: 'Поиск по игре', initial: query, keep: true, people: true, onPick: item => openItem(item.id) })
   }
 }
 

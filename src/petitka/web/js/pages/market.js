@@ -87,7 +87,7 @@ function Destinations({ row, section, server, region, island, wanted, query, boa
           ${wanted.has(item.id) && html`<${Badge} tone="leaf" icon="basket">Нужно<//>`}</button>`)}
       </div>`}
       ${!racks && data?.complete === false && html`<p class="small muted">Сейчас доступна только часть предложений.</p>`}
-      <p class="small muted">Скопируйте код. В игре откройте звёздную карту, выберите «Звёздный код» и вставьте его.</p>
+      <p class="small muted">В игре: звёздная карта → «Звёздный код».</p>
       ${available.length > 1 && html`<div class="market-others"><h3>Другие планеты</h3>
         ${available.slice(1).map(offer => html`<div key=${offer.code} class="row between">
           <div class="grow stack tight">${offer.name && html`<span class="small clip" title=${offer.name}>${offer.name}</span>`}
@@ -230,7 +230,7 @@ function Route({ server, region, basket, plan, compact }) {
             onChange=${() => basket.toggleRow(row)} />
             <span>${row.item.ru} × ${num(row.qty)}</span></label>`)}
         </div></details>`}
-      ${!needs.length && html`<p class="small muted">Добавьте товары из справочника или нажмите «Добавить в маршрут» на карточке продавца.</p>`}
+      ${!needs.length && html`<p class="small muted">Пока пусто. Добавьте товар.</p>`}
       ${basket.items.map(item => html`<div class="row" key=${item.id}><${Art} item=${item} size=${32} />
         <span class="grow strong">${item.ru}</span>
         <${Button} small kind="ghost" title=${'Убрать ' + item.ru} icon="x" onClick=${() => basket.toggle(item)} /></div>`)}
@@ -238,10 +238,10 @@ function Route({ server, region, basket, plan, compact }) {
       <${Button} kind="main" icon="path" busy=${busy} disabled=${!needs.length || !plan.data && plan.loading} onClick=${() => { build() }}>
         ${busy ? 'Проверяем коды…' : current ? 'Пересчитать' : 'Построить маршрут'}<//>
       ${busy && html`<${Button} small kind="ghost" onClick=${() => { turn.current++; wait(null) }}>Отмена<//>`}
-      <p class="small muted">Проверим прилавки на Glenn’s Goods и запросим коды товаров Гленна у Miracle Parade.</p>
+      <p class="small muted">Данные: Glenn’s Goods и Miracle Parade.</p>
     </section>
     ${busy ? html`<${Loading} />` : current ? html`<${Itinerary} needs=${needs} snapshot=${current.snapshot} region=${region} compact=${compact} />`
-      : !compact && html`<${Empty} icon="path" title="Куда лететь за покупками">Соберём товары на одних планетах, чтобы сократить число перелётов. Для каждой остановки покажем звёздный код.<//>`}
+      : !compact && html`<${Empty} icon="path" title="Куда лететь за покупками">Меньше перелётов, у каждой остановки звёздный код.<//>`}
   </div>`
 }
 
@@ -286,7 +286,7 @@ function MarketView({ regions, args, compact, plan, scope }) {
     <select class="input" aria-label="Сервер торговли" value=${server} onChange=${e => basket.remember({ server: e.target.value })}>
       ${Object.entries(regions.names).map(([id, name]) => html`<option key=${id} value=${id}>${name}</option>`)}</select></div>`
   return html`<div class=${compact ? 'market-mini stack' : 'market page'}>
-    ${!compact && html`<header class="market-head"><h1>Торговля</h1><p class="muted">${site ? 'Gameta' : 'Найдите товар, сравните цены и скопируйте код планеты.'}</p></header>`}
+    ${!compact && html`<header class="market-head"><h1>Торговля</h1>${site && html`<p class="muted">Gameta</p>`}</header>`}
     ${controls}
     ${server !== regions.home && html`<div><${Badge} tone="sun">Коды другого сервера не подойдут для вашей планеты<//></div>`}
     ${section === 'route' ? html`<${Route} key=${server} region=${region} server=${server} basket=${basket} plan=${plan} compact=${compact} />`

@@ -1,9 +1,12 @@
 // Оболочка: меню, страницы, всплывающие панели и сообщения.
-import { html, render, useState, useEffect, useMemo, useRef, Icon, Button, Loading, Fail, cls, useApi, useRoute, bindOverlay, connect,
-  isCompact, act, planet, Search, Item, Person, Empty, get, go, listen, toast, openPicker, openItem } from './kit.js'
+import { html, render, area, useState, useEffect, useMemo, useRef, Icon, Button, Fail, cls, useApi, useRoute, bindOverlay, connect,
+  isCompact, act, planet, Search, Item, Person, Empty, get, go, parseRoute, listen, toast, openPicker, openItem } from './kit.js'
 import { ItemCard } from './item.js'
 import { Dictation, voiceSearch } from './voice.js'
 import { watchPanelShape } from './panel-shape.js'
+import { Screen } from './screen.js'
+import { OverlayButton } from './overlay.js'
+import { windowRoute } from './panel.js'
 
 const PAGES = [
   ['today', 'Сегодня', 'sun-horizon'], ['tasks', 'Задания', 'list-checks'], ['neighbors', 'Соседи', 'users-three'], ['kitchen', 'Кухня', 'cooking-pot'],
@@ -11,35 +14,16 @@ const PAGES = [
   ['flowers', 'Цветы', 'flower-tulip'], ['farm', 'Огород', 'carrot'],
 ]
 const FOOT = [['import', 'Импорт', 'scan'], ['settings', 'Настройки', 'gear-six']]
-const loaded = {}
-
-function useModule(name) {
-  const [state, set] = useState({ name, page: loaded[name] })
-  useEffect(() => {
-    if (loaded[name]) return set({ name, page: loaded[name] })
-    import(`./pages/${name}.js`).then(
-      module => { loaded[name] = module.default; set({ name, page: module.default }) },
-      error => set({ name, error: error.message }))
-  }, [name])
-  return state.name === name ? state : { name, page: loaded[name] }
-}
-
-function Screen({ name, args }) {
-  const { page: PageView, error } = useModule(name)
-  if (error) return html`<div class="page"><${Fail} error=${error} retry=${() => location.reload()} /></div>`
-  return PageView ? html`<${PageView} args=${args} key=${name} />` : html`<div class="page"><${Loading} /></div>`
-}
-
 /** Поиск по всему справочнику: Ctrl+K. */
 const findAnything = () => openPicker({ title: 'Поиск по игре', keep: true, people: true, onPick: item => openItem(item.id) })
 
 function Nav({ current, badges }) {
-  const link = ([key, text, icon]) => html`<a href=${'#/' + key} key=${key} title=${text} aria-current=${current === key ? 'page' : null}>
+  const link = ([key, text, icon]) => html`<a class=${area(key)} href=${'#/' + key} key=${key} title=${text} aria-current=${current === key ? 'page' : null}>
     <${Icon} name=${icon} size="22px" /><span>${text}</span>${badges[key] > 0 && html`<span class="count">${badges[key]}</span>`}</a>`
   return html`<nav class="nav" aria-label="Разделы"><div class="nav-brand"><img src="/img/app.svg" alt="" /><span>Петитка</span></div>
     <div class="nav-search"><button type="button" class="nav-find" title="Найти предмет (Ctrl+K)" onClick=${findAnything}><${Icon} name="magnifying-glass" /><span>Найти в игре</span></button>
       <${Button} kind="leaf" icon="microphone" title="Голосовой поиск (Alt+M)" onClick=${voiceSearch} /></div>
-    ${PAGES.map(link)}<div class="nav-foot">${FOOT.map(link)}</div></nav>`
+    <${OverlayButton} />${PAGES.map(link)}<div class="nav-foot">${FOOT.map(link)}</div></nav>`
 }
 
 function PickerBody({ options, close }) {
@@ -146,10 +130,16 @@ function Shell() {
   return html`<div class=${cls('shell', demo && 'with-note')}>
     ${demo && html`<div class="demo-note"><${Icon} name="planet" />Это пример планеты. Ваши данные не меняются.
       <${Button} small onClick=${() => act('/settings/demo', { on: false }, null)}>Вернуться к своей<//></div>`}
-    <${Nav} current=${page} badges=${badges} /><main class="main" ref=${scroller}><${Screen} name=${page} args=${args} /></main></div>`
+    <${Nav} current=${page} badges=${badges} /><main class=${cls('main', area(page))} ref=${scroller}><${Screen} name=${page} args=${args} /></main></div>`
 }
 
 listen(event => event.type === 'notice' && toast(event.text, { bad: event.bad }))
+// Игрок перешёл из окна в оверлей или обратно: открываем тот же раздел.
+listen(({ type, view, route }) => {
+  if (type !== 'route' || view !== (isCompact ? 'compact' : 'main')) return
+  const next = isCompact ? route : windowRoute(parseRoute(route))
+  if (next) go(next)
+})
 connect()
 render(html`<${Shell} /><${Overlay} />`, document.getElementById('app'))
 if (isCompact) watchPanelShape()

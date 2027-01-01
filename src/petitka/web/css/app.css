@@ -17,6 +17,7 @@
   --berry: #c23a58; --berry-soft: #fde2e6;
   --water: #1f72b0; --water-soft: #d9ecf9;
   --plum: #7050b8; --plum-soft: #eae3fa;
+  --coral: #b04a14; --coral-soft: #fde3d2;
   --r1: #8fa39b; --r2: #4a9d68; --r3: #3b86cf; --r4: #8a62d2; --r5: #d8961a;
   --r1-soft: #e9eee6; --r2-soft: #d9f0dc; --r3-soft: #d9eafb; --r4-soft: #e9e0fb; --r5-soft: #ffeebf;
   --hill: #7cc39a; --hill-2: #5aa982; --hill-3: #3f8f6c;
@@ -35,12 +36,21 @@
   --berry: #ff9aac; --berry-soft: #54304f;
   --water: #8dcbf7; --water-soft: #24456f;
   --plum: #c5affb; --plum-soft: #3c3676;
+  --coral: #ffae7d; --coral-soft: #553a4c;
   --r1: #99a5c8; --r2: #6ecb8f; --r3: #72b4f3; --r4: #b796f8; --r5: #ffc85a;
   --r1-soft: #333c6b; --r2-soft: #26505a; --r3-soft: #264a78; --r4-soft: #41397c; --r5-soft: #55495a;
   --hill: #2f7d73; --hill-2: #26675f; --hill-3: #1f5553;
   --shadow: 0 1px 0 rgb(255 255 255 / .03), 0 18px 36px -22px rgb(0 0 0 / .7);
   --focus: 0 0 0 3px rgb(255 208 98 / .45);
 }
+
+/* Один цвет на область игры: меню, разделы и дела. Редкость предмета (--r1…--r5) бывает только на плитке предмета. */
+.area-plan { --area: var(--amber); --area-soft: var(--sun-soft); } .area-people { --area: var(--berry); --area-soft: var(--berry-soft); }
+.area-food { --area: var(--coral); --area-soft: var(--coral-soft); } .area-garden { --area: var(--leaf); --area-soft: var(--leaf-soft); }
+.area-nature { --area: var(--water); --area-soft: var(--water-soft); } .area-goods { --area: var(--plum); --area-soft: var(--plum-soft); }
+/* Один цвет на характеристику. На цветных кнопках и метках значок берёт цвет текста. */
+:where(.trait-money) { color: var(--amber); } :where(.trait-heart) { color: var(--berry); } :where(.trait-effect) { color: var(--plum); } :where(.trait-water) { color: var(--water); }
+:where(.btn.main, .btn.leaf, .btn.danger, .badge, .chip.on, [aria-current], [aria-pressed="true"]) > .i { color: inherit; }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -70,10 +80,12 @@ a { color: var(--leaf); }
 .nav a:hover { background: rgb(var(--shade) / .07); color: var(--ink); }
 [data-theme="night"] .nav a:hover { background: rgb(255 255 255 / .07); }
 .nav a[aria-current="page"] { background: var(--paper); color: var(--ink); box-shadow: var(--shadow); }
-.nav a[aria-current="page"] .i { color: var(--leaf); }
+.nav a .i { color: var(--area, currentColor); }
 .nav a .count { margin-left: auto; }
 .nav-find { display: flex; align-items: center; gap: 11px; margin-bottom: 8px; padding: 9px 13px; border: 1.5px solid var(--line); border-radius: 14px; background: transparent; color: var(--ink-3); font-weight: 550; } .nav-find:hover { color: var(--ink); border-color: var(--ink-3); }
 .nav-foot { margin-top: auto; display: grid; gap: 3px; padding-top: 12px; }
+.nav-overlay { display: flex; align-items: center; gap: 11px; margin-bottom: 8px; padding: 9px 12px; border: 0; border-radius: 16px; background: var(--sun); color: var(--sun-ink); text-align: left; box-shadow: inset 0 -2px 0 rgb(90 50 0 / .14); }
+.nav-overlay:hover { filter: brightness(.965); } .nav-overlay span { display: grid; gap: 2px; line-height: 1.15; } .nav-overlay b { font-size: 14px; white-space: nowrap; } .nav-overlay small { font-size: 12px; opacity: .8; }
 .main { overflow-y: auto; scroll-behavior: smooth; }
 .page { max-width: 1180px; margin: 0 auto; padding: 26px 30px 80px; display: grid; gap: 22px; align-content: start; }
 .page-head { display: flex; align-items: flex-start; gap: 18px; flex-wrap: wrap; }
@@ -109,9 +121,11 @@ a { color: var(--leaf); }
 button.card, a.card { border: 0; text-align: left; width: 100%; text-decoration: none; color: inherit; transition: transform .16s, box-shadow .16s; }
 button.card:hover, a.card:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgb(var(--shade) / .05), 0 22px 36px -22px rgb(var(--shade) / .6); }
 .card-head { display: flex; align-items: center; gap: 10px; }
+.card-head > .i { color: var(--area, currentColor); } [class*="tone-"] > .card-head > .i { color: inherit; }
 .card-head h2, .card-head h3 { flex: 1 1 auto; min-width: 0; }
 .section { display: grid; gap: 12px; min-width: 0; }
 .section > header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.section[class*="area-"] > header h2::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 50%; background: var(--area); }
 .section > header .muted { flex: 1 1 200px; }
 
 /* Кнопки и поля */
@@ -197,7 +211,7 @@ button.item-row:hover { background: rgb(var(--shade) / .06); } [data-theme="nigh
 
 /* Состояния */
 .empty { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 40px 24px; color: var(--ink-2); }
-.empty > .i { width: 54px; height: 54px; color: var(--leaf-bright); } .empty h3 { color: var(--ink); font-size: 17px; } .empty p { max-width: 46ch; }
+.empty > .i { width: 54px; height: 54px; color: var(--area, var(--leaf-bright)); } .empty h3 { color: var(--ink); font-size: 17px; } .empty p { max-width: 46ch; }
 .loading { display: grid; gap: 14px; } .loading i { display: block; height: 96px; border-radius: var(--radius); background: var(--paper); opacity: .55; animation: breathe 1.4s ease-in-out infinite alternate; }
 @keyframes breathe { to { opacity: .25; } }
 .toasts { position: fixed; left: 50%; bottom: 22px; translate: -50% 0; display: grid; gap: 8px; z-index: 60; justify-items: center; pointer-events: none; width: max-content; max-width: calc(100vw - 24px); }
@@ -218,7 +232,8 @@ button.item-row:hover { background: rgb(var(--shade) / .06); } [data-theme="nigh
 
 @media (max-width: 1080px) {
   .shell { grid-template-columns: 76px minmax(0, 1fr); }
-  .nav a span:not(.count), .nav-brand span, .nav-find span { display: none; } .nav-find { justify-content: center; } .nav a { justify-content: center; padding: 11px; position: relative; } .nav-brand { justify-content: center; padding-inline: 0; }
+  .nav a span:not(.count), .nav-brand span, .nav-find span, .nav-overlay small { display: none; } .nav-find, .nav-overlay { justify-content: center; } .nav a { justify-content: center; padding: 11px; position: relative; } .nav-brand { justify-content: center; padding-inline: 0; }
+  .nav-overlay { flex-direction: column; gap: 3px; padding: 9px 2px; } .nav-overlay b { font-size: 11px; white-space: normal; text-align: center; }
   .nav a .count { position: absolute; right: 4px; top: 2px; } .page { padding: 20px 20px 70px; } .split { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }

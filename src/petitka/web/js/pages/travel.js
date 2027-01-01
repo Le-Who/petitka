@@ -48,10 +48,10 @@ function CatchList({ trip, islet, close }) {
   return html`<${Load} from=${place}>${data => {
     const listed = [...data.targets.map(row => row.item), ...data.known, ...(data.finds || []).map(row => row.item)]
     const items = [...extra.filter(item => !listed.some(other => other.id === item.id)), ...listed]
-    return html`<p class="muted">Нажмите на картинку столько раз, сколько поймали. Виды отметятся пойманными и попадут в сумку.</p>
+    return html`<p class="muted">Одно нажатие: одна поимка.</p>
       <div class="travel-catch"><${Button} kind="main" icon="check" onClick=${save}>${total ? `Записать: ${num(total)}` : 'Без улова'}<//>
         <${Button} icon="magnifying-glass" onClick=${() => openPicker({ kinds: ['critter', 'forage', 'crop'], onPick: item => { addExtra(old => [item, ...old]); add(item.id, 1) } })}>Найти другое<//>
-        ${place.data.zone && html`<span class="small muted">Один якорь спишется, если их число известно</span>`}</div>
+        ${place.data.zone && html`<span class="small muted">Спишется один якорь</span>`}</div>
       <div class="tiles">${items.map(item => html`<div class="travel-target" key=${item.id}>
         <${Item} item=${item} qty=${caught[item.id]} picked=${!!caught[item.id]} onClick=${() => add(item.id, 1)} />
         ${caught[item.id] && html`<${Button} small icon="minus" title=${`Убрать: ${item.ru}`} onClick=${() => add(item.id, -1)} />`}</div>`)}</div>`
@@ -65,7 +65,7 @@ const IsletButton = ({ islet, note, onClick, on }) => html`<button type="button"
 
 function Direction({ row, first }) {
   const route = '/travel/' + row.id
-  const note = row.zone ? `Один якорь, по нашей оценке около ${row.minutes} минут` : `Бесплатно, по нашей оценке около ${row.minutes} минут`
+  const note = row.zone ? `Один якорь, около ${row.minutes} минут` : `Бесплатно, около ${row.minutes} минут`
   return html`<${Card} class=${cls('travel-direction', first && 'first')}>
     <header class="row top"><span class="travel-sign"><${Icon} name=${row.type === 'zone' ? 'sailboat' : KIND_ICONS[row.kind]} size="24px" /></span>
       <div class="grow stack tight"><h2><a href=${'#' + route}>${row.ru}</a></h2><span class="small muted">${row.type === 'place' && row.zone ? `${row.zone_name}. ${row.kind_name}. ` : ''}${note}</span></div>
@@ -84,7 +84,7 @@ function Weather({ data }) {
     : snow > 0 ? `По календарю шанс снежного дня ${snow}%.` : 'По календарю снега сегодня не будет.'
   return html`<${Card} title="Погода на планете" icon="cloud-sun">
     <div class="row wrap" style="gap:6px">${SKIES.map(([key, text, icon]) => html`<${Chip} key=${key} icon=${icon} on=${data.sky === key} onClick=${() => act('/travel/weather', { sky: data.sky === key ? null : key }, null)}>${text}<//>`)}</div>
-    <p class="small muted">${data.sky ? 'Погода меняется в течение дня. Поправьте, если на планете уже иначе.' : 'Выберите, что видите на планете: от этого зависят снежные и дождевые виды.'} ${calendar}${rain === 0 ? ' Дождя в календаре пока нет.' : ''} <${Fact} id="time.snow-days" short /></p>
+    <p class="small muted">${data.sky ? 'Погода уже другая? Поправьте.' : 'Что сейчас на планете?'} ${calendar}${rain === 0 ? ' Дождя в календаре пока нет.' : ''} <${Fact} id="time.snow-days" short /></p>
     ${!data.sky && html`<p class="small muted">До 5 уровня Лука-древа погода не меняется. <${Fact} id="time.weather-unlock" short /></p>`}<//>`
 }
 
@@ -96,7 +96,7 @@ const openMap = () => openSheet('Из каких островков выбрат
 
 function MapSheet() {
   const board = useApi('/travel/board')
-  return html`<${Load} from=${board}>${data => html`<p class="muted">Нажмите на островки, между которыми выбираете сегодня. Петитка сравнит только их.</p>
+  return html`<${Load} from=${board}>${data => html`<p class="muted">Между какими островками выбираете?</p>
     ${data.zones.filter(zone => zone.open).map(zone => html`<${Section} title=${zone.ru} key=${zone.id}><div class="travel-islets">${zone.islets.map(islet => {
       const on = data.map.includes(islet.id)
       return html`<${IsletButton} key=${islet.id} islet=${islet} on=${on} note=${islet.late && !zone.late ? `${islet.kind_name}, после 8 высадок` : null} onClick=${() => act('/travel/map', { islet: islet.id, on: !on }, null)} />`
@@ -105,7 +105,7 @@ function MapSheet() {
 }
 
 const MapCard = ({ data }) => html`<${Card} title="Выбор островков" icon="map-trifold">
-  <p class="small muted">${data.map.length ? `Сегодня сравниваем только ${count(data.map.length, 'отмеченный островок', 'отмеченных островка', 'отмеченных островков')}.` : 'Сравниваем все островки открытых зон. Если выбираете из нескольких, отметьте только их.'}</p>
+  <p class="small muted">${data.map.length ? `Сегодня сравниваем только ${count(data.map.length, 'отмеченный островок', 'отмеченных островка', 'отмеченных островков')}.` : 'Сравниваем все островки открытых зон.'}</p>
   <div class="row wrap"><${Button} small icon="map-pin" onClick=${openMap}>${data.map.length ? 'Изменить' : 'Отметить островки'}<//>
     ${data.map.length > 0 && html`<${Button} small kind="ghost" onClick=${() => act('/travel/map', { clear: true })}>Сравнить все<//>`}</div><//>`
 
@@ -116,17 +116,17 @@ const Anchors = ({ data }) => html`<${Card} title="Звёздные якоря" 
 const Errands = ({ data }) => html`<${Card} title="Вехи на сегодня" icon="list-checks"><p class="small muted">Отметьте те, что видите в Журнале вех.</p>
   <div class="row wrap" style="gap:6px">${data.errands.map(row => html`<button type="button" key=${row.goal} class=${cls('travel-errand', row.on && 'on')} aria-pressed=${row.on} onClick=${() => act('/travel/errand', { goal: row.goal, on: !row.on }, null)}><${Icon} name=${row.on ? 'check-square' : 'square'} />${row.ru}</button>`)}</div><//>`
 
-const PlanetChoice = () => html`<${Card} tone="sun" title="Какая у вас планета?" icon="planet"><p>От этого зависит, кто на ней живёт. Пока считаем только тех, кто встречается на обеих.</p>
+const PlanetChoice = () => html`<${Card} tone="sun" title="Какая у вас планета?" icon="planet"><p>От неё зависит, кто на ней живёт.</p>
   <div class="row wrap">${[['hexia', 'Хэся, зелёные равнины'], ['tafa', 'Тафис, золотые саванны']].map(([planet, text]) => html`<${Button} key=${planet} onClick=${() => act('/travel/planet', { planet })}>${text}<//>`)}</div><//>`
 
 function Board({ data }) {
   const { clock, rows } = data
   useNow()
   const best = rows.find(row => !row.done && !row.blocked && row.value > 0)
-  const note = `На сервере ${serverTime(clock)}, ${clock.is_day ? 'день' : 'ночь'}. В ${data.switch.at} наступит ${data.switch.to}, и на планете сменится часть существ.`
+  const note = `На сервере ${serverTime(clock)}, ${clock.is_day ? 'день' : 'ночь'}. В ${data.switch.at} ${data.switch.to}.`
   return html`<${Page} title="Экспедиции" note=${note}>
     ${!data.planet && html`<${PlanetChoice} />`}
-    ${data.marked === 0 && html`<${Card} flat title="Петитка ещё не знает вашу коллекцию" icon="butterfly"><p class="muted">Поэтому все виды пока под вопросом. Отметьте пойманных, и советы станут личными.</p><div><${Button} href="#/collections" icon="check-square">Отметить пойманных<//></div><//>`}
+    ${data.marked === 0 && html`<${Card} flat title="Петитка ещё не знает вашу коллекцию" icon="butterfly"><p class="muted">Отметьте пойманных, и советы станут личными.</p><div><${Button} href="#/collections" icon="check-square">Отметить пойманных<//></div><//>`}
     <div class="split"><div class="stack loose">${rows.map(row => html`<${Direction} key=${row.id} row=${row} first=${row === best} />`)}
         ${!data.zones.some(zone => zone.open) && html`<${Card} flat><${Empty} icon="sailboat" title="Уже плаваете в Звёздное море?">Отметьте открытые зоны, и здесь появятся островки.<//><//>`}</div>
       <aside class="travel-side"><div class="stack loose"><${ZoneCard} zones=${data.zones} />${data.zones.some(zone => zone.open) && html`<${MapCard} data=${data} />`}<${Weather} data=${data} /><${Anchors} data=${data} /><${Errands} data=${data} /></div></aside></div><//>`
@@ -139,22 +139,22 @@ function Place({ data }) {
   const note = isZone ? html`Островки в зоне постоянные. Где вы ещё не были, на карте стоит знак вопроса. <${Fact} id="travel.choose-islet" short />` : data.zone ? `${data.zone_name}. ${data.kind_name}.` : 'Рыбы, насекомые и прибрежные существа рядом с домом.'
   return html`<${Page} title=${data.ru} note=${note} aside=${html`<${Button} kind="ghost" icon="arrow-left" href="#/travel">Все направления<//><${Button} kind="main" icon="basket" onClick=${() => openCatch(data)}>Записать улов<//>`}>
     <div class="split"><div class="stack loose">
-        ${isZone && html`<${Section} title="Островки по пользе" note="Целей: сколько нужных вам видов можно встретить сейчас"><div class="travel-islets">${data.best.map(islet => html`<${IsletButton} key=${islet.id} islet=${islet} note=${`${islet.kind_name}, целей ${islet.count}`} onClick=${() => go('/travel/' + islet.id)} />`)}</div><//>`}
+        ${isZone && html`<${Section} title="Островки по пользе"><div class="travel-islets">${data.best.map(islet => html`<${IsletButton} key=${islet.id} islet=${islet} note=${`${islet.kind_name}, целей ${islet.count}`} onClick=${() => go('/travel/' + islet.id)} />`)}</div><//>`}
         ${data.targets.length > 0 && html`<${Legend} rows=${data.targets} />`}
         ${STATES.map(([state, title]) => [state, title, data.targets.filter(row => row.state === state)]).filter(([, , found]) => found.length).map(([state, title, found]) => html`<${Section} key=${state} title=${title} note=${count(found.length, 'вид', 'вида', 'видов')}>
           <div class="tiles">${found.map(row => html`<${Target} key=${row.item.id} row=${row} />`)}</div><//>`)}
         ${!data.targets.length && html`<${Card} flat><${Empty} icon="check-circle" title="Здесь больше некого искать">Все известные обитатели уже пойманы или лежат в сумке.<//><//>`}
-        ${data.unplaced?.length > 0 && html`<${Section} title="Островок неизвестен" note="Живут на островках, но на каких, справочник не знает"><div class="tiles">${data.unplaced.map(item => html`<${Item} key=${item.id} item=${item} />`)}</div><//>`}
-        ${data.zone && html`<p class="small muted">Показаны главные обитатели из справочника. Могут встретиться и другие обычные виды.</p>`}
+        ${data.unplaced?.length > 0 && html`<${Section} title="Островок неизвестен"><div class="tiles">${data.unplaced.map(item => html`<${Item} key=${item.id} item=${item} />`)}</div><//>`}
+        ${data.zone && html`<p class="small muted">Могут встретиться и другие обычные виды.</p>`}
         ${data.known.length > 0 && html`<details class="travel-known"><summary>Уже не ищем: ${data.known.length}</summary><div class="tiles" style="--tile:76px">${data.known.map(item => html`<${Item} key=${item.id} item=${item} />`)}</div></details>`}</div>
       <aside class="stack loose">
         ${data.why.length > 0 && html`<${Card} title="Почему сюда" icon="lightbulb"><${Why} items=${data.why} /><//>`}
         ${data.zone && !isZone && html`<${Card} title="Условия на островке" icon="cloud-sun"><div class="row wrap"><${Conditions} place=${data} />${data.sky !== 'snow' && html`<${Badge} icon="sun-dim">Без осадков<//>`}</div>
-          <p class="small muted">У островков своё время и погода. Перед отплытием сверьтесь с телефоном в игре. <${Fact} id="travel.weather" short /></p><//>`}
+          <p class="small muted">У островков своё время и погода <${Fact} id="travel.weather" short /></p><//>`}
         ${data.finds?.length > 0 && html`<${Card} title="Что собрать" icon="basket"><div class="stack">${data.finds.map(row => html`<${ItemRow} key=${row.item.id} item=${row.item} qty=${row.qty} note=${row.why} />`)}</div><//>`}
         ${data.crew?.length > 0 && html`<${Card} title="Кого взять с собой" icon="users"><div class="stack">${data.crew.map(person => html`<div class="row" key=${person.id}><${Person} person=${person} size=${40} /><span class="grow"><b>${person.ru}</b><div class="small muted">${person.expert ? 'Мастер' : 'Любитель'}: ${person.skill}</div></span></div>`)}</div><//>`}
-        ${data.meet?.length > 0 && html`<${Card} title="Кого можно встретить" icon="hand-heart"><div class="stack">${data.meet.map(person => html`<button type="button" class="item-row" key=${person.id} onClick=${() => go('/neighbors/' + person.id)}><${Person} person=${person} size=${40} /><b>${person.ru}</b></button>`)}</div><p class="small muted">Встреча случайна: сосед может не появиться. <${Fact} id="travel.random" short /></p><//>`}
-        ${data.zone && html`<${Card} flat><p class="small muted">Высадка стоит один звёздный якорь. Версия островка случайна: обычная, богатая или редкая. <${Fact} id="travel.tiers" short /></p>
+        ${data.meet?.length > 0 && html`<${Card} title="Кого можно встретить" icon="hand-heart"><div class="stack">${data.meet.map(person => html`<button type="button" class="item-row" key=${person.id} onClick=${() => go('/neighbors/' + person.id)}><${Person} person=${person} size=${40} /><b>${person.ru}</b></button>`)}</div><p class="small muted">Встреча случайна <${Fact} id="travel.random" short /></p><//>`}
+        ${data.zone && html`<${Card} flat><p class="small muted">Высадка: один звёздный якорь. Версия островка случайна. <${Fact} id="travel.tiers" short /></p>
           ${data.season && html`<p class="small muted">${data.season === 'on' ? 'Спокойнее успеть до 22 февраля: потом сезонных соседей здесь не встретить, а останется ли сама зона, источники расходятся.' : 'Снежный сезон закончился, сезонных соседей здесь уже не встретить.'} <${Fact} id="travel.snow-zone" short /></p>`}<//>`}</aside></div><//>`
 }
 

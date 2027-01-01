@@ -43,7 +43,6 @@ function Editor({ value, goals, close }) {
       ${value && html`<${Button} small kind="ghost" icon="push-pin-slash" onClick=${remove}>Открепить<//>`}
     </div>
     ${goals.length > 0 && html`<h3>Или взять цель из плана</h3>
-      <p class="small muted">Прогресс обновится при изменении сумки или отметке о поимке.</p>
       ${goals.map(row => html`<button type="button" class="item-row" key=${row.goal} onClick=${() => save({ goal: row.goal })}>
         <${Icon} name=${row.goal === value?.goal ? 'check-circle' : 'target'} />
         <span class="grow">${row.item.ru}</span><b>× ${row.qty}</b></button>`)}`}
@@ -56,5 +55,5 @@ function PinSheet({ close }) {
 }
 
 export function editPin() {
-  openSheet('Цель на панели', close => html`<${PinSheet} close=${close} />`)
+  openSheet('Закреплённая цель', close => html`<${PinSheet} close=${close} />`)
 }

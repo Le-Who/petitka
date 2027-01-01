@@ -19,12 +19,12 @@
 .market-price .i { color: var(--amber); font-size: 19px; }
 .market-trip { position: sticky; top: 14px; max-height: calc(100vh - 90px); overflow-y: auto; }
 .market-trip h2 { display: flex; align-items: center; gap: 8px; }
-.market-trip h2 .i { font-size: 24px; color: var(--leaf); }
+.market-trip h2 .i { font-size: 24px; color: var(--area, var(--leaf)); }
 .market-trip .grow { min-width: 0; overflow-wrap: anywhere; }
 .market-trip > .chip { justify-self: start; }
 .market-history { display: grid; gap: 5px; padding-block: 10px; border-block: 1px solid var(--line); }
 .market-history h3 { color: var(--ink); }
-.market-history h3 .i { color: var(--leaf); }
+.market-history h3 .i { color: var(--area, var(--leaf)); }
 .market-chart { display: grid; gap: 2px; min-width: 0; font-size: 12px; }
 .market-chart b { color: var(--ink); }
 .market-chart svg { width: 100%; height: 64px; color: var(--leaf); }
@@ -35,7 +35,7 @@
 .market-signal.bad { background: var(--sun-soft); color: var(--amber); }
 .market-route { display: grid; align-items: start; gap: 16px; grid-template-columns: minmax(270px, .75fr) minmax(0, 1fr); overflow-wrap: anywhere; }
 .market-route .card { grid-template-columns: minmax(0, 1fr); }
-.market-route .card-head .i { color: var(--leaf); font-size: 20px; }
+.market-route .card-head .i { font-size: 20px; }
 .market-route summary { font-weight: 650; cursor: pointer; color: var(--leaf); }
 .market-route details .stack { max-height: 200px; overflow-y: auto; margin-top: 6px; }
 .market-route label { cursor: pointer; min-height: 32px; font-size: 14px; }

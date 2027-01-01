@@ -36,8 +36,7 @@ const askRequest = person => openSheet(`О чём просит ${person.ru}`, cl
 function Requests({ id, close }) {
   const state = useApi('/neighbors/person?id=' + id)
   const pick = async key => { if (await act('/neighbors/ask', { id, request: key }, 'Просьба записана')) close() }
-  return html`<p class="muted">Нажмите на просьбу из разговора. Петитка проверит, есть ли всё нужное.</p>
-    <${Load} from=${state}>${data => html`<div class="stack tight">${data.requests.map(row => html`<button type="button" key=${row.key} class="neighbors-ask" onClick=${() => pick(row.key)}>
+  return html`    <${Load} from=${state}>${data => html`<div class="stack tight">${data.requests.map(row => html`<button type="button" key=${row.key} class="neighbors-ask" onClick=${() => pick(row.key)}>
       <${Icon} name=${row.fits ? 'package' : 'hand-tap'} /><span class="grow">${row.label}</span><${Icon} name="caret-right" /></button>`)}</div>`}<//>`
 }
 
@@ -79,7 +78,7 @@ const Path = ({ steps }) => html`<ol class="neighbors-path">${steps.map(step => 
 /** Выбор жильцов: одно нажатие на портрет. */
 const Roster = ({ data, edit }) => {
   const all = [...data.residents, ...data.others].sort((a, b) => a.ru.localeCompare(b.ru, 'ru'))
-  return html`<${Card}><div class="row between wrap"><div class="stack tight grow"><h2>Кто живёт на вашей планете?</h2><p class="muted">Нажмите на портреты новосёлов. Уровень доверия отметите потом.</p></div>
+  return html`<${Card}><div class="row between wrap"><div class="stack tight grow"><h2>Кто живёт на вашей планете?</h2></div>
       <${Button} kind="main" icon="check" disabled=${!data.residents.length} onClick=${() => edit(null)}>Готово<//></div>
     <div class="neighbors-roster">${all.map(person => html`<button type="button" key=${person.id} class=${cls(person.home && 'on')} aria-pressed=${person.home}
       onClick=${() => { edit(true); act('/neighbors/home', { id: person.id, on: !person.home }, null) }}><${Person} person=${person} size=${76} /><span>${person.ru}</span>${person.home && html`<i><${Icon} name="check" size="14px" /></i>`}</button>`)}</div><//>`
@@ -94,7 +93,7 @@ function Dinner({ focus, guest, invite }) {
   return html`<div ref=${place} class="neighbors-dinner"><${Load} from=${state}>${data => {
     const theme = data.themes.find(row => row.theme === chosen) || data.themes[0]
     const host = data.guests.find(row => row.id === data.guest)
-    return html`<${Section} title="Совместный ужин" note="Отдельно от подарка: два блюда под одну тему" aside=${data.open && html`<${Week} data=${data} />`}>
+    return html`<${Section} title="Совместный ужин" aside=${data.open && html`<${Week} data=${data} />`}>
       ${data.open === true ? html`<${Table} data=${data} theme=${theme} host=${host} invite=${invite} choose=${choose} />` : html`<${Locked} data=${data} />`}<//>`
   }}<//></div>`
 }
@@ -116,7 +115,7 @@ function Table({ data, theme, host, invite, choose }) {
       <div class="row wrap neighbors-guests" role="group" aria-label="Кого позвать">${data.guests.map(person => html`<button type="button" key=${person.id} class=${cls(person.id === host.id && 'on')} aria-pressed=${person.id === host.id} title=${person.ru} onClick=${() => invite(person.id)}><${Person} person=${person} size=${46} /></button>`)}
         <div class="grow"><h3>Позвать: ${host.ru}</h3><div class="muted small">${host.why.join('. ')}</div></div></div>
       ${theme ? html`<div class="stack tight"><div class="row wrap" style="gap:7px">${data.themes.map(row => html`<${Chip} key=${row.theme} on=${row.theme === theme.theme} icon=${row.ok ? 'check' : null} onClick=${() => choose(row.theme)}>${row.name}<//>`)}</div>
-          <span class="muted small">Темы предлагает сосед, полного списка в источниках нет. Здесь виды блюд: выберите подходящий, с галочкой можно подать прямо сейчас. <${Fact} id="meals.themes" short /></span></div>
+          <span class="muted small">Тему предлагает сосед. С галочкой можно подать сейчас. <${Fact} id="meals.themes" short /></span></div>
         <div class="neighbors-plates">${theme.dishes.map(dish => html`<${ItemRow} key=${dish.item.id} item=${dish.item} note=${dish.ready ? 'готово, лежит в сумке' : theme.ok ? 'приготовить, продукты есть' : 'нужно приготовить'} />`)}</div>
         ${theme.spend.length > 0 && html`<div class="stack tight"><span class="muted small">${theme.ok ? 'Уйдёт из сумки' : 'Уже есть'}</span><div class="row wrap" style="gap:8px">${theme.spend.map(row => html`<${Portion} key=${row.item.id} ...${row} />`)}</div></div>`}
         ${theme.missing.length > 0 && html`<div class="stack tight"><span class="muted small">Не хватает</span><div class="row wrap" style="gap:8px">${theme.missing.map(row => html`<${Badge} tone="berry">${row.label}${row.qty > 1 ? ` × ${row.qty}` : ''}<//>`)}</div></div>`}`
@@ -126,7 +125,7 @@ function Table({ data, theme, host, invite, choose }) {
     <${Card} flat title="Что это даст"><${Why} items=${[sure('Доверие с гостем вырастет', 'meals.bond'), sure('Гость оставит подарок', 'meals.rewards'), sure('Обычный подарок дня не тратится', 'meals.not-gift')]} />
       <${Why} icon="question" items=${[sure('Что влияет на лучший подарок, неизвестно', 'meals.result-rule')]} /><${Why} icon="x" items=${[sure('Эффектов блюд на ужине не будет', 'meals.effects')]} />
       ${data.gifts.length > 0 && html`<div class="stack tight"><span class="muted small">За удачный ужин бывает одно из восьми</span><div class="tiles" style="--tile:52px">${data.gifts.map(item => html`<${Item} key=${item.id} item=${item} name=${false} />`)}</div></div>`}
-      <p class="muted small">Дома поставьте обеденный стол и два одиночных стула лицом к нему.</p><//></div>`
+      <p class="muted small">Нужен обеденный стол и два одиночных стула лицом к нему.</p><//></div>`
 }
 
 const sure = (text, fact) => html`${text} <${Fact} id=${fact} short />`
@@ -171,12 +170,12 @@ function TodayGift({ person }) {
   return html`<${Card} title="Подарок на сегодня" icon="gift" aside=${html`<${Mood} mood=${mood} />`}><div class="neighbors-gift"><${Item} item=${item} name=${false} /><div class="stack"><h3>${item.ru}</h3><${Why} items=${why} />
       ${made && html`<div class="row wrap" style="gap:8px">${spend.map(row => html`<${Portion} key=${row.item.id} ...${row} />`)}</div>`}
       <div class="row wrap"><${Button} kind="main" icon="gift" onClick=${() => toggle(person, 'gift')}>${made ? byHand(item.kind === 'recipe') : 'Подарено'}<//><${Button} kind="ghost" onClick=${() => otherGift(person)}>Подарено другое<//></div>
-      <span class="muted small">Любимое и приятное даёт больше доверия, но точные очки игра не показывает. <${Fact} id="gifts.points" short /></span></div></div><//>`
+      <span class="muted small">Точные очки игра не показывает <${Fact} id="gifts.points" short /></span></div></div><//>`
 }
 
 const otherGift = person => openPicker({ title: 'Что подарили', kinds: ['crop', 'forage', 'critter', 'furniture', 'clothing', 'recipe', 'item'], onPick: item => give(person, item.id) })
 
-const Others = ({ person }) => html`<${Card} title="Другие подарки из сумки">${person.alternatives.length ? html`<p class="muted small">Лучшие сверху. Нажмите, если подарили именно это.</p>
+const Others = ({ person }) => html`<${Card} title="Другие подарки из сумки">${person.alternatives.length ? html`<p class="muted small">Подарили другое? Выберите.</p>
   <div class="neighbors-options">${person.alternatives.map(row => html`<button type="button" key=${row.item.id} class="neighbors-option" disabled=${person.today.done.gift} onClick=${() => give(person, row.item.id)}>
     <span class=${'item-dot q' + (row.item.rarity || 1)}><${Art} item=${row.item} /></span><span class="grow"><span class="strong">${row.item.ru}</span> <span class="muted nowrap">× ${num(row.qty)}</span><div class="muted small">${row.why}</div></span>
     <span class=${'neighbors-mood ' + row.mood}><${Icon} name=${MOOD[row.mood][1]} label=${MOOD[row.mood][2]} /></span></button>`)}</div>`
@@ -204,7 +203,7 @@ const Asking = ({ person }) => {
       <span class="muted small">${done.request ? 'Выполнена.' : blocked ? `${blocked}. Недостающее уже в общем списке покупок.` : `${why.join('. ')}.`}</span>
       <div class="row wrap">${!done.request && !blocked && html`<${Button} small kind="leaf" icon="check" onClick=${() => toggle(person, 'request')}>Выполнено<//>`}
         <${Button} small kind="ghost" onClick=${() => askRequest(person)}>${done.request ? 'Попросили ещё' : 'Просьба другая'}<//></div>`
-    : html`<p class="muted small">Если в разговоре о чём-то попросят, отметьте здесь. Просьбы случайные, за них растёт доверие.</p><div><${Button} small icon="plus" onClick=${() => askRequest(person)}>Выбрать просьбу<//></div>`}<//>`
+    : html`<div><${Button} small icon="plus" onClick=${() => askRequest(person)}>Выбрать просьбу<//></div>`}<//>`
 }
 
 function Ladder({ person }) {

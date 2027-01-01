@@ -123,7 +123,8 @@ export function tradeLink(item, section) {
   const where = section || (['clothing', 'furniture'].includes(item.kind) ? 'shop' : 'racks')
   return '#/market/' + where + '/' + encodeURIComponent(item.ru)
 }
-const parts = () => location.hash.replace(/^#?\/?/, '').split('/').map(decodeURIComponent)
+export const parseRoute = hash => hash.replace(/^#?\/?/, '').split('/').map(decodeURIComponent)
+const parts = () => parseRoute(location.hash)
 
 export function useRoute() {
   const [route, set] = useState(parts)
@@ -138,6 +139,15 @@ export function useRoute() {
 // Формат ---------------------------------------------------------------------------------------------
 
 export const cls = (...names) => names.flat().filter(Boolean).join(' ')
+
+/** Область игры, к которой относится раздел или группа предметов. У каждой свой цвет в app.css. */
+const AREAS = {
+  plan: ['today', 'tasks'], people: ['neighbors'], food: ['kitchen', 'food', 'dish'], garden: ['farm', 'flowers', 'crop', 'seed', 'flower', 'wild'],
+  nature: ['travel', 'catch', 'collections', 'critter', 'forage', 'fish', 'bug', 'shore'], goods: ['bag', 'shopping', 'market', 'codes', 'material', 'furniture', 'clothing', 'item'],
+}
+const AREA_OF = Object.fromEntries(Object.entries(AREAS).flatMap(([area, names]) => names.map(name => [name, 'area-' + area])))
+/** Класс цвета по имени раздела, группы или по адресу: '/farm/plan' относится к саду. */
+export const area = where => AREA_OF[where?.replace(/^#?\/?/, '').split('/')[0]]
 export const num = value => value == null ? '?' : new Intl.NumberFormat('ru-RU').format(value)
 export function plural(n, one, few, many) {
   const a = Math.abs(n) % 100, b = a % 10
@@ -201,7 +211,9 @@ export function confirm(title, text, yes, onYes, danger = true) {
 
 // Элементы --------------------------------------------------------------------------------------------------
 
-export const Icon = ({ name, size, label }) => html`<svg class="i" style=${size ? { width: size, height: size } : null}
+/** Значки, у которых один смысл во всём приложении: деньги, доверие, эффект, вода. Цвет в app.css. */
+const TRAITS = { coins: 'money', heart: 'heart', 'hand-heart': 'heart', lightning: 'effect', drop: 'water', 'drop-half': 'water', snowflake: 'water' }
+export const Icon = ({ name, size, label }) => html`<svg class=${TRAITS[name] ? 'i trait-' + TRAITS[name] : 'i'} style=${size ? { width: size, height: size } : null}
   role=${label ? 'img' : null} aria-label=${label} aria-hidden=${label ? null : 'true'}><use href=${'/vendor/icons.svg#' + name} /></svg>`
 
 /** kind: main (одно главное действие на экран), leaf, soft, ghost, danger */
@@ -264,7 +276,7 @@ export const Why = ({ items, icon = 'check' }) => items?.length ? html`<ul class
 export const Card = ({ title, icon, tone, flat, aside, onClick, children, ...rest }) => html`<${onClick ? 'button' : 'article'} class=${cls('card', flat && 'flat', tone && 'tone-' + tone, rest.class)} onClick=${onClick} style=${rest.style}>
   ${title && html`<div class="card-head">${icon && html`<${Icon} name=${icon} size="24px" />`}<h2>${title}</h2>${aside}</div>`}${children}<//>`
 
-export const Section = ({ title, note, aside, children }) => html`<section class="section"><header><h2>${title}</h2>${note && html`<span class="muted small">${note}</span>`}${aside}</header>${children}</section>`
+export const Section = ({ title, note, aside, children, ...rest }) => html`<section class=${cls('section', rest.class)}><header><h2>${title}</h2>${note && html`<span class="muted small">${note}</span>`}${aside}</header>${children}</section>`
 
 export const Page = ({ title, note, aside, children }) => html`<div class="page">
   <header class="page-head"><div><h1>${title}</h1>${note && html`<p>${note}</p>`}</div>${aside && html`<div class="row wrap">${aside}</div>`}</header>${children}</div>`

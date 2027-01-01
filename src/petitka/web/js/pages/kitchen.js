@@ -43,8 +43,8 @@ export default function Kitchen({ args }) {
   if (view.startsWith('recipe.')) return html`<${Recipe} id=${view} key=${view} />`
   const tabs = html`<${Segments} label="Раздел кухни" value=${view} onChange=${key => go('/kitchen' + (key && '/' + key))}
     options=${[['', 'Рецепты', 'book-open'], ['list', 'Список готовки', 'list-checks'], ['market', 'Продать', 'coins']]} />`
-  if (view === 'list') return html`<${Page} title="Список готовки" note="Все блюда из списка делят один запас: один помидор не попадёт в две кастрюли." aside=${tabs}><${Session} /><//>`
-  if (view === 'market') return html`<${Page} title="Продать лишнее" note="Только то, что никому не обещано и лежит с запасом." aside=${tabs}><${Market} /><//>`
+  if (view === 'list') return html`<${Page} title="Список готовки" aside=${tabs}><${Session} /><//>`
+  if (view === 'market') return html`<${Page} title="Продать лишнее" aside=${tabs}><${Market} /><//>`
   return html`<${Page} title="Кухня" aside=${tabs}><${Dishes} /><//>`
 }
 
@@ -105,7 +105,7 @@ function Dish({ row, marking, stocked }) {
   return html`<article class=${cls('kitchen-dish', row.known === false && !row.random && 'dim', marking && row.known && 'marked')}>
     <button type="button" class="kitchen-open" onClick=${press} aria-pressed=${marking ? row.known === true : null} aria-label=${row.ru}></button>
     <span class=${'item-dot q' + (row.rarity || 1)}><${Art} item=${row} /></span>
-    <h3>${row.ru}</h3><div class="kitchen-line"><${Badge} tone=${tone} icon=${icon}>${text}<//>${locked ? html`<span class="muted small nowrap">${locked}</span>` : row.profit?.[1] > 0 && row.covered && html`<span class="kitchen-gain" title="Выгода против продажи продуктов"><${Icon} name="coins" />${gain(row.profit)}</span>`}</div>
+    <h3>${row.ru}</h3><div class="kitchen-line"><${Badge} tone=${tone} icon=${icon}>${text}<//>${locked ? html`<span class="muted small">${locked}</span>` : row.profit?.[1] > 0 && row.covered && html`<span class="kitchen-gain" title="Выгода против продажи продуктов"><${Icon} name="coins" />${gain(row.profit)}</span>`}</div>
     ${!row.random && !marking && html`<button type="button" class=${cls('kitchen-want', row.wanted && 'on')} aria-label=${row.wanted ? 'Открыть список готовки' : `Хочу приготовить: ${row.ru}`} title=${row.wanted ? 'В списке готовки' : 'Хочу приготовить'}
       onClick=${() => row.wanted ? go('/kitchen/list') : want(row.id)}>${row.wanted ? html`<${Icon} name="list-checks" />` : html`<${Icon} name="plus" />`}</button>`}
     ${marking && html`<span class="kitchen-want mark" aria-hidden="true">${row.known === true && html`<${Icon} name="check-fat" />`}</span>`}
@@ -162,7 +162,7 @@ function Sell({ data, close }) {
 const pick = (id, slot, item) => act('/kitchen/pick', { id, slot, item }, null)
 
 function Slots({ data }) {
-  return html`<${Section} title="Продукты" note=${data.picked ? null : 'Петитка берёт самые простые из вашей сумки'}
+  return html`<${Section} title="Продукты"
       aside=${data.picked && html`<${Button} small kind="ghost" icon="magic-wand" onClick=${() => act('/kitchen/pick', { id: data.item.id }, null)}>Подобрать за меня<//>`}>
     ${data.slots.map(slot => html`<${Slot} key=${slot.index} recipe=${data.item.id} slot=${slot} />`)}<//>`
 }
@@ -205,7 +205,7 @@ function Money({ data }) {
   return html`<${Card} title="Выгода" icon="coins">
     ${deal ? html`<dl class="kitchen-sums"><dt>Продукты по отдельности</dt><dd>${span(deal.raw)}</dd><dt>Блюдо примерно</dt><dd>${span(deal.price)}</dd>
         <dt class="strong">${deal.profit[1] < 0 ? 'Готовить на продажу невыгодно' : 'Готовить выгоднее на'}</dt><dd class=${cls('strong', deal.profit[0] > 0 && 'good', deal.profit[1] < 0 && 'bad')}>${gain(deal.profit)}</dd></dl>`
-      : html`<dl class="kitchen-sums"><dt>Блюдо стоит</dt><dd>${price ? span(price) : 'неизвестно'}</dd></dl><p class="muted small">Точнее скажу, когда найдутся все продукты: цена складывается из них.</p>`}
+      : html`<dl class="kitchen-sums"><dt>Блюдо стоит</dt><dd>${price ? span(price) : 'неизвестно'}</dd></dl><p class="muted small">Цена станет точнее, когда найдутся все продукты.</p>`}
     ${data.markets.length > 0 && html`<p class="muted small">${data.markets.join(', ')}: сегодня это покупает Дневной рынок, цена меняется. <a href="#/kitchen/market">Указать цену</a></p>`}
     <div class="stack tight"><span class="strong small">Мастерство блюда</span><div class="kitchen-tiers">${tiers.map(row => html`<button type="button" key=${row.level} class=${cls(row.level === skill && 'on')} aria-pressed=${row.level === skill}
         onClick=${() => act('/kitchen/skill', { id: data.item.id, level: row.level === skill ? null : row.level }, null)}><span>${row.name}</span><small>${row.bonus ? `+${row.bonus}%` : 'без прибавки'}</small></button>`)}</div>
@@ -274,7 +274,7 @@ function Crop({ row }) {
     <div class="row between"><span class="stack tight"><span class="strong">Цена у вас</span><span class="muted small">Обычно ${num(row.base)}</span></span>
       <${Stepper} value=${price} min=${row.min} max=${row.max} label=${'Цена сегодня: ' + item.ru} onChange=${value => act('/kitchen/price', { id: item.id, price: value }, null)} /></div>
     <div class="row between wrap kitchen-mood">${mood ? html`<${Badge} tone=${mood[0]} icon=${mood[1]}>${mood[2]}<//><${Button} small kind="ghost" onClick=${() => act('/kitchen/price', { id: item.id, price: null }, null)}>Не знаю цену<//>`
-      : html`<span class="muted small">Бывает от ${num(row.min)} до ${num(row.max)}. Введите цену с прилавка.</span>`}</div>
+      : html`<span class="muted small">Бывает от ${num(row.min)} до ${num(row.max)}</span>`}</div>
     ${!row.sure && html`<span class="muted small">Эту культуру покупают не на всех планетах</span>`}
     ${report && html`<div class="kitchen-report"><span class="small">У других до <b>${num(report.price)}</b></span><button type="button" class="chip" title="Скопировать код планеты" onClick=${() => navigator.clipboard.writeText(report.code).then(() => toast('Код планеты скопирован'), () => toast('Не получилось скопировать: ' + report.code, { bad: true }))}>${report.code}<${Icon} name="copy" /></button></div>`}</article>`
 }

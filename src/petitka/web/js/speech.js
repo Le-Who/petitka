@@ -19,7 +19,7 @@ export function spokenNumber(text) {
   return words.length === 1 && last > 0 && (tens < 0 || last < 10) ? value + last : null
 }
 
-const SHARED = [
+const SECTIONS = [
   [/^(сегодня|план|дела)$/, '/today'],
   [/^(рынок|торговля|магазин|магазин гленна)$/, '/market'],
   [/^прилавки$/, '/market/racks'],
@@ -28,8 +28,7 @@ const SHARED = [
   [/^(задания )?((космический|галактический) )?базар$/, '/tasks/bazaar'],
   [/^(промо ?коды|коды)$/, '/codes'],
   [/^(покупки|список покупок|что купить)$/, '/shopping'],
-]
-const MAIN = [
+  [/^(кого (?:можно )?поймать|поймать|кто сейчас водится)$/, '/catch'],
   [/^(коллекция|коллекции|существа)$/, '/collections'],
   [/^(сумка|сумку|запасы)$/, '/bag'],
   [/^(соседи|соседей)$/, '/neighbors'],
@@ -37,15 +36,15 @@ const MAIN = [
   [/^(экспедиции|экспедицию)$/, '/travel'],
   [/^цветы$/, '/flowers'],
   [/^огород$/, '/farm'],
-  [/^импорт$/, '/import'],
-  [/^настройки$/, '/settings'],
+  [/^(импорт|снимки)$/, '/import'],
 ]
 
 export function voiceAction(text, compact = false) {
   const query = cleanSpeech(text).replace(/^(?:открой|покажи|найди)(?: мне)?\s+/iu, '')
   const name = query.toLowerCase().replaceAll('ё', 'е')
-  const target = SHARED.find(([pattern]) => pattern.test(name)) || !compact && MAIN.find(([pattern]) => pattern.test(name))
+  const target = SECTIONS.find(([pattern]) => pattern.test(name))
   if (target) return { route: target[1] }
+  if (name === 'настройки') return { route: compact ? '/setup' : '/settings' }
   const market = query.match(/^(где купить|на рынке|на прилавках|где продать|куда сдать)\s+(.+)$/iu)
   if (market) {
     const section = /продать|сдать/iu.test(market[1]) ? 'crops' : 'racks'

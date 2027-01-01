@@ -118,7 +118,7 @@ function RowSheet({ id, close }) {
 const Cell = ({ row, note, onClick, children }) => html`<div class="import-cell"><button type="button" class="item-row grow" onClick=${onClick || (() => openRow(row))}>
   <${Picture} row=${row} /><span class="grow"><span class="strong import-name">${row.item?.ru || row.text || 'Предмет не узнан'}</span><span class="small muted">${note}</span></span></button>${children}</div>`
 
-const Fold = ({ title, note, open, children }) => html`<details class="card import-fold" open=${open}><summary><${Icon} name="caret-right" /><h2>${title}</h2>${note && html`<span class="small muted">${note}</span>`}</summary>
+const Fold = ({ title, open, children }) => html`<details class="card import-fold" open=${open}><summary><${Icon} name="caret-right" /><h2>${title}</h2></summary>
   <div class="import-grid">${children}</div></details>`
 
 const discard = () => confirm('Удалить черновик?', 'Снимки и правки в нём пропадут. Записанные раньше данные не изменятся.', 'Удалить',
@@ -141,7 +141,7 @@ function Compare({ pairs }) {
         ${pairs.map((p, index) => html`<option key=${keyOf(p)} value=${keyOf(p)}>${pairs.length - index}. ${label(p)}</option>`)}</select>`
         : html`<b>${label(pair)}</b>`}
     </div>
-    <p class="small muted">Сравнение с ${pair.previous ? `«${pair.previous}»` : 'сохранённым снимком'} от ${stamp(pair.previous_at)}. ${changes.length ? 'Показаны данные черновика. То, что вышло из кадра, не списывается.' : 'Среди распознанных позиций изменений нет.'}</p>
+    <p class="small muted">Сравнение с ${pair.previous ? `«${pair.previous}»` : 'сохранённым снимком'} от ${stamp(pair.previous_at)}. ${changes.length ? 'То, что вышло из кадра, не списывается.' : 'Среди распознанных позиций изменений нет.'}</p>
     ${!!changes.length && html`<div class="import-deltas">${changes.map(item => {
       const { was, now } = item
       return html`<div key=${item.key} class=${cls('import-delta', !was ? 'added' : !now ? 'absent' : 'different')}>
@@ -185,16 +185,16 @@ function Review({ draft, sending }) {
     ${hints.length > 0 && html`<div class="card flat import-hints">${hints.map(hint => html`<div class="row" key=${hint}><${Icon} name="lightbulb" size="20px" /><span>${hint}</span></div>`)}</div>`}
     <${Compare} pairs=${draft.comparisons} />
     ${doubts.length > 0 && html`<${Section} title=${`Проверьте ${count(doubts.length, 'строку', 'строки', 'строк')}`}
-      note=${captions ? 'Слева подпись на снимке, рядом название в игре.' : `${doubts.some(row => row.crop) ? 'Слева кусочек снимка' : 'Слева строка из списка'}, рядом догадка. Если не проверить, прежнее значение не изменится.`}
-      aside=${captions && doubts.length > 1 && html`<${Button} small icon="check" disabled=${draft.reading} onClick=${confirmCaptions}>Подтвердить все<//>`}>
+            aside=${captions && doubts.length > 1 && html`<${Button} small icon="check" disabled=${draft.reading} onClick=${confirmCaptions}>Подтвердить все<//>`}>
       <div class="stack">${doubts.map(row => html`<${Doubt} key=${row.id} row=${row} />`)}</div><//>`}
-    ${held.length > 0 && html`<${Section} title="Оставим как есть" note="Снимок похож на старый. Если прав всё же он, возьмите значение с него.">
+    ${held.length > 0 && html`<${Section} title="Оставим как есть">
       <div class="card"><div class="import-held">${held.map(row => html`<${Cell} key=${row.id} row=${row} note=${`${row.state === 'newer' ? `изменено ${ago(row.was_at)}, позже снимка` : 'на снимке меньше, чем уже достигнуто'}: ${valueText(row.kind, row.was)}`}>
         <${Button} small onClick=${() => edit(row, { forced: true })}>${`Взять со снимка: ${valueText(row.kind, nowValue(row))}`}<//><//>`)}</div></div><//>`}
-    ${changes.length > 0 && html`<${Fold} title=${`Запишется: ${num(changes.length)}`} note="Нажмите на предмет, чтобы поправить" open=${true}>${changes.map(row => html`<${Cell} key=${row.id} row=${row} note=${changeText(row)}>
+    ${changes.length > 0 && html`<${Fold} title=${`Запишется: ${num(changes.length)}`} open=${true}>${changes.map(row => html`<${Cell} key=${row.id} row=${row} note=${changeText(row)}>
       <${Button} small kind="ghost" icon="x" title=${`Не записывать: ${row.item.ru}`} onClick=${() => edit(row, { dropped: true })} /><//>`)}<//>`}
-    ${same.length > 0 && html`<${Fold} title=${`Без изменений: ${num(same.length)}`} note="Совпало с тем, что уже записано">${same.map(row => html`<${Cell} key=${row.id} row=${row} note=${changeText(row)} />`)}<//>`}
-    ${dropped.length > 0 && html`<${Fold} title=${`Не записывать: ${num(dropped.length)}`} note="Нажмите, чтобы вернуть">${dropped.map(row => html`<${Cell} key=${row.id} row=${row} note=${valueText(row.kind, nowValue(row))} onClick=${() => edit(row, { dropped: false })} />`)}<//>`}
+    ${same.length > 0 && html`<${Fold} title=${`Без изменений: ${num(same.length)}`}>${same.map(row => html`<${Cell} key=${row.id} row=${row} note=${changeText(row)} />`)}<//>`}
+    ${dropped.length > 0 && html`<${Fold} title=${`Не записывать: ${num(dropped.length)}`}>${dropped.map(row => html`<${Cell} key=${row.id} row=${row} note=${valueText(row.kind, nowValue(row))}>
+      <${Button} small onClick=${() => edit(row, { dropped: false })}>Вернуть<//><//>`)}<//>`}
     <div class="import-bar"><div class="grow"><b>${changes.length ? `Запишется ${count(changes.length, 'строка', 'строки', 'строк')}` : same.length ? 'Всё совпадает с записанным' : 'Пока записывать нечего'}</b>
         ${doubts.length > 0 && html`<span class="small muted">Без проверки ${count(doubts.length, 'строка останется', 'строки останутся', 'строк останется')} как было</span>`}</div>
       <${Button} kind="ghost" icon="trash" disabled=${sending} onClick=${discard}>Удалить<//>
@@ -338,9 +338,9 @@ function ImportTools({ draft, send }) {
   return html`<div class="import-tools stack tight">
     ${typeof window.showDirectoryPicker === 'function' && html`<div class="row wrap">
       <${Button} small kind=${folder ? 'leaf' : 'soft'} icon="folder-open" onClick=${folder ? () => watch(null) : choose}>${folder ? 'Остановить' : 'Следить за папкой'}<//>
-      <span class="small grow">${folder ? `Жду новые снимки в «${folder.name}» до сохранения или выхода из импорта.` : 'Новые снимки будут добавляться сами, пока открыт импорт.'}</span>
+      <span class="small grow">${folder ? `Жду новые снимки в «${folder.name}» до сохранения или выхода из импорта.` : 'Новые снимки добавятся сами'}</span>
     </div>`}
-    <div class="row wrap"><span class="small grow">После сохранения Петитка запомнит исправления и предложит их при следующем импорте.</span>
+    <div class="row wrap"><span class="small grow">Исправления запомнятся для следующего импорта.</span>
       ${draft.remembered > 0 && html`<${Button} small kind="ghost" disabled=${draft.reading} onClick=${forget}>Забыть исправления<//>`}
     </div>
   </div>`
@@ -358,20 +358,20 @@ function ListForm({ done }) {
   const catches = kind === 'collect'
   const send = async () => { if (await sendText(text, kind)) { set(''); done?.() } }
   return html`<div><${Segments} label="Что в списке" value=${kind} onChange=${choose} options=${[['stock', 'Сумка', 'backpack'], ['collect', 'Поймано', 'butterfly']]} /></div>
-    <label class="stack tight"><span class="small muted">${catches ? 'Только названия существ. Количество в сумке и отметки Морза сохранятся.' : 'Названия на русском или английском, число до или после.'}</span>
+    <label class="stack tight"><span class="small muted">${catches ? 'Только названия существ' : 'Например: помидор 12'}</span>
       <span class="voice-field"><textarea class="input import-text" data-kind=${kind} rows="4" placeholder=${catches ? 'Белый амур, морской ёж' : 'Яблоко 5, рис 14, 3 помидора'} value=${text} onInput=${event => set(event.target.value)}
         onKeyDown=${event => event.key === 'Enter' && event.ctrlKey && text.trim() && send()}></textarea>
         <${Mic} mode=${catches ? 'catches' : 'list'} label=${catches ? 'Список существ' : 'Список предметов'} onText=${phrase => set(old => dictatedList(old, phrase))} /></span></label>
     <div class="row"><${Button} icon="list-checks" disabled=${!text.trim()} onClick=${send}>Разобрать список<//></div>`
 }
 
-const Privacy = () => html`<span class="small muted import-privacy"><${Icon} name="lock-simple" />Снимки читаются только на этом компьютере и удаляются, когда вы сохраните или удалите черновик.</span>`
+const Privacy = () => html`<span class="small muted import-privacy"><${Icon} name="lock-simple" />Снимки не покидают компьютер и удаляются вместе с черновиком.</span>`
 
 function Zone({ over, send }) {
   return html`<div class="split" style="--side:350px"><div class=${cls('card', 'import-zone', over && 'over')}>
       <span class="import-zone-icon"><${Icon} name="images" /></span>
       <h2>${over ? 'Отпускайте, дальше Петитка сама' : 'Перетащите сюда снимки или запись экрана'}</h2>
-      <p class="muted">Серию разберём по времени съёмки, повторы пропустим. Вставить из буфера можно через <kbd>Ctrl</kbd> + <kbd>V</kbd>.</p><${Hotkey} />
+      <p class="muted">Из буфера: <kbd>Ctrl</kbd> + <kbd>V</kbd>.</p><${Hotkey} />
       <${FileButton} send=${send} kind="main" /><${Privacy} /></div>
     <${Card} icon="note-pencil" title="Списком или голосом"><${ListForm} /><//></div>`
 }
@@ -408,7 +408,7 @@ function IconsNeeded({ draft }) {
       onClick=${() => act('/imports/creatures', {}, null)}>Скачать ещё ${count(data.creatures, 'рисунок', 'рисунка', 'рисунков')} и перечитать снимки<//></div>`
   }
   return html`<${Card} tone="sun" icon="cloud-arrow-down" title="Распознавание по рисункам">
-    <p>${data.creatures ? `Для существ без названий осталось скачать ${num(data.creatures)} из ${num(data.creatures_total)} картинок. Названия читаются и без сети.` :
+    <p>${data.creatures ? `Осталось скачать ${num(data.creatures)} из ${num(data.creatures_total)} картинок существ.` :
       'Картинки существ уже загружены. Для сумки и книги рецептов можно докачать остальные.'}</p>
     ${!job?.running && html`<div class="row wrap">
       ${data.creatures > 0 && html`<${Button} small icon="download-simple" disabled=${draft.reading} onClick=${() => act('/imports/creatures', {}, null)}>Скачать существ<//>`}
@@ -424,7 +424,7 @@ const SCREEN_ICONS = { bag: 'backpack', neighbor: 'users-three', collect: 'butte
 function Stale() {
   const { data } = useApi('/imports/stale')
   if (!data?.screens.length) return null
-  return html`<${Section} title="Что стоит снять" note="Чем свежее данные, тем точнее план"><div class="cols" style="--min:300px">${data.screens.map(screen => html`<${Card} key=${screen.id} style=${screen.items.length ? 'grid-column:1/-1' : null} icon=${SCREEN_ICONS[screen.id]} title=${screen.title}>
+  return html`<${Section} title="Что стоит снять"><div class="cols" style="--min:300px">${data.screens.map(screen => html`<${Card} key=${screen.id} style=${screen.items.length ? 'grid-column:1/-1' : null} icon=${SCREEN_ICONS[screen.id]} title=${screen.title}>
     <p class="muted">${screen.hint}</p>
     ${screen.people.length > 0 && html`<div class="row wrap">${screen.people.map(person => html`<span class="row" key=${person.id}><${Person} person=${person} size=${36} />${person.ru}</span>`)}</div>`}
     ${screen.items.length > 0 && html`<div class="import-grid">${screen.items.map(({ item, why, at }) => html`<div class="row" key=${item.id}><span class=${cls('item-dot', 'q' + (item.rarity || 1))}><${Art} item=${item} /></span>
@@ -453,7 +453,7 @@ export default function ImportPage() {
   const [sending, send] = useSender(state.data)
   const over = useDropAndPaste(send)
   const job = useJob(state.data?.job || 'import')
-  return html`<${Page} title="Импорт" note="Снимите сумку, названия или рисунки существ. Перед сохранением проверьте черновик.">
+  return html`<${Page} title="Импорт">
     <${Load} from=${state}>${draft => {
       const busy = draft.pictures.length > 0 || draft.rows.length > 0
       return html`${busy ? html`<${SlimZone} over=${over} send=${send} />` : html`<${Zone} over=${over} send=${send} />`}

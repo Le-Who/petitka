@@ -24,7 +24,7 @@ function Sets({ data, picked, close }) {
     if (await act('/tasks/choose', { period: data.period, choice: set.id }, null)) close()
   }
   return html`<div class="stack">
-    <p class="small muted">Найдите одну из вех в журнале игры и выберите совпадающую четвёрку.</p>
+    <p class="small muted">Какая четвёрка вех у вас в журнале?</p>
     <${Search} value=${text} onChange=${type} placeholder="Фраза из задания" />
     ${!searching && html`<div><${Segments} label="Виды наборов" value=${starter} options=${[[false, 'Обычные'], [true, 'Стартовые']]} onChange=${choose} /></div>`}
     <div class="task-sets">${visible.map(set => html`<button type="button" class="task-set" key=${set.id}
@@ -56,7 +56,7 @@ function Snow({ data, compact }) {
           <${Badge} tone="leaf">${done(picked.rows)} из 4<//></div>
           <${Bar} value=${done(picked.rows)} max=${4} label="Вехи на сегодня" />
           <${Checklist} rows=${picked.rows} period=${data.period} />
-          ${data.active && html`<p class="small muted">За каждую веху дают одного арчибу снежного источника. Заберите награды в игре.</p>`}`}
+          ${data.active && html`<p class="small muted">За каждую веху: арчибу снежного источника.</p>`}`}
     <//>
   </div><div class="stack loose">
     <${Card} title="Существа H84" icon="butterfly">
@@ -79,7 +79,7 @@ function Bazaar({ data }) {
   return html`<div class="tasks-grid">
     <${Card} title="Ежедневный досуг" icon="tent">
       <div class="row wrap between"><span class="small muted">Выполнено сегодня · ${done(data.mingle)}</span><${Badge} tone="plum">До ${Math.min(jelly, 80)} из 80 желе<//></div>
-      <p class="small muted">Отмечайте задания из своей игры. Лимит в 80 желе общий для всех занятий на базаре. Здесь учтены только задания из списка.</p>
+      <p class="small muted">Лимит в 80 желе общий для всего базара. Здесь учтены только задания из списка.</p>
       <${Search} value=${text} onChange=${type} placeholder="Например, кофе" />
       <label class="row small"><input type="checkbox" checked=${onlyOpen} onChange=${e => hide(e.target.checked)} />Скрыть выполненные</label>
       ${rows.length ? html`<${Checklist} rows=${rows} period=${data.period} />` : html`<p class="muted small">Нет заданий по этому фильтру.</p>`}
@@ -103,7 +103,7 @@ export function TaskBook({ args = [], compact }) {
       ${state.data && html`<span class="small muted">Новый день через ${left(state.data.reset)}</span>`}</div>
     <${Load} from=${state}>${data => tab === 'snow'
       ? html`<${Snow} data=${data} key=${data.period} compact=${compact} />` : html`<${Bazaar} data=${data} key=${data.period} />`}<//>
-    <p class="small muted">Ежедневные отметки сбрасываются в 06:00 на сервере. История и разовые задания сохраняются. <${Out} href="https://miracleparade.com/dailies">Miracle Parade<//></p>
+    <p class="small muted">Данные: <${Out} href="https://miracleparade.com/dailies">Miracle Parade<//></p>
   </div>`
 }
 
